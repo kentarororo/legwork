@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { findGameDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
+import { readInbox, writeInbox, plansOf, ensureInboxAddon } from '../src/inbox.mjs';
+import { parseAssignments } from '../src/lua.mjs';
+import { VERSION } from '../src/version.mjs';
+
+// A fake install: <root>/World of Warcraft/_forever_/Interface/AddOns/QuestieDB/QuestieDB_Forever.toc
+function fakeInstall() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-'));
+  const wow = path.join(root, 'World of Warcraft');
+  const game = path.join(wow, '_forever_');
+  fs.mkdirSync(path.join(game, 'Interface', 'AddOns', 'QuestieDB'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'Interface', 'AddOns', 'QuestieDB', 'QuestieDB_Forever.toc'), '## Version: test\n');
+  fs.mkdirSync(path.join(game, 'Interface', 'AddOns', 'Legwork'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork', 'Legwork.toc'), `## Title: Legwork\n## Version: ${VERSION}\n`);
+  return { root, wow, game };
+}
+
+test('finds the game from the setting, a parent or a child folder', () => {
+  const { wow, game } = fakeInstall();
+  assert.equal(findGameDir(wow, { defaults: [] }), game);
+  assert.equal(findGameDir(game, { defaults: [] }), game);
+  assert.equal(findGameDir(path.join(game, 'Interface'), { defaults: [] }), game);
+});
+
+test('an empty, unfilled or wrong setting falls back to the usual install folders', () => {
+  const { wow, game } = fakeInstall();
+  assert.equal(findGameDir('', { defaults: [wow] }), game);
+  assert.equal(findGameDir('${user_config.wow_path}', { defaults: [wow] }), game);
+  assert.equal(findGameDir('/nowhere/at/all', { defaults: [wow] }), game);
+  assert.equal(cleanSetting('${user_config.wow_path}'), '');
+  assert.throws(() => findGameDir('', { defaults: ['/nowhere'] }), /looked in: \/nowhere/);
+});
+
+test('the Mac default is /Applications/World of Warcraft', async () => {
+  const { defaultWowPaths } = await import('../src/character.mjs');
+  assert.deepEqual(defaultWowPaths('darwin'), ['/Applications/World of Warcraft']);
+  assert.ok(defaultWowPaths('win32').some(p => p.includes('Program Files (x86)')));
+});
+
+test('saving creates the inbox addon if missing and writes a backup', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  const plan = { id: 'goal', goal: 'Goal', created: 1, steps: [{ id: 'a', text: 'Step "one"', done: { t: 'manual' } }] };
+  const w = writeInbox(p, { plans: { 'Hunter-Realm': [plan] } });
+  assert.equal(w.created, true);
+  assert.ok(fs.existsSync(path.join(p.inboxDir, 'Legwork_Inbox.toc')));
+  const lua = parseAssignments(fs.readFileSync(p.inbox, 'utf8')).Legwork_Inbox;
+  assert.equal(plansOf(lua, 'Hunter-Realm')[0].steps[0].text, 'Step "one"');
+  assert.equal(JSON.parse(fs.readFileSync(p.mirror, 'utf8')).plans['Hunter-Realm'][0].id, 'goal');
+  assert.equal(ensureInboxAddon(p), false, 'second time nothing to create');
+});
+
+test('plans wiped by an addon reinstall come back from the backup', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  writeInbox(p, { plans: { 'Hunter-Realm': [{ id: 'goal', goal: 'Goal', created: 1, steps: [] }] } });
+  // Old full zip: replaces Inbox.lua with an empty one.
+  fs.writeFileSync(p.inbox, 'Legwork_Inbox = { plans = {} }\n');
+  const r = readInbox(p);
+  assert.equal(r.restored, true);
+  assert.equal(plansOf(r.inbox, 'Hunter-Realm')[0].id, 'goal');
+  assert.match(fs.readFileSync(p.inbox, 'utf8'), /goal/);
+  // Whole folder deleted: it's recreated too.
+  fs.rmSync(p.inboxDir, { recursive: true });
+  const r2 = readInbox(p);
+  assert.equal(r2.restored, true);
+  assert.equal(r2.created, true);
+});
+
+test('the addon version is read from its .toc', () => {
+  const { game } = fakeInstall();
+  assert.equal(addonTocVersion(game), VERSION);
+});
+
+test('versions agree across connector, manifest and addon', () => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, '..', 'manifest.json'), 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8'));
+  const toc = fs.readFileSync(path.join(here, '..', '..', 'addon', 'Legwork', 'Legwork.toc'), 'utf8');
+  assert.equal(manifest.version, VERSION);
+  assert.equal(pkg.version, VERSION);
+  assert.match(toc, new RegExp(`## Version: ${VERSION.replace(/\./g, '\\.')}`));
+});

@@ -164,3 +164,55 @@ function C.SkillRank(skillName)
   end
   return 0
 end
+
+function C.AddonVersion()
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return get and get("Legwork", "Version") or nil
+end
+
+-- Name of the instance the player is in, if any.
+function C.InstanceName()
+  if not IsInInstance then return nil end
+  local inside = IsInInstance()
+  if not inside then return nil end
+  return GetInstanceInfo and (GetInstanceInfo()) or GetRealZoneText()
+end
+
+-- Flight points this character knows, read while the flight map is open.
+function C.KnownTaxi()
+  local out = {}
+  if NumTaxiNodes and TaxiNodeName then
+    for i = 1, NumTaxiNodes() or 0 do
+      local kind = TaxiNodeGetType and TaxiNodeGetType(i)
+      if kind == "CURRENT" or kind == "REACHABLE" then out[#out + 1] = TaxiNodeName(i) end
+    end
+  elseif C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and C_Map and C_Map.GetBestMapForUnit then
+    local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, C_Map.GetBestMapForUnit("player"))
+    for _, n in ipairs(ok and nodes or {}) do
+      if n.state == 0 or n.state == 1 then out[#out + 1] = n.name end
+    end
+  end
+  return out
+end
+
+-- World corners of every zone map, so the connector can tell how far apart two places are.
+-- { [uiMapID] = { c = continent, ax, ay, bx, by } }
+function C.WorldRects()
+  local out = {}
+  if not (C_Map and C_Map.GetWorldPosFromMapPos and C_Map.GetMapChildrenInfo and CreateVector2D) then return out end
+  for _, continent in ipairs({ 1414, 1415 }) do
+    local ok, kids = pcall(C_Map.GetMapChildrenInfo, continent, nil, true)
+    for _, info in ipairs(ok and kids or {}) do
+      if info.mapType ~= 4 then -- skip dungeon maps
+        local ok1, c1, p1 = pcall(C_Map.GetWorldPosFromMapPos, info.mapID, CreateVector2D(0, 0))
+        local ok2, c2, p2 = pcall(C_Map.GetWorldPosFromMapPos, info.mapID, CreateVector2D(1, 1))
+        if ok1 and ok2 and c1 and c1 == c2 and p1 and p2 then
+          local ax, ay = p1:GetXY()
+          local bx, by = p2:GetXY()
+          if ax ~= bx then out[info.mapID] = { c = c1, ax = ax, ay = ay, bx = bx, by = by } end
+        end
+      end
+    end
+  end
+  return out
+end

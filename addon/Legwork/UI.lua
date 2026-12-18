@@ -1,6 +1,7 @@
 -- Legwork: a tracker card for the current step, which opens into the full checklist.
 local ADDON, ns = ...
 local P = ns.Plan
+local C = ns.C
 local UI = {}
 ns.UI = UI
 
@@ -13,6 +14,7 @@ local EDGE   = { 0.62, 0.5, 0.22, 0.9 }
 local W, PAD, ROWS, ROW_H = 300, 10, 16, 18
 
 local card, panel, rows, offset = nil, nil, {}, 0
+local closer -- a nearby step you could do now, offered on the card
 
 -- Flat dark box with a thin gold edge (no chunky tooltip border).
 local function skin(f, accent)
@@ -96,8 +98,19 @@ function UI.Build()
   card.goal = font(card, "GameFontNormal", GOLD)
   card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0); card.goal:SetPoint("RIGHT", card, "RIGHT", -60, 0)
   card.goal:SetWordWrap(false)
+  -- Sync lives on the card: one click saves your character for Claude and loads new plans.
+  card.sync = CreateFrame("Button", nil, card)
+  card.sync:SetSize(14, 14); card.sync:SetPoint("TOPRIGHT", -PAD + 2, -7)
+  card.sync:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+  local shl = card.sync:CreateTexture(nil, "HIGHLIGHT"); shl:SetAllPoints(); shl:SetColorTexture(1, 0.82, 0.3, 0.25)
+  card.sync:SetScript("OnClick", function() ns.Sync() end)
+  card.sync:SetScript("OnEnter", function(self)
+    tip(self, { "Sync", { "Saves your character for Claude and loads your newest plan (one short loading screen).", 1, 1, 1 },
+                { "Last sync: " .. ago(LegworkDB.lastSync), 0.6, 0.6, 0.6 } })
+  end)
+  card.sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
   card.count = font(card, "GameFontHighlightSmall", GREY, "RIGHT")
-  card.count:SetPoint("TOPRIGHT", -PAD, -9)
+  card.count:SetPoint("RIGHT", card.sync, "LEFT", -5, 0)
 
   card.bar = CreateFrame("StatusBar", nil, card)
   card.bar:SetPoint("TOPLEFT", PAD + 2, -28); card.bar:SetPoint("TOPRIGHT", -PAD, -28); card.bar:SetHeight(3)
@@ -110,6 +123,8 @@ function UI.Build()
   card.step = font(card, "GameFontHighlight", WHITE)
   card.step:SetPoint("TOPLEFT", card.leg, "BOTTOMLEFT", 0, -3); card.step:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
   card.step:SetSpacing(2)
+  card.obj = font(card, "GameFontHighlightSmall", { 0.8, 0.78, 0.72 })
+  card.obj:SetSpacing(2)
 
   card.arrow = card:CreateTexture(nil, "ARTWORK")
   card.arrow:SetSize(12, 12); card.arrow:SetTexture("Interface\\Icons\\Ability_Hunter_EagleEye"); card.arrow:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -120,7 +135,8 @@ function UI.Build()
   card.after:SetWordWrap(false)
 
   card:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then UI.NextStep() else UI.Toggle() end
+    if button == "RightButton" and IsShiftKeyDown() and closer then P.activeStep = closer.id; UI.Refresh(true)
+    elseif button == "RightButton" then UI.NextStep() else UI.Toggle() end
   end)
   card:SetScript("OnEnter", function(self)
     local s = UI.CurrentStep()
@@ -131,15 +147,19 @@ function UI.Build()
     else
       lines[#lines + 1] = { "No plan yet. Ask Claude, then press Sync.", 1, 1, 1 }
     end
+    if s and s.travel then lines[#lines + 1] = { s.travel, unpack(GOLD) } end
     lines[#lines + 1] = { "Click: full list   Right-click: skip ahead   Drag: move", 0.5, 0.5, 0.5 }
+    if closer then lines[#lines + 1] = { "Shift-right-click: switch to the closer step", 0.5, 0.5, 0.5 } end
+    lines[#lines + 1] = { "Synced " .. ago(LegworkDB.lastSync), 0.5, 0.5, 0.5 }
     tip(self, lines)
   end)
   card:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  -- Live distance to the arrow's target.
-  local acc = 0
+  -- Live distance to the arrow's target; every few seconds, look for a closer step.
+  local acc, slow = 0, 0
   card:SetScript("OnUpdate", function(_, el)
-    acc = acc + el
+    acc, slow = acc + el, slow + el
+    if slow >= 5 then slow = 0; UI.Refresh() end
     if acc < 0.5 then return end
     acc = 0
     local d = P.Distance()
@@ -167,6 +187,9 @@ function UI.Build()
   panel.nextPlan = smallButton(panel, "Plans >", function() P.Cycle(1); offset = 0; UI.Refresh(true) end,
     "Switch to your next saved plan.")
   panel.nextPlan:SetWidth(50); panel.nextPlan:SetPoint("RIGHT", panel.synced, "LEFT", -6, 0)
+  panel.replan = smallButton(panel, "Replan", function() ns.Replan() end,
+    "Off track? Saves where you are now and asks Claude to work this plan out again. Then tell Claude \"replan\".")
+  panel.replan:SetPoint("TOPLEFT", panel.title, "TOPRIGHT", 8, 3)
   local rule = panel:CreateTexture(nil, "ARTWORK")
   rule:SetColorTexture(unpack(EDGE)); rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", PAD, -28); rule:SetPoint("TOPRIGHT", -PAD, -28)
@@ -233,12 +256,30 @@ function UI.NextStep()
   if nxt then P.activeStep = nxt.id; UI.Refresh(true) end
 end
 
+-- Up to two unfinished objectives ("Blackmaw Pouch: 3/5") for the current step's quest.
+local function objectiveText(step)
+  if not step then return nil end
+  local t = step.done or {}
+  local q = (t.t == "quest_ready" or t.t == "quest_done") and (step.q or t.id) or nil
+  if not q then return nil end
+  local out = {}
+  for _, o in ipairs(P.Objectives(q)) do
+    if not o.done and o.text and o.text ~= "" then
+      local line = o.text
+      if o.need and o.need > 1 and not line:find("%d+/%d+") then line = ("%s: %d/%d"):format(line, o.have or 0, o.need) end
+      out[#out + 1] = "- " .. line
+      if #out == 2 then break end
+    end
+  end
+  return #out > 0 and table.concat(out, "\n") or nil
+end
+
 -- Lay out the card for the current step and size it to fit.
 local function drawCard(plan, done, total, cur)
   card.goal:SetText(plan and (plan.goal or "Plan") or "Legwork")
   card.count:SetText(plan and ("%d / %d"):format(done, total) or "")
   card.bar:SetValue(total > 0 and done / total or 0)
-  card.arrow:Hide(); card.where:Hide(); card.badge:Hide(); card.after:Hide()
+  card.arrow:Hide(); card.where:Hide(); card.badge:Hide(); card.after:Hide(); card.obj:Hide()
   card.target = nil
 
   if not plan then
@@ -248,11 +289,21 @@ local function drawCard(plan, done, total, cur)
     card.leg:SetText("FINISHED")
     card.step:SetText("All done. Ask Claude for your next goal.")
   else
-    card.leg:SetText((cur.leg or "Next step"):upper())
+    local leg = (cur.leg or "Next step"):upper()
+    if cur.travel then leg = leg .. "  ·  " .. cur.travel:upper() end
+    card.leg:SetText(leg)
     card.step:SetText(cur.text or "?")
   end
 
-  local y = 38 + height(card.leg, 10) + 3 + height(card.step, 14) + 7
+  local y = 38 + height(card.leg, 10) + 3 + height(card.step, 14) + 5
+  local obj = objectiveText(cur)
+  if obj then
+    card.obj:ClearAllPoints()
+    card.obj:SetPoint("TOPLEFT", PAD + 6, -y); card.obj:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
+    card.obj:SetText(obj); card.obj:Show()
+    y = y + height(card.obj, 12) + 4
+  end
+  y = y + 2
   if cur and cur.wp then
     card.target = cur.wp.title or "Target"
     card.arrow:ClearAllPoints(); card.arrow:SetPoint("TOPLEFT", PAD + 2, -y); card.arrow:Show()
@@ -264,11 +315,19 @@ local function drawCard(plan, done, total, cur)
     card.badge:ClearAllPoints(); card.badge:SetPoint("TOPLEFT", PAD + 2, -y); card.badge:Show()
     y = y + 16
   end
-  local nxt = stepAfter(cur)
-  if nxt then
+  local line
+  if P.ReplanPending() then
+    line = "|cffffd14dReplan asked:|r tell Claude \"replan\", then Sync."
+  elseif closer then
+    line = "|cffffd14dCloser:|r " .. (closer.text or "") .. "  |cff888888(shift-right-click)|r"
+  else
+    local nxt = stepAfter(cur)
+    if nxt then line = "Then: " .. (nxt.text or "") end
+  end
+  if line then
     card.after:ClearAllPoints()
     card.after:SetPoint("TOPLEFT", PAD + 2, -y); card.after:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
-    card.after:SetText("Then: " .. (nxt.text or "")); card.after:Show()
+    card.after:SetText(line); card.after:Show()
     y = y + 14
   end
   card:SetHeight(y + 6)
@@ -291,6 +350,7 @@ local function drawPanel(plan, cur)
   panel.synced:SetText("synced " .. ago(LegworkDB.lastSync))
   panel.sync:SetEnabled(not InCombatLockdown())
   panel.nextPlan:SetShown(#P.Plans() > 1)
+  panel.replan:SetShown(plan and plan.src ~= nil)
 
   local list = plan and lines(plan) or { { kind = "leg", text = "Ask Claude: \"What do I need for ...?\"" } }
   offset = math.min(offset, math.max(0, #list - ROWS))
@@ -325,6 +385,7 @@ function UI.Refresh(repoint)
   if not card then return end
   local plan, done, total = P.Evaluate()
   local cur = UI.CurrentStep()
+  closer = P.Closer(plan, cur)
   drawCard(plan, done or 0, total or 0, cur)
   -- The arrow follows the plan: every time the current step changes, it moves to the new target.
   if cur and (repoint or cur.id ~= lastStepId) then P.PointAt(cur) end

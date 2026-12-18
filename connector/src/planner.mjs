@@ -1,17 +1,38 @@
 // Works out the steps to a goal from Questie's data and the character snapshot.
+//
+// Every step carries structured fields the scheduler and merger use; the text is only for people:
+//   kind  'start' | 'do' | 'end' | 'level' | 'enter' | 'look' | 'item'
+//   q, qn quest id and name          npc   who you talk to (start/end)
+//   zone  outdoor zone name          inst  instance name when the step is inside a dungeon
+//   place readable " in Zone (x, y)" text for the spot
+// cleanStep() in the server keeps only what the addon needs (text, why, leg, done, wp, group, q, pre, travel).
 
 const RACE_BIT = { 95: 2 ** 32, 96: 2 ** 33 };
 const raceBit = id => RACE_BIT[id] ?? (id ? 2 ** (id - 1) : 0);
 const hasBit = (mask, bit) => bit > 0 && Math.floor(mask / bit) % 2 === 1;
 const RANK = { 1: 'elite', 2: 'rare elite', 3: 'boss', 4: 'rare' };
-const OBJ = { 1: 'creature', 2: 'object', 3: 'item', 4: 'rep', 5: 'killcredit', 6: 'spell' };
+const STANDING = [[42000, 'Exalted'], [21000, 'Revered'], [9000, 'Honored'], [3000, 'Friendly'], [0, 'Neutral'], [-3000, 'Unfriendly'], [-6000, 'Hostile'], [-Infinity, 'Hated']];
+export const standingName = v => STANDING.find(([min]) => v >= min)[1];
 
 // Questie tables come back as arrays when keys are 1..n and objects otherwise.
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
-const list = v => (Array.isArray(v) ? v : v == null ? [] : typeof v === 'object' ? Object.values(v) : [v]);
+const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const NEAR_YARDS = 60;
 
 export class Planner {
-  constructor(db, zones) { this.db = db; this.z = zones; }
+  // extras: { drops: { rate(itemId, npcId) }, fixes: { Horde: Map, Alliance: Map } }
+  constructor(db, zones, extras = {}) { this.db = db; this.z = zones; this.x = extras; this.cx = { notes: [], gaps: [] }; }
+
+  // Start of every public entry: remembers the character for faction fixes and collects notes.
+  use(ch, prefer) { this.cx = { ch, notes: [], gaps: [], prefer, fix: this.x.fixes?.[ch?.faction] }; return this.cx; }
+
+  // A quest with this character's faction corrections applied (Questie's per-faction tables).
+  quest(id) {
+    const q = this.db.quest(id);
+    const f = q && this.cx.fix?.get(Number(id));
+    return f ? { ...q, ...f } : q;
+  }
 
   // ---------- eligibility ----------
   raceOk(q, ch) { const m = q.requiredRaces || 0; return !m || !ch.raceId || hasBit(m, raceBit(ch.raceId)); }
@@ -22,12 +43,26 @@ export class Planner {
     if (l) return l.complete ? 'ready' : 'in_log';
     return 'todo';
   }
+  repValue(ch, factionId) {
+    const r = (ch.reps || []).find(r => Number(r.id) === Number(factionId));
+    return r ? { name: r.name, value: Number(r.value) || 0 } : null;
+  }
   blockers(q, ch) {
     const out = [];
     if (!this.raceOk(q, ch)) out.push('wrong race/faction');
     if (!this.classOk(q, ch)) out.push('wrong class');
     if (q.requiredMaxLevel && ch.level > q.requiredMaxLevel) out.push(`only up to level ${q.requiredMaxLevel}`);
     for (const x of list(q.exclusiveTo)) if (ch.completed.has(x)) out.push(`locked out: you did ${this.qname(x)}`);
+    // Reputation: only judged when the snapshot has reputations at all.
+    if ((ch.reps || []).length) {
+      const [fid, min] = list(q.requiredMinRep);
+      if (fid) {
+        const r = this.repValue(ch, fid);
+        if ((r ? r.value : 0) < min) out.push(`needs ${standingName(min)} with ${r?.name || 'faction ' + fid} (you're ${r ? standingName(r.value) : 'not known to them'})`);
+      }
+      const [mid, max] = list(q.requiredMaxRep);
+      if (mid) { const r = this.repValue(ch, mid); if (r && r.value >= max) out.push(`only below ${standingName(max)} with ${r.name}`); }
+    }
     if (q.requiredSkill) {
       const [sid, val] = list(q.requiredSkill);
       out.push(`needs skill ${sid} at ${val}`); // reported, not enforced (skill ids are not names)
@@ -36,15 +71,23 @@ export class Planner {
   }
   qname(id) { return this.db.name('Quest', id) || `quest ${id}`; }
 
+  // A second copy of a quest with the same name, giver and objective that requires the first: a repeat.
+  repeatOf(q) {
+    for (const p of [...list(q.preQuestSingle), ...list(q.preQuestGroup)].map(Math.abs)) {
+      const b = this.quest(p);
+      if (b && b.name === q.name && same(b.startedBy, q.startedBy) && same(b.objectives, q.objectives)) return b.id;
+    }
+    return null;
+  }
+
   // ---------- locations ----------
   // Pick a spawn for an NPC/object: outdoor first; inside an instance point at its entrance.
   where(entity, id) {
     const e = entity === 'npc' ? this.db.npc(id) : this.db.object(id);
     if (!e) return null;
     const spawns = e.spawns && !Array.isArray(e.spawns) ? e.spawns : {};
-    const zonesList = Object.keys(spawns).map(Number);
     let best = null;
-    for (const zid of zonesList) {
+    for (const zid of Object.keys(spawns).map(Number)) {
       const pts = list(spawns[zid]).filter(p => Array.isArray(p));
       const d = this.z.dungeon(zid);
       const outdoor = pts.find(p => p[0] >= 0);
@@ -75,24 +118,37 @@ export class Planner {
     if (loc.x != null) return ` in ${loc.zoneName} (${loc.x.toFixed(1)}, ${loc.y.toFixed(1)})`;
     return loc.zoneName ? ` in ${loc.zoneName}` : '';
   }
+  // Structured place fields for a step.
+  at(loc) {
+    if (!loc) return {};
+    return { zone: loc.instance ? loc.entrance?.zoneName : loc.zoneName, inst: loc.instance, place: this.placeText(loc) };
+  }
 
   // Where an item comes from: drops, containers, vendors, quest rewards.
+  // Prefers sources inside the dungeon being planned, then known drop rates, then bosses and vendors.
   itemSources(itemId, max = 4) {
     const it = this.db.item(itemId);
     if (!it) return { id: itemId, name: `item ${itemId}`, sources: [] };
     const src = [];
-    for (const n of list(it.npcDrops).slice(0, 40)) { const l = this.where('npc', n); if (l) src.push({ kind: 'drop', ...l, id: n }); }
+    for (const n of list(it.npcDrops).slice(0, 40)) {
+      const l = this.where('npc', n);
+      if (!l) continue;
+      const rate = this.x.drops?.rate(itemId, n);
+      src.push({ kind: 'drop', ...l, id: n, rate: rate != null ? +rate.toFixed(1) : undefined });
+    }
     for (const o of list(it.objectDrops).slice(0, 20)) { const l = this.where('object', o); if (l) src.push({ kind: 'object', ...l, id: o }); }
     for (const v of list(it.vendors).slice(0, 20)) { const l = this.where('npc', v); if (l) src.push({ kind: 'vendor', ...l, id: v }); }
     for (const q of list(it.questRewards).slice(0, 10)) src.push({ kind: 'quest_reward', id: q, name: this.qname(q) });
-    // Prefer named bosses and fewer duplicates.
-    const rankScore = s => (s.kind === 'drop' && s.rank === 'boss' ? 0 : s.kind === 'vendor' ? 1 : 2);
-    src.sort((a, b) => rankScore(a) - rankScore(b));
+    const prefer = this.cx.prefer;
+    const kindScore = s => (s.kind === 'drop' && s.rank === 'boss' ? 0 : s.kind === 'vendor' ? 1 : 2);
+    const score = s => (prefer && s.instance === prefer ? 0 : 1e6) + (s.zone == null && s.kind !== 'quest_reward' ? 5e5 : 0) + (s.rate != null ? 1000 - s.rate * 10 : 2000) + kindScore(s);
+    src.sort((a, b) => score(a) - score(b));
     return { id: itemId, name: it.name, sources: src.slice(0, max), totalSources: src.length };
   }
   sourceText(s) {
     if (!s) return '';
-    if (s.kind === 'drop') return `drops from ${s.name}${s.rank ? ` (${s.rank})` : ''}${this.placeText(s)}`;
+    const rate = s.rate != null ? `, ${s.rate >= 10 ? Math.round(s.rate) : s.rate}% drop` : '';
+    if (s.kind === 'drop') return `drops from ${s.name}${s.rank ? ` (${s.rank}${rate})` : rate ? ` (${rate.slice(2)})` : ''}${this.placeText(s)}`;
     if (s.kind === 'object') return `from ${s.name}${this.placeText(s)}`;
     if (s.kind === 'vendor') return `sold by ${s.name}${this.placeText(s)}`;
     if (s.kind === 'quest_reward') return `reward from "${s.name}"`;
@@ -104,18 +160,18 @@ export class Planner {
   chain(goalId, ch) {
     const order = []; const seen = new Set(); const notes = []; const deps = new Map();
     const dep = (child, parent) => { if (!deps.has(child)) deps.set(child, []); deps.get(child).push(parent); };
-    const visit = (id, via) => {
+    const visit = id => {
       if (seen.has(id)) return; seen.add(id);
-      const q = this.db.quest(id);
+      const q = this.quest(id);
       if (!q) { notes.push(`quest ${id} is not in Questie's Forever data`); return; }
       if (ch.completed.has(id)) return; // done: its prereqs don't matter
-      for (const p of list(q.preQuestGroup)) { visit(Math.abs(p), id); dep(id, Math.abs(p)); }
+      for (const p of list(q.preQuestGroup)) { visit(Math.abs(p)); dep(id, Math.abs(p)); }
       const single = list(q.preQuestSingle).map(Math.abs);
       if (single.length && !single.some(p => ch.completed.has(p))) {
         // Pick the option this character can actually do: in log > eligible > any.
-        const ok = single.map(p => this.db.quest(p)).filter(Boolean);
+        const ok = single.map(p => this.quest(p)).filter(Boolean);
         const pick = ok.find(p => ch.log.has(p.id)) || ok.find(p => this.raceOk(p, ch) && this.classOk(p, ch)) || ok[0];
-        if (pick) { if (single.length > 1) notes.push(`"${q.name}" needs one of ${single.length} quests; using "${pick.name}" (fits your race/class)`); visit(pick.id, id); dep(id, pick.id); }
+        if (pick) { if (single.length > 1) notes.push(`"${q.name}" needs one of ${single.length} quests; using "${pick.name}" (fits your race/class)`); visit(pick.id); dep(id, pick.id); }
       }
       order.push(q);
     };
@@ -124,23 +180,44 @@ export class Planner {
   }
 
   // ---------- steps ----------
-  stepsForQuest(q, ch, n) {
+  stepsForQuest(q, ch) {
     const steps = []; const st = this.status(q.id, ch);
-    const group = !!(this.z.dungeon(q.zoneOrSort)) || undefined;
+    const dz = this.z.dungeon(q.zoneOrSort);
+    const group = !!dz || undefined;
     const blocked = this.blockers(q, ch);
-    if (q.requiredLevel && ch.level < q.requiredLevel) {
-      steps.push({ id: `q${q.id}-lvl`, text: `Reach level ${q.requiredLevel}`, why: `"${q.name}" unlocks at ${q.requiredLevel}; you're ${ch.level}.`, done: { t: 'level', n: q.requiredLevel } });
+    const base = { q: q.id, qn: q.name };
+    const sb = q.startedBy || []; const fb = q.finishedBy || [];
+    const sNpc = list(at(sb, 1)), sObj = list(at(sb, 2)), sItem = list(at(sb, 3));
+    const fNpc = list(at(fb, 1)), fObj = list(at(fb, 2));
+
+    // No giver and no ender in Questie's data: one optional "look for it" step.
+    if (!sNpc.length && !sObj.length && !sItem.length && !fNpc.length && !fObj.length) {
+      this.cx.gaps.push(`"${q.name}" has no quest giver or ender in Questie's data`);
+      if (st === 'todo') {
+        const where = dz ? ` inside ${dz.name}` : this.z.names?.has?.(Number(q.zoneOrSort)) ? ` in ${this.z.name(q.zoneOrSort)}` : '';
+        steps.push({ ...base, kind: 'look', id: `q${q.id}-look`, inst: dz?.name, zone: dz ? undefined : this.z.name(q.zoneOrSort),
+          text: `Optional: look out for "${q.name}"${where}`,
+          why: `Questie has no quest giver for it yet, so it may start from something${where}. Shift-click to tick it off if you don't find it.`,
+          done: { t: 'quest_accepted', id: q.id }, group });
+      }
+      for (const s of steps) s.leg = legName(s);
+      return { steps, status: st, blocked };
+    }
+
+    if (q.requiredLevel && ch.level < q.requiredLevel && st === 'todo') {
+      steps.push({ ...base, kind: 'level', id: `q${q.id}-lvl`, text: `Reach level ${q.requiredLevel}`, why: `"${q.name}" unlocks at ${q.requiredLevel}; you're ${ch.level}.`, done: { t: 'level', n: q.requiredLevel } });
     }
     // 1. Pick up
-    const sb = q.startedBy || [];
-    const sNpc = list(at(sb, 1)), sObj = list(at(sb, 2)), sItem = list(at(sb, 3));
+    let startItem = null;
     if (st === 'todo') {
       if (sItem.length) {
-        const src = this.itemSources(sItem[0], 1); const s = src.sources[0];
-        steps.push({ id: `q${q.id}-start`, text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}. Right-click it to start the quest.` : 'Right-click the item to start the quest.', done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name), group: s?.instance ? true : group });
+        startItem = Number(sItem[0]);
+        const src = this.itemSources(startItem, 1); const s = src.sources[0];
+        steps.push({ ...base, kind: 'start', via: 'item', id: `q${q.id}-start`, ...this.at(s), text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}. Right-click it to start the quest.` : 'Right-click the item to start the quest.', done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name), group: s?.instance ? true : group });
       } else {
         const giver = sNpc.length ? this.where('npc', sNpc[0]) : sObj.length ? this.where('object', sObj[0]) : null;
-        steps.push({ id: `q${q.id}-start`, text: `Pick up "${q.name}" from ${giver?.name || 'the quest giver'}${this.placeText(giver)}`, done: { t: 'quest_accepted', id: q.id }, wp: this.wp(giver, giver?.name) });
+        if (!giver) this.cx.gaps.push(`"${q.name}" has no quest giver in Questie's data`);
+        steps.push({ ...base, kind: 'start', id: `q${q.id}-start`, npc: giver?.name, ...this.at(giver), text: `Pick up "${q.name}" from ${giver?.name || 'the quest giver'}${this.placeText(giver)}`, done: { t: 'quest_accepted', id: q.id }, wp: this.wp(giver, giver?.name) });
       }
     }
     // 2. Objectives
@@ -154,6 +231,8 @@ export class Planner {
           if (k === 1 || k === 5) { const l = this.where('npc', oid); parts.push(`kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true; }
           else if (k === 2) { const l = this.where('object', oid); parts.push(`use ${label || l?.name}${this.placeText(l)}`); firstLoc ??= l; }
           else if (k === 3) {
+            // The item that starts the quest is often also what you hand in: you already have it.
+            if (Number(oid) === startItem) continue;
             const have = (ch.bags.get(oid) || 0) + (ch.bank.get(oid) || 0);
             const src = this.itemSources(oid, 1); const s = src.sources[0];
             parts.push(`get ${src.name}${have ? ` (you have ${have})` : ''}${s ? `, ${this.sourceText(s)}` : ''}`);
@@ -162,54 +241,88 @@ export class Planner {
         }
       }
       if (parts.length) {
-        steps.push({ id: `q${q.id}-do`, text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.', done: { t: 'quest_ready', id: q.id }, wp: this.wp(firstLoc), group: needsGroup || group });
+        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.', done: { t: 'quest_ready', id: q.id }, wp: this.wp(firstLoc), group: needsGroup || group });
       }
     }
     // 3. Hand in
-    const fb = q.finishedBy || [];
-    const fNpc = list(at(fb, 1)), fObj = list(at(fb, 2));
     const ender = fNpc.length ? this.where('npc', fNpc[0]) : fObj.length ? this.where('object', fObj[0]) : null;
-    steps.push({ id: `q${q.id}-end`, text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined });
-    for (const s of steps) { s.leg = legName(s, this.z); s.quest = q.id; }
+    if (!ender) this.cx.gaps.push(`"${q.name}" has no quest ender in Questie's data`);
+    steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined });
+    for (const s of steps) s.leg = legName(s);
     return { steps, status: st, blocked };
   }
 
+  // Hand-in steps for every finished quest in the log, except the ones listed.
+  readyHandIns(ch, exclude = new Set()) {
+    const out = [];
+    for (const [id, l] of ch.log) {
+      if (!l.complete || exclude.has(id)) continue;
+      const q = this.quest(id);
+      if (!q) continue;
+      out.push(...this.stepsForQuest(q, ch).steps.filter(s => s.kind === 'end'));
+    }
+    return out;
+  }
+  // Splits ready hand-ins into the ones on maps the plan already visits and the rest.
+  splitReady(ready, maps) {
+    const on = [], off = [];
+    for (const s of ready) (s.wp && maps.has(s.wp.m) ? on : off).push(s);
+    return { on, alsoReady: off.length ? off.map(s => `${s.qn}: hand in to ${s.npc || 'the quest ender'}${s.place || ''}`) : undefined };
+  }
+
   resolveQuest(goalId, ch) {
-    const goal = this.db.quest(goalId);
+    this.use(ch);
+    const goal = this.quest(goalId);
     if (!goal) throw new Error(`Quest ${goalId} not found in Questie's Forever data.`);
     const { quests, notes, deps } = this.chain(goalId, ch);
-    const out = []; const table = []; let blockedAny = [];
-    quests.forEach((q, i) => {
-      const r = this.stepsForQuest(q, ch, i);
+    const out = []; const table = []; const blockedAny = [];
+    for (const q of quests) {
+      const r = this.stepsForQuest(q, ch);
       out.push(...r.steps);
       table.push({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, status: r.status, blocked: r.blocked.length ? r.blocked : undefined });
       if (r.blocked.length) blockedAny.push(`${q.name}: ${r.blocked.join(', ')}`);
-    });
-    // Collapse repeated level gates: keep only the highest one still needed, placed first.
-    const lv = out.filter(s => s.done?.t === 'level');
-    const steps = out.filter(s => s.done?.t !== 'level');
-    let ordered = mergeSteps(schedule(steps, deps));
-    if (lv.length) { const top = lv.reduce((a, b) => (b.done.n > a.done.n ? b : a)); ordered.unshift({ ...top, id: 'lvl', leg: 'Before you start' }); }
+    }
+    const ids = new Set(quests.map(q => q.id));
+    const { on, alsoReady } = this.splitReady(this.readyHandIns(ch, ids), new Set(out.filter(s => s.wp).map(s => s.wp.m)));
+    // Level gates stay with the quest they gate; the scheduler puts them as late as it can.
+    let steps = schedule([...out, ...on], deps, startOf(ch), ch.world);
+    steps = dropRepeatedGates(steps);
+    steps = mergeSteps(steps);
+    annotate(steps, deps, ch);
     return {
       goal: goal.name, goalQuest: goal.id,
       already: ch.completed.has(goal.id) ? 'You already finished this.' : undefined,
-      chain: table, notes, blocked: blockedAny.length ? blockedAny : undefined, steps: ordered,
+      chain: table, notes: [...notes, ...this.cx.notes], blocked: blockedAny.length ? blockedAny : undefined,
+      handInsAdded: on.length ? on.map(s => s.qn) : undefined, alsoReady,
+      dataGaps: this.cx.gaps.length ? [...new Set(this.cx.gaps)] : undefined, steps,
     };
   }
 
   // Item goals: find the quest that rewards it (if the character can get it), else where it drops.
   resolveItem(itemId, ch) {
+    this.use(ch);
     const it = this.db.item(itemId);
     if (!it) throw new Error(`Item ${itemId} not found.`);
     const have = (ch.bags.get(itemId) || 0) + (ch.bank.get(itemId) || 0);
-    const rewards = list(it.questRewards).map(id => this.db.quest(id)).filter(Boolean);
+    const rewards = list(it.questRewards).map(id => this.quest(id)).filter(Boolean);
     const fit = rewards.find(q => this.raceOk(q, ch) && this.classOk(q, ch) && !ch.completed.has(q.id));
     if (fit) { const r = this.resolveQuest(fit.id, ch); r.goal = it.name; r.via = `reward from "${fit.name}"`; r.have = have || undefined; return r; }
     const src = this.itemSources(itemId, 6);
     const steps = []; const s = src.sources[0];
-    if (s) steps.push({ id: `i${itemId}`, text: `Get ${it.name}: ${this.sourceText(s)}`, why: src.sources.slice(1).map(x => this.sourceText(x)).filter(Boolean).join('; ') || undefined, done: { t: 'item', id: itemId, n: 1 }, wp: this.wp(s), group: s.instance ? true : undefined });
-    for (const st of steps) st.leg = legName(st, this.z);
+    if (s) steps.push({ kind: 'item', id: `i${itemId}`, ...this.at(s), text: `Get ${it.name}: ${this.sourceText(s)}`, why: src.sources.slice(1).map(x => this.sourceText(x)).filter(Boolean).join('; ') || undefined, done: { t: 'item', id: itemId, n: 1 }, wp: this.wp(s), group: s.instance ? true : undefined });
+    for (const st of steps) st.leg = legName(st);
+    annotate(steps, new Map(), ch);
     return { goal: it.name, have: have || undefined, sources: src.sources, steps, notes: rewards.length && !fit ? ['The quests that reward it are not available to this character.'] : [] };
+  }
+
+  // Hand in every finished quest in the log, in a sensible route.
+  turnIns(ch) {
+    this.use(ch);
+    const ready = this.readyHandIns(ch);
+    const steps = mergeSteps(schedule(ready, new Map(), startOf(ch), ch.world));
+    annotate(steps, new Map(), ch);
+    return { goal: 'Hand in finished quests', quests: ready.map(s => s.qn), steps,
+      notes: ready.length ? [] : ['No finished quests in the log as of the last Sync.'] };
   }
 
   // Everything worth doing before and inside a dungeon.
@@ -217,61 +330,102 @@ export class Planner {
     const ds = this.z.findDungeon(dungeonQuery);
     if (!ds.length) throw new Error(`No dungeon matches "${dungeonQuery}".`);
     const d = ds[0];
+    this.use(ch, d.name);
     const areaIds = new Set([d.id, ...d.alts]);
-    const quests = []; const allDeps = new Map();
+    const quests = []; const allDeps = new Map(); const notes = [];
     for (const id of this.db.ids('Quest')) {
-      const q = this.db.quest(id);
-      if (!q || !areaIds.has(Number(q.zoneOrSort))) continue;
+      const raw = this.db.quest(id);
+      if (!raw || !areaIds.has(Number(raw.zoneOrSort))) continue;
+      const q = this.quest(id);
       if (ch.completed.has(id) || !this.raceOk(q, ch) || !this.classOk(q, ch)) continue;
-      if (this.blockers(q, ch).length) continue;
+      const b = this.blockers(q, ch);
+      if (b.length) { if (b.some(x => x.startsWith('needs '))) notes.push(`${q.name}: ${b.join(', ')}`); continue; }
+      const rep = this.repeatOf(q);
+      if (rep && !ch.completed.has(rep)) { notes.push(`"${q.name}" can be done a second time once the first is handed in. Only the first is in the plan.`); continue; }
       const c = this.chain(id, ch);
+      if (c.quests.some(x => x.id !== id && this.blockers(x, ch).length)) continue;
       for (const [k, v] of c.deps) allDeps.set(k, [...new Set([...(allDeps.get(k) || []), ...v])]);
-      quests.push({ q, pre: c.quests.filter(x => x.id !== id) });
+      const pre = c.quests.filter(x => x.id !== id);
+      const gate = Math.max(0, ...[...pre, q].filter(x => !ch.completed.has(x.id) && !ch.log.has(x.id)).map(x => x.requiredLevel || 0));
+      quests.push({ q, pre, gate });
     }
     quests.sort((a, b) => a.pre.length - b.pre.length || (a.q.questLevel || 0) - (b.q.questLevel || 0));
-    const quick = quests.filter(x => x.pre.length <= 2).slice(0, 10);
+    const quick = quests.filter(x => x.pre.length <= 2).slice(0, 12);
     const longer = quests.filter(x => x.pre.length > 2);
     const ent = d.entrances[0];
-    const insideName = 'inside ' + d.name;
+    const entWp = ent ? { m: this.z.uiMap(ent.zone), x: +(ent.x / 100).toFixed(4), y: +(ent.y / 100).toFixed(4), title: d.name } : undefined;
     const seen = new Set();
-    const pickups = []; const inside = []; const after = [];
-    for (const { q, pre } of quick) {
+    const pickups = [], inside = [], after = [];
+    const locked = new Map(); // level -> steps
+    for (const { q, pre, gate } of quick) {
+      const isLocked = gate > ch.level;
       for (const p of [...pre, q]) {
         if (seen.has(p.id)) continue; seen.add(p.id);
         const r = this.stepsForQuest(p, ch);
         let floor = 0; // a quest's steps never move to an earlier phase than its previous step
         for (const s of r.steps) {
-          if (s.done.t === 'level') continue;
+          if (s.kind === 'level') continue;
+          if (isLocked) { if (!locked.has(gate)) locked.set(gate, []); locked.get(gate).push(s); continue; }
           // Prerequisite quests are finished before the run; only the dungeon's own quests wait for the hand-in leg.
-          const isIn = (s.text + ' ' + (s.why || '')).includes(insideName);
-          const want = isIn ? 1 : s.id.endsWith('-end') && p.id === q.id ? 2 : 0;
+          const want = s.inst === d.name ? 1 : s.kind === 'end' && p.id === q.id ? 2 : 0;
           floor = Math.max(floor, want);
           [pickups, inside, after][floor].push(s);
         }
       }
     }
-    const pk = schedule(pickups, allDeps); const af = schedule(after, allDeps);
-    pickups.splice(0, pickups.length, ...pk); after.splice(0, after.length, ...af);
-    if (ent) inside.unshift({ id: `d${d.id}-enter`, text: `Go to the ${d.name} entrance in ${this.z.name(ent.zone)} (${ent.x}, ${ent.y})`, done: { t: 'manual' }, wp: { m: this.z.uiMap(ent.zone), x: ent.x / 100, y: ent.y / 100, title: d.name } });
-    pickups.forEach(s => (s.leg = 'Before you go'));
-    inside.forEach(s => (s.leg = d.name));
-    after.forEach(s => (s.leg = 'After: hand in'));
+    // Finished quests whose hand-in is on the way go into the matching leg.
+    const ready = this.readyHandIns(ch, seen);
+    const pkMaps = new Set(pickups.filter(s => s.wp).map(s => s.wp.m));
+    const afMaps = new Set(after.filter(s => s.wp).map(s => s.wp.m));
+    const extra = []; const off = [];
+    for (const s of ready) {
+      if (s.wp && pkMaps.has(s.wp.m)) { pickups.push(s); extra.push(s.qn); }
+      else if (s.wp && afMaps.has(s.wp.m)) { after.push(s); extra.push(s.qn); }
+      else off.push(s);
+    }
+
+    const start = startOf(ch);
+    const pk = schedule(pickups, allDeps, start, ch.world);
+    const from = entWp || pk.filter(s => s.wp).pop()?.wp || start;
+    const ins = schedule(inside, allDeps, from, ch.world);
+    const af = schedule(after, allDeps, from, ch.world);
+    if (ent) {
+      ins.unshift({ kind: 'enter', id: `d${d.id}-enter`, zone: this.z.name(ent.zone), text: `Go to the ${d.name} entrance in ${this.z.name(ent.zone)} (${ent.x}, ${ent.y})`,
+        why: 'Ticks itself when you reach the entrance or zone in.', done: { t: 'near', m: entWp.m, x: entWp.x, y: entWp.y, r: 0.03, inst: d.name }, wp: entWp });
+    }
+    pk.forEach(s => (s.leg = 'Before you go'));
+    ins.forEach(s => (s.leg = d.name));
+    af.forEach(s => (s.leg = 'After: hand in'));
+    const lockedSteps = [];
+    for (const lvl of [...locked.keys()].sort((a, b) => a - b)) {
+      const leg = `Come back at level ${lvl}`;
+      const ls = mergeSteps(schedule(locked.get(lvl), allDeps, from, ch.world));
+      ls.forEach(s => (s.leg = leg));
+      lockedSteps.push({ kind: 'level', id: `lvl${lvl}`, leg, text: `Reach level ${lvl}`, why: `These quests unlock at ${lvl}; you're ${ch.level}.`, done: { t: 'level', n: lvl } }, ...ls);
+    }
+    const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...lockedSteps];
+    annotate(steps, allDeps, ch);
     return {
       goal: `${d.name} prep`, dungeon: d.name, entrance: ent ? `${this.z.name(ent.zone)} (${ent.x}, ${ent.y})` : undefined,
-      quests: quick.map(({ q, pre }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch) })),
+      quests: quick.map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined })),
       longerChains: longer.length ? longer.map(({ q, pre }) => `${q.name} (${pre.length} quests first; ask for it as its own goal)`) : undefined,
-      steps: [...mergeSteps(pickups), ...mergeSteps(inside), ...mergeSteps(after)],
+      notes: [...new Set([...notes, ...this.cx.notes])],
+      handInsAdded: extra.length ? extra : undefined,
+      alsoReady: off.length ? off.map(s => `${s.qn}: hand in to ${s.npc || 'the quest ender'}${s.place || ''}`) : undefined,
+      dataGaps: this.cx.gaps.length ? [...new Set(this.cx.gaps)] : undefined,
+      steps,
     };
   }
 
   // Quests the character can pick up now, near their level, optionally in one zone.
   available(ch, { zone, minLevel, maxLevel, limit = 25 } = {}) {
+    this.use(ch);
     const lo = minLevel ?? ch.level - 4, hi = maxLevel ?? ch.level + 2;
     const zid = zone ? this.zoneId(zone) : null;
     const out = [];
     for (const id of this.db.ids('Quest')) {
       if (ch.completed.has(id) || ch.log.has(id)) continue;
-      const q = this.db.quest(id);
+      const q = this.quest(id);
       if (!q || (q.requiredLevel || 0) > ch.level) continue;
       const lvl = q.questLevel > 0 ? q.questLevel : q.requiredLevel || 0;
       if (lvl < lo || lvl > hi) continue;
@@ -280,7 +434,7 @@ export class Planner {
       if (pre.some(p => !ch.completed.has(p))) continue;
       const single = list(q.preQuestSingle).map(Math.abs);
       if (single.length && !single.some(p => ch.completed.has(p))) continue;
-      const sb = q.startedBy || []; const sNpc = list(at(sb, 1));
+      const sNpc = list(at(q.startedBy || [], 1));
       if (!sNpc.length) continue; // item/object starters are not "pick up now"
       const giver = this.where('npc', sNpc[0]);
       if (zid && giver?.zone !== zid && Number(q.zoneOrSort) !== zid) continue;
@@ -300,61 +454,108 @@ export class Planner {
 }
 
 function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
-function legName(step, z) {
-  const m = / inside ([^(]+?)(?: \(|$)/.exec(step.text) || / in ([A-Z][^(]+?) \(/.exec(step.text);
-  return m ? m[1].trim() : undefined;
+function legName(s) { return s.inst || s.zone || undefined; }
+function startOf(ch) { return ch && ch.map && ch.x != null && ch.y != null ? { m: Number(ch.map), x: Number(ch.x), y: Number(ch.y) } : null; }
+
+// ---------- distances ----------
+// world: { [uiMapId]: { c: continent, ax, ay, bx, by } } exported by the addon (map corners in world yards).
+function toWorld(r, p) { return [r.ax + (r.bx - r.ax) * p.x, r.ay + (r.by - r.ay) * p.y]; }
+export function distance(a, b, world) {
+  if (!a || !b) return Infinity;
+  const ra = world?.[a.m], rb = world?.[b.m];
+  if (a.m === b.m) {
+    const span = ra ? Math.max(Math.abs(ra.bx - ra.ax), Math.abs(ra.by - ra.ay)) : 1000;
+    return Math.hypot(a.x - b.x, a.y - b.y) * span;
+  }
+  if (ra && rb && ra.c === rb.c) { const [x1, y1] = toWorld(ra, a), [x2, y2] = toWorld(rb, b); return Math.hypot(x1 - x2, y1 - y2); }
+  return Infinity;
 }
 
-// Greedy route: among steps whose prerequisites are met, stay at the same spot, then the same map,
-// then do quest work before hand-ins. Keeps quest logic intact (pick up < do < hand in < next quest).
-export function schedule(steps, deps) {
+// Greedy route from where the player stands. Among steps whose prerequisites are met:
+// same spot, then the same map (nearest first), then other maps (nearest if the world map is known,
+// else the map with the most steps left), quest work before hand-ins, and steps with no place last.
+// Quest logic stays intact: pick up < do < hand in < next quest.
+export function schedule(steps, deps, start = null, world = null) {
   const byQuest = new Map();
-  steps.forEach((s, i) => { s._i = i; if (!byQuest.has(s.quest)) byQuest.set(s.quest, []); byQuest.get(s.quest).push(s); });
-  const done = new Set(); const out = []; let cur = null;
+  steps.forEach((s, i) => { s._i = i; if (!byQuest.has(s.q)) byQuest.set(s.q, []); byQuest.get(s.q).push(s); });
+  const done = new Set(); const out = []; let cur = start;
   const ready = s => {
-    const own = byQuest.get(s.quest) || [];
+    const own = s.q != null ? byQuest.get(s.q) || [] : [s];
     if (own.some(o => o._i < s._i && !done.has(o))) return false;
-    if (s.id.endsWith('-start') || own[0] === s) for (const p of deps.get(s.quest) || []) for (const o of byQuest.get(p) || []) if (!done.has(o)) return false;
+    if (own[0] === s) for (const p of deps.get(s.q) || []) for (const o of byQuest.get(p) || []) if (!done.has(o)) return false;
     return true;
   };
-  const near = (a, b) => a && b && a.m === b.m && Math.abs(a.x - b.x) < 0.03 && Math.abs(a.y - b.y) < 0.03;
+  const left = m => steps.filter(s => !done.has(s) && s.wp && s.wp.m === m).length;
   while (out.length < steps.length) {
     const avail = steps.filter(s => !done.has(s) && ready(s));
     if (!avail.length) { steps.filter(s => !done.has(s)).forEach(s => { done.add(s); out.push(s); }); break; }
-    const score = s => (cur && near(s.wp, cur.wp) ? 0 : cur && s.wp && cur.wp && s.wp.m === cur.wp.m ? 1 : s.id.endsWith('-end') ? 3 : 2) * 10000 + s._i;
-    avail.sort((a, b) => score(a) - score(b));
-    cur = avail[0]; done.add(cur); out.push(cur);
+    const score = s => {
+      if (!s.wp || !cur) return (s.kind === 'end' ? 5 : 4) * 1e8 + s._i;
+      const d = distance(cur, s.wp, world);
+      const tier = d < NEAR_YARDS ? 0 : s.wp.m === cur.m ? 1 : s.kind === 'end' ? 3 : 2;
+      const second = Number.isFinite(d) ? d : 1e6 - left(s.wp.m) * 1000 + s._i;
+      return tier * 1e8 + second;
+    };
+    avail.sort((a, b) => score(a) - score(b) || a._i - b._i);
+    const next = avail[0]; done.add(next); out.push(next);
+    if (next.wp) cur = next.wp;
   }
   out.forEach(s => delete s._i);
   return out;
 }
 
-// Fold consecutive stops at the same NPC into one step ("Hand in X, pick up Y from Thrall").
+// Keep a "Reach level N" step only where a higher or equal one hasn't come before.
+function dropRepeatedGates(steps) {
+  let top = 0; const out = [];
+  for (const s of steps) {
+    if (s.kind === 'level') { if (s.done.n <= top) continue; top = s.done.n; s.leg = 'Level up'; }
+    out.push(s);
+  }
+  return out;
+}
+
+// Fold consecutive stops at the same NPC into one step ("Hand in X, then pick up Y").
 export function mergeSteps(steps) {
   const out = [];
-  const who = s => { const m = /(?:from|to) (.+?)(?: in | inside |$)/.exec(s.text.replace(/"[^"]*"/g, '""')); return m && m[1]; };
+  const talk = x => (x.kind === 'start' || x.kind === 'end') && x.via !== 'item' && x.npc && x.wp;
   for (const s of steps) {
     const prev = out[out.length - 1];
-    const talk = x => /-(start|end)$/.test(x.id) && !x.text.startsWith('Get ');
-    if (prev && talk(prev) && talk(s) && prev.wp && s.wp && prev.wp.m === s.wp.m && prev.wp.x === s.wp.x && prev.wp.y === s.wp.y && who(prev) === who(s)) {
-      prev._acts = prev._acts || [prev._act || actOf(prev)];
+    if (prev && talk(prev) && talk(s) && prev.npc === s.npc && prev.wp.m === s.wp.m && prev.wp.x === s.wp.x && prev.wp.y === s.wp.y) {
+      prev._acts = prev._acts || [actOf(prev)];
       prev._acts.push(actOf(s));
       prev.id += '+' + s.id;
       prev._tests = (prev._tests || [prev.done]).concat([s.done]);
-      prev._at = who(s) + (s.text.replace(/"[^"]*"/g, '""').match(/ (in|inside) [^"]*$/) || [''])[0];
+      prev._qs = (prev._qs || [prev.q]).concat([s.q]);
       continue;
     }
     out.push({ ...s });
   }
   for (const s of out) {
     if (!s._acts) continue;
-    s.text = `At ${s._at}: ${s._acts.join(', then ')}`;
+    s.text = `At ${s.npc}${s.place || ''}: ${s._acts.join(', then ')}`;
     s.done = { t: 'all', of: s._tests };
-    delete s._acts; delete s._tests; delete s._at;
+    s.qs = s._qs;
+    delete s._acts; delete s._tests; delete s._qs;
   }
   return out;
 }
-function actOf(s) {
-  const q = (s.text.match(/"([^"]+)"/) || [])[1];
-  return (s.id.endsWith('-end') ? 'hand in ' : 'pick up ') + `"${q}"`;
+function actOf(s) { return (s.kind === 'end' ? 'hand in ' : 'pick up ') + `"${s.qn}"`; }
+
+// Final touches on a finished list: which quests must be done first (for the in-game "closer step"
+// hint) and travel hints from the flight points this character knows.
+function annotate(steps, deps, ch) {
+  for (const s of steps) {
+    if (s.q != null && !s.qs) { const pre = deps.get(s.q); if (pre?.length) s.pre = [...new Set(pre)]; }
+  }
+  const taxi = (ch?.taxi || []).map(String);
+  let zone = ch?.zone;
+  for (const s of steps) {
+    if (!s.zone) continue;
+    if (s.zone !== zone && taxi.length) {
+      const z = s.zone.toLowerCase();
+      const node = taxi.find(n => n.toLowerCase().split(',').map(x => x.trim()).includes(z)) || taxi.find(n => n.toLowerCase().includes(z));
+      if (node) { s.travel = `Fly to ${node}`; s.why = `Travel: fly to ${node}.` + (s.why ? ' ' + s.why : ''); }
+    }
+    zone = s.zone;
+  }
 }

@@ -5,17 +5,40 @@ import { parseAssignments } from './lua.mjs';
 
 const TOC = path.join('Interface', 'AddOns', 'QuestieDB', 'QuestieDB_Forever.toc');
 
-// The flavor folder is the one that holds Interface/AddOns/QuestieDB/QuestieDB_Forever.toc.
-export function findGameDir(wowPath) {
-  if (!wowPath) throw new Error('Set your World of Warcraft folder in the Legwork connector settings.');
+// Where World of Warcraft usually lives, per platform.
+export function defaultWowPaths(platform = process.platform) {
+  if (platform === 'darwin') return ['/Applications/World of Warcraft'];
+  if (platform === 'win32') return ['C:\\Program Files (x86)\\World of Warcraft', 'C:\\Program Files\\World of Warcraft', 'D:\\World of Warcraft', 'D:\\Games\\World of Warcraft'];
+  return [];
+}
+
+// The setting can arrive empty or as an unfilled "${user_config.wow_path}" template.
+export function cleanSetting(v) { const s = String(v || '').trim(); return !s || s.includes('${') ? '' : s; }
+
+function searchFrom(wowPath) {
   const p = path.resolve(wowPath);
   const cands = [p, path.dirname(p), path.dirname(path.dirname(p))];
   for (const c of cands) if (fs.existsSync(path.join(c, TOC))) return c;
   for (const c of cands) {
     let kids = []; try { kids = fs.readdirSync(c, { withFileTypes: true }).filter(d => d.isDirectory()); } catch {}
+    // Prefer _forever_ when several flavors are installed.
+    kids.sort((a, b) => (b.name.includes('forever') ? 1 : 0) - (a.name.includes('forever') ? 1 : 0));
     for (const d of kids) if (fs.existsSync(path.join(c, d.name, TOC))) return path.join(c, d.name);
   }
-  throw new Error(`Couldn't find Questie's Forever database under "${wowPath}". Point the setting at your World of Warcraft folder (the one with _classic_ / _forever_ style folders inside), and make sure Questie is installed.`);
+  return null;
+}
+
+// The flavor folder is the one that holds Interface/AddOns/QuestieDB/QuestieDB_Forever.toc.
+// Tries the setting first, then the usual install folders for this computer.
+export function findGameDir(wowPath, { platform = process.platform, defaults } = {}) {
+  const setting = cleanSetting(wowPath);
+  const tried = [];
+  for (const c of [setting, ...(defaults || defaultWowPaths(platform))].filter(Boolean)) {
+    tried.push(c);
+    const hit = searchFrom(c);
+    if (hit) return hit;
+  }
+  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Set your World of Warcraft folder in the Legwork extension settings, and make sure Questie is installed.`);
 }
 
 export function paths(gameDir) {
@@ -27,6 +50,8 @@ export function paths(gameDir) {
     inboxDir: path.join(gameDir, 'Interface', 'AddOns', 'Legwork_Inbox'),
     inbox: path.join(gameDir, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'),
     tomtom: path.join(gameDir, 'Interface', 'AddOns', 'TomTom'),
+    // Backup of every saved plan, outside AddOns so reinstalling the addon can't wipe it.
+    mirror: path.join(gameDir, 'WTF', 'Legwork-plans.json'),
   };
 }
 
@@ -62,6 +87,11 @@ export function loadCharacter(gameDir, who) {
   return normalize(chars[key], key, r);
 }
 
+// Version of the installed addon, from its .toc.
+export function addonTocVersion(gameDir) {
+  try { return /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(gameDir, 'Interface', 'AddOns', 'Legwork', 'Legwork.toc'), 'utf8'))[1].trim(); } catch { return null; }
+}
+
 function asList(v) { return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []; }
 
 export function normalize(s, key, r = {}) {
@@ -78,6 +108,10 @@ export function normalize(s, key, r = {}) {
     map: s.map, x: s.x, y: s.y, zone: s.zone, subzone: s.subzone, hearth: s.hearth,
     completed, log, bags, bank, bankTime: s.bankTime,
     reps: asList(s.reps), skills: asList(s.skills), time: s.time,
+    taxi: asList(s.taxi), addonVersion: s.addonVersion,
+    world: r.db?.world || null,
+    replan: r.db?.replan?.[key] || null,
+    activePlan: r.db?.active?.[key] || null,
     others: r.db ? Object.keys(r.db.chars || {}) : [],
   };
 }

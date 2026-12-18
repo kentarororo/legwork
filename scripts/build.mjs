@@ -1,0 +1,40 @@
+// Builds dist/: Legwork-addon.zip (the two addon folders, never a plans file) and legwork.mcpb
+// (the Claude desktop extension). Fails if the version numbers disagree.
+//   node scripts/build.mjs
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import { VERSION } from '../connector/src/version.mjs';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const dist = path.join(root, 'dist');
+const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'connector', 'manifest.json'), 'utf8'));
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'connector', 'package.json'), 'utf8'));
+const toc = /## Version: (.+)/.exec(fs.readFileSync(path.join(root, 'addon', 'Legwork', 'Legwork.toc'), 'utf8'))[1].trim();
+const bad = [['manifest.json', manifest.version], ['package.json', pkg.version], ['Legwork.toc', toc]].filter(([, v]) => v !== VERSION);
+if (bad.length) { console.error(`Version mismatch with ${VERSION}: ${bad.map(([f, v]) => `${f} says ${v}`).join(', ')}`); process.exit(1); }
+
+fs.mkdirSync(dist, { recursive: true });
+
+// Addon zip: the Legwork folder only. The connector creates Legwork_Inbox (where your plans live)
+// itself, so replacing folders on an update can never wipe your plans.
+const addonZip = path.join(dist, 'Legwork-addon.zip');
+fs.rmSync(addonZip, { force: true });
+run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(root, 'addon'));
+
+// Extension: manifest, server, sources and production dependencies.
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
+for (const f of ['manifest.json', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
+fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
+run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--silent'], stage);
+const mcpb = path.join(dist, 'legwork.mcpb');
+fs.rmSync(mcpb, { force: true });
+run('zip', ['-qr', '-X', mcpb, '.'], stage);
+fs.rmSync(stage, { recursive: true, force: true });
+
+for (const f of [addonZip, mcpb]) console.log(`${path.relative(root, f)}  ${(fs.statSync(f).size / 1024).toFixed(0)} KB`);
+console.log(`Built Legwork ${VERSION}`);

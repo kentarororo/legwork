@@ -1,17 +1,20 @@
 {
   "name": "legwork-connector",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.3.0",
+  "description": "Legwork connector: plans for WoW Forever goals from your character and Questie data",
+  "main": "server.mjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:lua": "lua5.1 ../harness/test.lua",
+    "build": "node ../scripts/build.mjs"
   },
   "keywords": [],
-  "author": "",
+  "author": "Ken",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "cbor-x": "^1.6.9",
     "zod": "^4.6.7"
-  }
+  },
+  "type": "module"
 }

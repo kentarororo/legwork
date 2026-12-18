@@ -72,6 +72,14 @@ local function test(t)
   elseif kind == "level" then return (UnitLevel("player") or 0) >= (t.n or 0)
   elseif kind == "skill" then return C.SkillRank(t.name) >= (t.n or 0)
   elseif kind == "zone" then local m = C.Position(); return m == t.map
+  elseif kind == "near" then
+    if t.inst and C.InstanceName() == t.inst then return true end
+    local m, x, y = C.Position()
+    if m and x and m == t.m then
+      local dx, dy = x - (t.x or 0), y - (t.y or 0)
+      return math.sqrt(dx * dx + dy * dy) <= (t.r or 0.02)
+    end
+    return false
   end
   return false -- "manual" and unknown tests wait for a click
 end
@@ -79,7 +87,76 @@ end
 function P.IsDone(plan, step)
   local pr = progress(plan)
   if pr.manual[step.id] or pr.skipped[step.id] then return true end
-  return test(step.done)
+  local ok = test(step.done)
+  -- "Be somewhere" steps stay ticked once you've been there.
+  if ok and step.done and step.done.t == "near" then pr.manual[step.id] = true end
+  return ok
+end
+
+-- Objectives of a quest in the log: { { text, done, have, need } }
+function P.Objectives(questId)
+  local q = log and questId and log[questId]
+  return q and q.objectives or {}
+end
+
+-- The quest a step works on, if it's a single-quest step.
+function P.StepQuest(step)
+  if step.q then return step.q end
+  local t = step.done or {}
+  if t.t == "quest_ready" or t.t == "quest_accepted" or t.t == "quest_done" then return t.id end
+end
+
+-- Can this step be done now? Earlier steps of its quest are done and its prerequisite quests are finished.
+function P.Unblocked(plan, index)
+  local step = plan.steps[index]
+  if not step.q then return false end
+  for i = 1, index - 1 do
+    local s = plan.steps[i]
+    if s.q == step.q and not s._done then return false end
+  end
+  for _, q in ipairs(step.pre or {}) do if not C.IsQuestDone(q) then return false end end
+  return true
+end
+
+-- A step you could do now that is much closer than the current one (same map, under half the distance).
+function P.Closer(plan, cur)
+  if not (plan and cur) then return nil end
+  local m, x, y = C.Position()
+  if not (m and x) then return nil end
+  local function d(s)
+    local wp = s.wp
+    if wp and wp.m == m then local dx, dy = wp.x - x, wp.y - y; return math.sqrt(dx * dx + dy * dy) end
+  end
+  local limit = d(cur)
+  limit = limit and limit * 0.5 or 0.25
+  local best, bestD
+  for i, s in ipairs(plan.steps or {}) do
+    if s ~= cur and not s._done and s.wp and s.wp.m == m then
+      local ds = d(s)
+      if ds and ds < limit and (not bestD or ds < bestD) and P.Unblocked(plan, i) then best, bestD = s, ds end
+    end
+  end
+  return best
+end
+
+-- Replan: a flag the connector sees in the snapshot ("the player asked to replan this plan").
+function P.RequestReplan()
+  local plan = P.Active()
+  if not plan then return false end
+  local d = db()
+  d.replan = d.replan or {}
+  d.replan[C.CharKey()] = { plan = plan.id, t = time() }
+  return true
+end
+
+function P.ReplanPending()
+  local d = db()
+  local r = d.replan and d.replan[C.CharKey()]
+  if not r then return nil end
+  local plan = P.Find(r.plan)
+  -- Done once a newer version of that plan has arrived.
+  if plan and (plan.created or 0) > (r.t or 0) then d.replan[C.CharKey()] = nil; return nil end
+  return r
 end
 
 -- Recompute done flags; returns plan, doneCount, total, firstOpenIndex.

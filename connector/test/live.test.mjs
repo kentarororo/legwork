@@ -1,0 +1,80 @@
+// End-to-end against real Questie data. Runs only when LEGWORK_TEST_WOW points at a game folder
+// (or a World of Warcraft folder) that has QuestieDB installed, e.g.
+//   LEGWORK_TEST_WOW="/Applications/World of Warcraft" npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { findGameDir } from '../src/character.mjs';
+
+const real = process.env.LEGWORK_TEST_WOW;
+const skip = real ? false : 'set LEGWORK_TEST_WOW to run against real Questie data';
+const here = path.dirname(new URL(import.meta.url).pathname);
+
+// A throwaway game folder: real QuestieDB linked in, a made-up level 54 Horde hunter snapshot.
+function sandbox() {
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-live-'));
+  const addons = path.join(game, 'Interface', 'AddOns');
+  fs.mkdirSync(addons, { recursive: true });
+  fs.symlinkSync(path.join(findGameDir(real, { defaults: [] }), 'Interface', 'AddOns', 'QuestieDB'), path.join(addons, 'QuestieDB'));
+  fs.cpSync(path.join(here, '..', '..', 'addon', 'Legwork'), path.join(addons, 'Legwork'), { recursive: true });
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables');
+  fs.mkdirSync(sv, { recursive: true });
+  fs.writeFileSync(path.join(sv, 'Legwork.lua'), `LegworkDB = {
+  ["lastChar"] = "Hunter-Realm",
+  ["chars"] = { ["Hunter-Realm"] = {
+    ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 54, ["class"] = "HUNTER", ["classId"] = 3,
+    ["race"] = "Windshaper Skyborne", ["raceId"] = 96, ["faction"] = "Horde", ["time"] = ${Math.floor(Date.now() / 1000)},
+    ["map"] = 1449, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Un'Goro Crater", ["completed"] = "", ["money"] = 1000000,
+    ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "0.3.0",
+    ["taxi"] = { "Valormok, Azshara", "Thunder Bluff, Mulgore" },
+  } },
+}
+`);
+  return game;
+}
+
+async function connect(game) {
+  const client = new Client({ name: 'legwork-test', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')], env: { ...process.env, LEGWORK_WOW_PATH: game } }));
+  const call = async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    const text = r.content[0].text;
+    if (r.isError) throw new Error(text);
+    try { return JSON.parse(text); } catch { return text; }
+  };
+  return { client, call };
+}
+
+test('Blackmaw Hold prep at level 54, saved, replanned and restored', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    const doc = await call('doctor');
+    assert.match(doc.questieData, /^ok/);
+    assert.match(doc.versions, /^all /);
+    const r = await call('resolve_goal', { goal: 'Blackmaw Hold' });
+    const before = r.steps.filter(s => s.leg === 'Before you go');
+    assert.ok(before.length > 3);
+    assert.ok(!before.some(s => /Blackmaw Pouches/.test(s.text)), 'level 55 quest not before the run at 54');
+    assert.ok(r.steps.some(s => s.leg === 'Come back at level 55'));
+    assert.equal(r.steps.filter(s => /Pick up "Blackmaw Pouches"/.test(s.text)).length, 1, 'repeat collapsed');
+    assert.equal(r.steps.filter(s => /Feathered Charm Necklace/.test(s.text)).length, 1, 'item-start listed once');
+    assert.ok(r.steps.some(s => /^Optional: look out for "Feeding Time!"/.test(s.text)));
+    assert.ok(r.steps.some(s => s.travel === 'Fly to Valormok, Azshara'));
+    const saved = await call('save_plan', { draft_id: r.draft_id, goal: 'Blackmaw Hold prep' });
+    assert.equal(saved.steps, r.steps.length);
+    const re = await call('replan', {});
+    assert.equal(re.replanned, 'Blackmaw Hold prep');
+    // An addon reinstall that wipes the inbox: plans come back.
+    fs.writeFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'Legwork_Inbox = { plans = {} }\n');
+    const plans = await call('list_plans');
+    assert.match(plans.note, /restored/);
+    assert.equal(plans['Hunter-Realm'][0].goal, 'Blackmaw Hold prep');
+    const t = await call('resolve_goal', { goal: 'hand in my finished quests' });
+    assert.equal(t.goal, 'Hand in finished quests');
+  } finally { await client.close(); }
+});
