@@ -1,0 +1,11 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=block');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--gold:#f2c75c;--gold2:#b8902f;--ink:#efe6d2;--mute:#a59a86;--bg:#0f0c09;--panel:#17130e;--edge:#5d4a22}
+body{background:var(--bg);color:var(--ink);font-family:'Alegreya Sans',sans-serif;-webkit-font-smoothing:antialiased}
+.frame{position:relative;overflow:hidden;background:
+ radial-gradient(1200px 600px at 80% -10%,rgba(242,199,92,.10),transparent 60%),
+ radial-gradient(900px 500px at -10% 110%,rgba(120,160,90,.10),transparent 60%),
+ linear-gradient(180deg,#14110c,#0c0a07)}
+.frame:after{content:"";position:absolute;inset:10px;border:1px solid rgba(184,144,47,.45);pointer-events:none}
+.eyebrow{font:600 13px/1 'Alegreya Sans';letter-spacing:.22em;text-transform:uppercase;color:var(--gold2)}
+h1,h2{font-family:'Cinzel',serif;color:var(--gold);font-weight:700}

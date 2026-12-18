@@ -1,0 +1,106 @@
+# Legwork setup guide, step by step
+
+About 10 minutes. You need **World of Warcraft: Forever** with **Questie** and **TomTom** installed, and one AI app from step 3.
+
+![How it works](img/how.png)
+
+## 1. Download
+
+From [`dist/`](../dist) download:
+
+- `Legwork-addon.zip`: the in-game addon
+- `legwork.mcpb`: the connector your AI app talks to
+
+## 2. Install the addon
+
+1. Unzip `Legwork-addon.zip`. You get a folder called `Legwork`.
+2. Move it into your Forever AddOns folder, next to `Questie` and `TomTom`:
+   - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
+   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
+3. Updating? Replace the old `Legwork` folder. Leave `Legwork_Inbox` alone: that's where your plans live (there's a backup too).
+
+## 3. Connect your AI app
+
+Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server, so it works with any app that can run local MCP servers. Pick one.
+
+### Claude desktop (easiest)
+
+1. Open Claude desktop, go to **Settings > Extensions** (or **Settings > Desktop app > Extensions**).
+2. Drag in `legwork.mcpb`, or choose **Install extension** and pick it.
+3. That's it. It finds the game in the usual install folder. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
+
+### Any other app (ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio...)
+
+These need [Node.js](https://nodejs.org) 18 or newer.
+
+1. Rename `legwork.mcpb` to `legwork.zip` and unzip it somewhere you'll keep it, for example `~/legwork`. Everything it needs is inside.
+2. Add a local (stdio) MCP server that runs:
+
+   ```
+   node /full/path/to/legwork/server.mjs
+   ```
+
+   If the game isn't in the usual folder, also set the environment variable `LEGWORK_WOW_PATH` to your World of Warcraft folder.
+
+Where to put that, by app:
+
+| App | How |
+| --- | --- |
+| **ChatGPT desktop** | Settings > MCP servers > Add server > **STDIO**. Command `node`, argument `/full/path/to/legwork/server.mjs`. Save, then Restart. |
+| **Codex CLI** | `codex mcp add legwork -- node /full/path/to/legwork/server.mjs` |
+| **Gemini CLI** | Add to `~/.gemini/settings.json` (block below) |
+| **Cursor, VS Code, LM Studio** | Add to the app's `mcp.json` (block below) |
+
+```json
+{
+  "mcpServers": {
+    "legwork": {
+      "command": "node",
+      "args": ["/full/path/to/legwork/server.mjs"],
+      "env": { "LEGWORK_WOW_PATH": "/Applications/World of Warcraft" }
+    }
+  }
+}
+```
+
+(`env` is optional when the game is in the usual folder.) With LM Studio and a local model, everything runs on your computer with no account at all, but smaller models are worse at following long quest chains.
+
+## 4. First Sync
+
+1. **Restart the game** (WoW only notices new addon folders at startup). Check Legwork is ticked in the AddOns list on the character screen.
+2. Log in. You'll see the Legwork card near the top of the screen.
+3. Click the **refresh icon** on the card (or type `/lw sync`). The screen reloads once. Your character is now saved for the AI.
+
+## 5. Ask
+
+In your AI app, ask in your own words:
+
+- "My hunter wants to run Blackmaw Hold. What do I need first?"
+- "Get me attuned to Onyxia."
+- "Where does Black Lotus drop?"
+- "Hand in my finished quests."
+
+It answers with the steps and saves the plan. In Claude desktop, the **What next** and **Replan** prompts ask for you.
+
+## 6. Play
+
+Press **Sync** again. The plan appears on the card:
+
+![The card](img/card.png)
+
+- **Click** the card for the full list. **Right-click** to skip ahead. **Shift-click** a row to tick it by hand.
+- Steps tick themselves as you pick up, finish and hand in quests.
+- **Off route?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan".
+- `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
+
+## If something's off
+
+Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the addon, versions and your plans, fixes what it safely can (it restores lost plans and recreates the inbox folder) and tells you what's left.
+
+| Problem | Fix |
+| --- | --- |
+| "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed. |
+| No card in game | Restart the game fully, and tick Legwork in the AddOns list. |
+| Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
+| "Versions don't match" | Install the addon and connector from the same release. |
+| Old snapshot | Press Sync. Legwork also saves after hand-ins, level-ups and zone changes, written to disk at your next reload or logout. |

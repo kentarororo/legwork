@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.frame{width:1600px;height:540px;padding:56px 80px}
+h2{font-size:44px;margin:12px 0 36px}
+.row{display:grid;grid-template-columns:1fr 70px 1fr 70px 1fr;align-items:stretch}
+.step{background:var(--panel);border:1px solid var(--edge);border-top:3px solid var(--gold);padding:28px 28px 26px}
+.n{font:700 18px 'Cinzel';color:var(--bg);background:var(--gold);width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+.step h3{font:700 27px 'Cinzel';color:var(--gold);margin:16px 0 4px}
+.where{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:14px}
+.step p{font-size:20px;line-height:1.4}
+.step code{font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a;background:#211b12;padding:2px 6px;border-radius:4px}
+.arrow{display:grid;place-items:center;color:var(--gold2);font-size:40px}
+.foot{margin-top:30px;display:flex;gap:28px;align-items:center;color:var(--mute);font-size:18px}
+.foot b{color:var(--ink);font-weight:500}
+.lock{width:10px;height:10px;border-radius:50%;background:#7fb06a;box-shadow:0 0 12px #7fb06a}
+</style></head><body><div class="frame">
+<div class="eyebrow">How it works</div>
+<h2>Three moves: Sync, ask, play</h2>
+<div class="row">
+ <div class="step"><div class="n">1</div><h3>Sync</h3><div class="where">In game</div>
+  <p>One click saves your character: level, where you stand, quests done and in your log, bags, reputations, flight points.</p></div>
+ <div class="arrow">➜</div>
+ <div class="step"><div class="n">2</div><h3>Ask</h3><div class="where">In your AI app</div>
+  <p>The connector reads that snapshot and your own Questie data, follows every prerequisite and plans a route from where you are.</p></div>
+ <div class="arrow">➜</div>
+ <div class="step"><div class="n">3</div><h3>Play</h3><div class="where">Back in game</div>
+  <p>Sync again: the plan shows as a card and a checklist that ticks itself as you play, with an arrow to every stop.</p></div>
+</div>
+<div class="foot"><span class="lock"></span><span><b>Nothing leaves your computer.</b> Addons can't go online, so the game and the connector pass notes through two local files: <code style="font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a">SavedVariables/Legwork.lua</code> and <code style="font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a">Legwork_Inbox/Inbox.lua</code>.</span></div>
+</div></body></html>

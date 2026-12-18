@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.frame{width:1600px;height:560px;padding:52px 80px;display:grid;grid-template-columns:600px 1fr;gap:70px;align-items:start}
+h2{font-size:40px;margin:12px 0 10px}
+.sub{font-size:20px;color:var(--mute);margin-bottom:30px}
+/* replica of the in-game card */
+.card{position:relative;width:560px;background:rgba(13,11,10,.94);border:1px solid rgba(158,128,56,.9);padding:14px 18px 14px 24px;font-family:'Alegreya Sans';margin-top:40px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.card:before{content:"";position:absolute;left:1px;top:1px;bottom:1px;width:5px;background:var(--gold)}
+.top{display:flex;align-items:center;gap:10px}
+.ic{width:26px;height:26px;background:linear-gradient(135deg,#a33,#e9c46a);border:1px solid #000}
+.goal{font-size:25px;color:var(--gold);flex:1}
+.cnt{font-size:20px;color:#8c877f}
+.sync{width:22px;height:22px;border:2px solid #c9a24a;border-radius:50%;border-right-color:transparent;margin-left:10px}
+.bar{height:5px;background:rgba(255,255,255,.08);margin:12px 0 12px}
+.bar i{display:block;height:100%;width:23%;background:var(--gold)}
+.leg{font-size:16px;letter-spacing:.06em;color:#8c877f}
+.txt{font-size:23px;line-height:1.25;color:#f2ede0;margin:4px 0 6px}
+.obj{font-size:18px;color:#ccc7b8;margin-left:8px}
+.tgt{display:flex;align-items:center;gap:8px;font-size:19px;color:var(--gold);margin-top:8px}
+.tgt .e{width:18px;height:18px;background:linear-gradient(135deg,#6aa0d8,#cfe6ff);border:1px solid #000}
+.badge{margin-left:auto;color:#ff8c40;font-size:17px;letter-spacing:.06em}
+.then{font-size:17px;color:#8c877f;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.then b{color:var(--gold);font-weight:500}
+.mark{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--gold);color:var(--bg);font:700 16px 'Cinzel';display:grid;place-items:center;box-shadow:0 0 0 4px rgba(242,199,92,.25)}
+.list{display:grid;grid-template-columns:34px 1fr;gap:16px 14px;align-content:start;margin-top:40px}.list code{white-space:nowrap;font-size:16px;color:#d9c08a}
+.list .k{width:30px;height:30px;border-radius:50%;background:var(--gold);color:var(--bg);font:700 16px 'Cinzel';display:grid;place-items:center}
+.list h4{font:700 21px 'Alegreya Sans';color:var(--ink)}
+.list p{font-size:18px;color:var(--mute);line-height:1.3}
+.note{font-size:15px;color:#6f675a;margin-top:18px}
+</style></head><body><div class="frame">
+<div>
+ <div class="eyebrow">New in 0.3.0</div>
+ <h2>The card, step by step</h2>
+ <div class="card">
+  <div class="top"><div class="ic"></div><div class="goal">Blackmaw Hold prep</div><div class="cnt">5 / 22</div><div class="sync"></div></div>
+  <div class="bar"><i></i></div>
+  <div class="leg">BEFORE YOU GO · FLY TO VALORMOK, AZSHARA</div>
+  <div class="txt">Kill Prince Halanox (elite) in Azshara (66.3, 19.0)</div>
+  <div class="obj">- Prince Halanox slain: 0/1</div>
+  <div class="tgt"><span class="e"></span>Prince Halanox · 412 yds<span class="badge">GROUP</span></div>
+  <div class="then"><b>Closer:</b> Pick up "The Twin Bears" from Lorekeeper Nok <span style="color:#666">(shift-right-click)</span></div>
+  <div class="mark" style="right:-14px;top:6px">1</div>
+  <div class="mark" style="left:-44px;top:92px">2</div>
+  <div class="mark" style="left:-44px;top:170px">3</div>
+  <div class="mark" style="right:-14px;top:210px">4</div>
+  <div class="mark" style="left:-44px;bottom:12px">5</div>
+ </div>
+ <div class="note">Illustration of the 0.3.0 card.</div>
+</div>
+<div class="list">
+ <div class="k">1</div><div><h4>Sync on the card</h4><p>Saves your character for your AI app and loads the newest plan. A new plan becomes the active one.</p></div>
+ <div class="k">2</div><div><h4>Where to go, and how</h4><p>Starts from where you stand, keeps each zone together, and names a flight point you already know.</p></div>
+ <div class="k">3</div><div><h4>Objective counts</h4><p>Read straight from your quest log, so you see 3/5 without opening it. Steps tick themselves.</p></div>
+ <div class="k">4</div><div><h4>Live distance and group warning</h4><p>The TomTom arrow follows every step. Elites and dungeons are marked so you can find a group (<code>/lw lfg</code>).</p></div>
+ <div class="k">5</div><div><h4>Closer step</h4><p>Drifted off route? If a step you can do now is much nearer, the card offers it. Or press Replan and ask again.</p></div>
+</div>
+</div></body></html>

@@ -1,6 +1,8 @@
-# Legwork: ask Claude, get the steps in game
+# Legwork: ask your AI, get the steps in game
 
-A World of Warcraft: Forever addon plus a Claude desktop extension. You ask Claude for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and a TomTom arrow to the next stop.
+![Legwork](docs/img/hero.png)
+
+A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and a TomTom arrow to the next stop.
 
 Built with Claude (Dec 2026). Zero hand-written code.
 
@@ -10,18 +12,29 @@ Built with Claude (Dec 2026). Zero hand-written code.
 | --- | --- |
 | `addon/Legwork` | The in-game addon (Lua): snapshot, plan checklist, tracker card, TomTom arrow |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
-| `connector/` | The Claude desktop extension (Node MCP server). Reads Questie's Forever database and your snapshot, writes plans |
+| `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
 
-## Install
+## Works with
+
+| App | Setup |
+| --- | --- |
+| Claude desktop | Double-click `legwork.mcpb`. Nothing else to set. |
+| ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio | Add it as a local MCP server: `node /path/to/legwork/server.mjs` ([how](docs/GUIDE.md#any-other-app-chatgpt-desktop-codex-gemini-cli-cursor-vs-code-lm-studio)) |
+
+**Step-by-step setup with pictures: [docs/GUIDE.md](docs/GUIDE.md).**
+
+![How it works](docs/img/how.png)
+
+## Install (short version)
 
 Download the two files in [`dist/`](dist):
 
 1. **Addon.** Unzip `Legwork-addon.zip` and put the `Legwork` folder in your Forever AddOns folder, next to Questie:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
-2. **Extension.** Open `legwork.mcpb` in Claude desktop (Settings > Extensions). It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else.
+2. **Connector.** Claude desktop: open `legwork.mcpb` (Settings > Extensions). It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else. Other apps: see the [guide](docs/GUIDE.md).
 3. **Restart the game once** (WoW only finds new addon folders at startup), then enable Legwork.
 4. **Sync.** Click the refresh icon on the Legwork card, or type `/lw sync`.
 
@@ -30,6 +43,8 @@ Questie and TomTom must be installed. Legwork reads Questie's own Forever data a
 **Updating:** replace the `Legwork` folder, then `/reload` (or restart the game if the update says so). Your plans live in `Legwork_Inbox`, which the zip never touches, and a backup is kept in `WTF/Legwork-plans.json`. If plans ever go missing, the extension puts them back.
 
 ## Use
+
+![The card](docs/img/card.png)
 
 - In Claude: "My hunter wants to run Blackmaw Hold. What do I need first?" Claude lists the steps and saves the plan.
 - In game: press **Sync**. Click the card for the full list, right-click to skip ahead, click a step to point the arrow there, shift-click to tick a step by hand.
