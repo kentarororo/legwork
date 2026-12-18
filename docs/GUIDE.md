@@ -117,7 +117,7 @@ Press **Sync** again. The plan appears on the card:
 - **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Plans, Gear, Dungeon, Gold, Settings. On Gear, Dungeon or Gold, press **Ask your AI** (it syncs), tell your AI "check Legwork", then Sync again to see the answer there.
 - **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
-- **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". Legwork turns the combat log on by itself inside instances; elsewhere type `/combatlog` first.
+- **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". It works for healers, tanks and damage dealers. Legwork turns the combat log (and Advanced Combat Logging, for energy, rage and mana) on by itself inside instances; elsewhere type `/combatlog` first.
 - **Updates:** Legwork tells you at login (and in the window) when a newer version is out, or when the addon and connector don't match. Download both files again and replace them.
 - **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
 

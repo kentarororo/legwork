@@ -128,3 +128,6 @@ function GetTradeSkillReagentInfo(i, j) return "Reagent", "tex", STATE.trade.rec
 function CombatLogGetCurrentEventInfo() return unpack(STATE.cleu or {}) end
 LOGGING = false
 function LoggingCombat(on) if on ~= nil then LOGGING = on end return LOGGING end
+CVARS = {}
+function GetCVar(k) return CVARS[k] end
+function SetCVar(k, v) CVARS[k] = tostring(v) end

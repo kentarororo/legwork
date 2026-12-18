@@ -18,7 +18,7 @@ Set.LIST = {
   { key = "loot",     label = "Record what mobs drop",              help = "Counts kills, loot and coin per mob and gathering per zone, for farming and gold plans." },
   { key = "recipes",  label = "Record your recipes",                help = "Reads a profession's recipes when you open its window, for crafting and skill-up plans." },
   { key = "bosses",   label = "Tick bosses in dungeon plans",       help = "A boss step ticks itself when that boss dies." },
-  { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) so your AI can review your rotation after a fight." },
+  { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) so your AI can review your rotation after a fight. Also ticks Advanced Combat Logging, which adds energy, rage and mana to the log." },
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "deps",     label = "Warn at login if QuestieDB is missing", help = "Legwork can't plan without QuestieDB." },
   { key = "tomtomTip", label = "Daily tip to install TomTom",       help = "Only while TomTom isn't installed or is switched off." },

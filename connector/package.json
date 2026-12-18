@@ -1,6 +1,6 @@
 {
   "name": "legwork-connector",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Legwork connector: plans for WoW Forever goals from your character and Questie data",
   "main": "server.mjs",
   "scripts": {

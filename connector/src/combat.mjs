@@ -5,6 +5,7 @@
 // plays for the player.
 import fs from 'fs';
 import path from 'path';
+import { roleFor } from './gear.mjs';
 
 const MINE = 0x1, PLAYER = 0x400, PET = 0x1000, GUARDIAN = 0x2000, HOSTILE = 0x40;
 const GCD = 1.5;
@@ -41,7 +42,8 @@ const isGuid = v => /^(Player|Creature|Pet|Vehicle|GameObject|Item)-|^0{16}$/.te
 // "12/18 20:01:02.123  EVENT,..." or "12/18/2026 20:01:02.1230  EVENT,..."
 const LINE = /^(\d+)\/(\d+)(?:\/(\d+))? (\d+):(\d+):(\d+)\.(\d+)(?:[-+]\d+)?\s+(.*)$/;
 
-export function parseLine(line, year = new Date().getFullYear()) {
+// ctx remembers the unit-info block size once a line shows it (16 on Classic clients, 17 on newer).
+export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
   const m = LINE.exec(line);
   if (!m) return null;
   const t = Date.UTC(m[3] ? +m[3] : year, +m[1] - 1, +m[2], +m[4], +m[5], +m[6]) / 1000 + +(`0.${m[7]}`);
@@ -51,19 +53,51 @@ export function parseLine(line, year = new Date().getFullYear()) {
   if (ev === 'ENCOUNTER_START' || ev === 'ENCOUNTER_END') { e.enc = f[2]; e.success = ev === 'ENCOUNTER_END' ? f[5] === '1' : undefined; return e; }
   if (f.length < 9) return e;
   Object.assign(e, { src: f[1], srcName: f[2], srcFlags: parseInt(f[3], 16) || 0, dst: f[5], dstName: f[6], dstFlags: parseInt(f[7], 16) || 0 });
+  if (ev === 'SPELL_ABSORBED') return absorbed(e, f);
   let i = 9;
   if (/^(SPELL|RANGE)/.test(ev)) { e.spellId = +f[i]; e.spell = f[i + 1]; i += 3; }
   else if (/^SWING/.test(ev)) e.spell = 'Melee';
   else if (/^ENVIRONMENTAL/.test(ev)) { e.spell = f[i]; i += 1; }
+  const flag = v => v === '1' || v === 'nil';
+  const dot = v => /\./.test(v || '');
   if (/_DAMAGE$|_HEAL$/.test(ev) || ev === 'SPELL_CAST_SUCCESS') {
-    // The unit-info block (filled with zeros when advanced logging is off): 16 fields on Classic,
-    // 17 on newer clients. Then amount, raw amount, overkill, school, resisted, blocked, absorbed, critical.
-    const flag = v => v === '1' || v === 'nil';
-    if (isGuid(f[i])) i += [16, 17].find(n => /^-?\d+$/.test(f[i + n]) && flag(f[i + n + 7])) ?? 16;
-    if (ev !== 'SPELL_CAST_SUCCESS') { e.amount = +f[i] || 0; e.crit = f[i + 7] === '1'; }
+    // The unit-info block (zeros when advanced logging is off): infoGUID, ownerGUID, hp, max hp,
+    // attack power, spell power, armor, [absorb, newer clients only], power type, power, max power,
+    // power cost, x, y, map, facing, level. On a cast it describes the caster.
+    if (isGuid(f[i])) {
+      const b = i;
+      let n;
+      if (ev === 'SPELL_CAST_SUCCESS') n = [16, 17].includes(f.length - i) ? f.length - i : null;
+      else if (/_DAMAGE$/.test(ev)) n = [16, 17].find(k => /^-?\d+$/.test(f[i + k]) && flag(f[i + k + 7]));
+      else if (dot(f[i + 11]) && !dot(f[i + 10])) n = 16;
+      else if (dot(f[i + 12]) && !dot(f[i + 11])) n = 17;
+      n = n || ctx.block || 16;
+      ctx.block = n;
+      const o = b + 7 + (n - 16);
+      const first = v => +(String(v || '0').split(':')[0]) || 0;
+      e.info = { guid: f[b], hp: +f[b + 2] || 0, maxHp: +f[b + 3] || 0, powerType: first(f[o]), power: first(f[o + 1]), maxPower: first(f[o + 2]), cost: first(f[o + 3]) };
+      i += n;
+    }
+    if (/_DAMAGE$/.test(ev)) {
+      // amount, raw amount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing
+      e.amount = +f[i] || 0; e.blocked = +f[i + 5] || 0; e.absorbed = +f[i + 6] || 0;
+      e.crit = f[i + 7] === '1'; e.crushing = f[i + 9] === '1';
+    } else if (/_HEAL$/.test(ev)) {
+      // amount, [base amount, newer clients], overhealing, absorbed, critical
+      const k = f.length - i >= 5 ? 1 : 0;
+      e.amount = +f[i] || 0; e.overheal = +f[i + 1 + k] || 0; e.crit = f[i + 3 + k] === '1';
+    }
   } else if (/^SPELL(_PERIODIC)?_AURA_(APPLIED|REMOVED|REFRESH)/.test(ev)) e.aura = f[i];
   else if (ev === 'SPELL_INTERRUPT') e.extra = f[i + 1];
-  else if (/_MISSED$/.test(ev)) e.miss = f[i];
+  else if (/_MISSED$/.test(ev)) { e.miss = f[i]; e.amount = +f[i + 2] || 0; }
+  return e;
+}
+
+// SPELL_ABSORBED: [attacker spell id, name, school,] then the shield's caster GUID, name, flags,
+// raid flags, shield spell id, name, school, amount absorbed.
+function absorbed(e, f) {
+  const c = isGuid(f[9]) ? 9 : 12;
+  Object.assign(e, { caster: f[c], casterName: f[c + 1], casterFlags: parseInt(f[c + 2], 16) || 0, spell: f[c + 5], amount: +f[c + 7] || 0 });
   return e;
 }
 
@@ -79,15 +113,20 @@ function readTail(file) {
   return text;
 }
 
+const FRIEND = 0x1 | 0x2 | 0x4; // mine, party, raid
+const POWER = { 0: 'mana', 1: 'rage', 2: 'focus', 3: 'energy' };
+const ENERGY_PER_SEC = 10; // Classic energy regeneration; talents and items change it a little
+
 // Splits the log into the player's fights and measures each one.
-export function analyse(text, who, { year } = {}) {
+export function analyse(text, who, { year, role } = {}) {
   const lines = text.split(/\r?\n/);
   const names = new Set([who.name, `${who.name}-${who.realm}`].filter(Boolean).map(s => s.toLowerCase()));
   let me = null;
   const evs = [];
   const encounters = [];
+  const ctx = {};
   for (const l of lines) {
-    const e = parseLine(l, year);
+    const e = parseLine(l, year, ctx);
     if (!e) continue;
     if (e.ev === 'ENCOUNTER_START' || e.ev === 'ENCOUNTER_END') { encounters.push(e); continue; }
     if (!me && e.srcName && names.has(e.srcName.toLowerCase()) && (e.srcFlags & PLAYER) && (e.srcFlags & MINE)) me = e.src;
@@ -96,40 +135,48 @@ export function analyse(text, who, { year } = {}) {
   if (!me) return { me: null, fights: [] };
   const mine = e => e.src === me;
   const myPet = e => e.src !== me && (e.srcFlags & MINE) && (e.srcFlags & (PET | GUARDIAN));
-  const involved = e => (mine(e) || myPet(e) || (e.dst === me && (e.srcFlags & HOSTILE))) && e.ev !== 'SPELL_AURA_REMOVED';
+  // A fight is you or your pet fighting, or enemies hitting you or your group (so a healer's fights count).
+  const hostileHit = e => (e.srcFlags & HOSTILE) && (e.dst === me || ((e.dstFlags & PLAYER) && (e.dstFlags & FRIEND)));
+  const involved = e => (mine(e) || myPet(e) || hostileHit(e)) && e.ev !== 'SPELL_AURA_REMOVED';
   const fights = []; let cur = null;
   for (const e of evs) {
     const combat = involved(e) && /DAMAGE|MISSED|CAST_SUCCESS|INTERRUPT/.test(e.ev);
     if (combat) {
       if (!cur || e.t - cur.last > GAP) { cur = { start: e.t, last: e.t, events: [] }; fights.push(cur); }
       cur.last = e.t;
+      if (/DAMAGE|MISSED/.test(e.ev) && ((e.srcFlags | e.dstFlags) & HOSTILE)) cur.hostile = true;
     }
     if (cur && e.t - cur.last <= GAP) cur.events.push(e);
     if (e.ev === 'UNIT_DIED' && e.dst === me && cur) cur.died = e.t;
   }
-  return { me, fights: fights.map(f => measure(f, me, encounters)).filter(f => f.duration >= 8 && f.casts >= 3) };
+  return { me, fights: fights.filter(f => f.hostile).map(f => measure(f, me, encounters, role)).filter(f => f.duration >= 8 && f.casts >= 3) };
 }
 
 function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
 const r1 = n => Math.round(n * 10) / 10;
+const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const add = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
+const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
 
-function measure(f, me, encounters) {
+function measure(f, me, encounters, role) {
   const ev = f.events.filter(e => e.t <= f.last + 0.5);
   const end = f.last, dur = Math.max(1, end - f.start);
   const mine = e => e.src === me;
   const myPet = e => e.src !== me && (e.srcFlags & MINE) && (e.srcFlags & (PET | GUARDIAN));
-  // Damage, and the main target (most of your damage).
-  let dmg = 0, pet = 0; const byTarget = new Map(), bySpell = new Map();
+  // Damage, and the main target (most of your damage, or the enemy that hit your group hardest).
+  let dmg = 0, pet = 0; const byTarget = new Map(), bySpell = new Map(), enemyHits = new Map();
   for (const e of ev) {
-    if (!/_DAMAGE$/.test(e.ev) || !(e.dstFlags & HOSTILE)) continue;
-    if (mine(e)) { dmg += e.amount; byTarget.set(e.dstName, (byTarget.get(e.dstName) || 0) + e.amount); bySpell.set(e.spell, (bySpell.get(e.spell) || 0) + e.amount); }
-    else if (myPet(e)) pet += e.amount;
+    if (!/_DAMAGE$/.test(e.ev)) continue;
+    if (e.dstFlags & HOSTILE) {
+      if (mine(e)) { dmg += e.amount; add(byTarget, e.dstName, e.amount); add(bySpell, e.spell, e.amount); }
+      else if (myPet(e)) pet += e.amount;
+    } else if (e.srcFlags & HOSTILE) add(enemyHits, e.srcName, e.amount);
   }
-  const target = [...byTarget].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const target = top(byTarget, 1)[0]?.[0] || top(enemyHits, 1)[0]?.[0];
   const enc = encounters.find(x => x.ev === 'ENCOUNTER_START' && x.t >= f.start - 5 && x.t <= end);
   // Casts and global cooldown use.
   const casts = ev.filter(e => mine(e) && e.ev === 'SPELL_CAST_SUCCESS' && !AUTO.has(e.spell));
-  const castCount = new Map(); for (const c of casts) castCount.set(c.spell, (castCount.get(c.spell) || 0) + 1);
+  const castCount = new Map(); for (const c of casts) add(castCount, c.spell);
   let busy = 0;
   for (let i = 0; i < casts.length; i++) busy += Math.min(GCD, (casts[i + 1]?.t ?? end) - casts[i].t);
   const longest = casts.reduce((m, c, i) => Math.max(m, (casts[i + 1]?.t ?? c.t) - c.t), 0);
@@ -144,46 +191,150 @@ function measure(f, me, encounters) {
     for (const e of ev) {
       if (!filter(e)) continue;
       if (/AURA_APPLIED$|AURA_REFRESH$/.test(e.ev)) { if (!on.has(e.spell)) on.set(e.spell, e.t); total.set(e.spell, total.get(e.spell) || 0); }
-      else if (/AURA_REMOVED$/.test(e.ev) && on.has(e.spell)) { total.set(e.spell, (total.get(e.spell) || 0) + e.t - on.get(e.spell)); on.delete(e.spell); }
+      else if (/AURA_REMOVED$/.test(e.ev) && on.has(e.spell)) { add(total, e.spell, e.t - on.get(e.spell)); on.delete(e.spell); }
     }
-    for (const [s, t0] of on) total.set(s, (total.get(s) || 0) + end - t0);
+    for (const [s, t0] of on) add(total, s, end - t0);
     return [...total].map(([spell, secs]) => ({ spell, uptime: Math.min(100, Math.round((secs / dur) * 100)) })).sort((a, b) => a.uptime - b.uptime);
   };
   const debuffs = uptime(e => mine(e) && e.dstName === target && e.aura === 'DEBUFF' && /AURA/.test(e.ev));
   const buffs = uptime(e => mine(e) && e.dst === me && e.aura === 'BUFF' && /AURA/.test(e.ev)).filter(b => b.uptime < 95);
   // Damage taken, and what hit you in the 5 seconds before you died.
   const hits = ev.filter(e => e.dst === me && /_DAMAGE$/.test(e.ev) && (e.srcFlags & HOSTILE));
-  const taken = new Map(); for (const h of hits) { const k = `${h.spell} (${h.srcName})`; taken.set(k, (taken.get(k) || 0) + h.amount); }
+  const taken = new Map(); for (const h of hits) add(taken, `${h.spell} (${h.srcName})`, h.amount);
   const death = f.died ? hits.filter(h => h.t <= f.died && h.t >= f.died - 5).map(h => `${h.spell} from ${h.srcName}: ${h.amount}${h.crit ? ' crit' : ''}`) : undefined;
   const interrupts = ev.filter(e => mine(e) && e.ev === 'SPELL_INTERRUPT').map(e => e.extra);
-  return {
+  const out = {
     name: enc?.enc || target || 'fight', boss: !!enc, start: f.start, duration: Math.round(dur), casts: casts.length,
     damage: dmg, dps: Math.round(dmg / dur), petShare: dmg + pet > 0 && pet > 0 ? Math.round((pet / (dmg + pet)) * 100) : undefined,
     gcdIdle: Math.max(0, Math.round((1 - busy / dur) * 100)), longestPause: r1(longest),
-    castsPerMinute: Object.fromEntries([...castCount].sort((a, b) => b[1] - a[1]).map(([s, n]) => [s, r1((n / dur) * 60)])),
-    damageBySpell: Object.fromEntries([...bySpell].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([s, n]) => [s, Math.round((n / Math.max(1, dmg)) * 100) + '%'])),
+    castsPerMinute: Object.fromEntries(top(castCount, 99).map(([s, n]) => [s, r1((n / dur) * 60)])),
+    damageBySpell: dmg ? Object.fromEntries(top(bySpell, 8).map(([s, n]) => [s, pct(n, dmg) + '%'])) : undefined,
     autoAttack: autos.length > 3 ? { swings: autos.length, usualGap: r1(usual), longGaps: long.length, secondsLost: r1(long.reduce((t, g) => t + g - usual, 0)) } : undefined,
     debuffUptime: debuffs.length ? debuffs : undefined, buffGaps: buffs.length ? buffs.slice(0, 5) : undefined,
-    damageTaken: [...taken].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k}: ${n}`),
+    damageTaken: top(taken, 4).map(([k, n]) => `${k}: ${n}`),
     died: f.died ? true : undefined, lastHits: death, interrupts: interrupts.length ? interrupts : undefined,
   };
+  out.resource = resources(casts, end, dur);
+  out.healing = healing(ev, me, dur, casts);
+  out.defense = defense(ev, me, dur, role);
+  return out;
+}
+
+// Energy, rage, mana: how much of the idle time was spent waiting for the resource, and how
+// much was idle with enough to press the next button. Needs advanced combat logging (Legwork turns
+// it on with logging); without it the log has zeros and this returns nothing.
+function resources(casts, end, dur) {
+  const withPower = casts.filter(c => c.info && c.info.maxPower > 0);
+  if (withPower.length < 3) return undefined;
+  const type = median(withPower.map(c => c.info.powerType));
+  const name = POWER[type] || `power type ${type}`;
+  // Is the logged power before or after the cast paid for itself? If any cast shows less than it
+  // cost, the log is after.
+  const after = withPower.some(c => c.info.cost > 0 && c.info.power < c.info.cost);
+  const left = c => (after ? c.info.power : Math.max(0, c.info.power - c.info.cost));
+  let waiting = 0, ready = 0, capped = 0, low = Infinity;
+  for (let i = 0; i < casts.length; i++) {
+    const c = casts[i], next = casts[i + 1];
+    const idle = Math.max(0, (next?.t ?? end) - c.t - GCD);
+    if (!c.info || !c.info.maxPower) continue;
+    low = Math.min(low, left(c) / c.info.maxPower);
+    if (!idle) continue;
+    const have = left(c), need = next?.info?.cost || 0;
+    if (next && have < need) {
+      const wait = type === 3 ? Math.min(idle, (need - have) / ENERGY_PER_SEC) : idle;
+      waiting += wait; ready += idle - wait;
+    } else ready += idle;
+    if (type === 3) capped += Math.max(0, idle - (c.info.maxPower - have) / ENERGY_PER_SEC);
+    else if (type === 1 && have >= c.info.maxPower * 0.9) capped += idle;
+  }
+  return {
+    type: name,
+    idleWaitingFor: { [name]: pct(waiting, dur) + '%' },
+    idleWithEnough: pct(ready, dur) + '%',
+    cappedSeconds: type === 3 || type === 1 ? r1(capped) : undefined,
+    lowest: type === 0 ? pct(low, 1) + '%' : undefined,
+  };
+}
+
+// Healing you did: effective and overhealing by spell, shields, who you healed, healing per mana.
+function healing(ev, me, dur, casts) {
+  const heals = ev.filter(e => e.src === me && /_HEAL$/.test(e.ev));
+  const shields = ev.filter(e => e.ev === 'SPELL_ABSORBED' && e.caster === me);
+  if (!heals.length && !shields.length) return undefined;
+  let done = 0, over = 0; const by = new Map(), who = new Map();
+  for (const h of heals) {
+    const eff = Math.max(0, h.amount - h.overheal);
+    done += eff; over += h.overheal;
+    const s = by.get(h.spell) || { healed: 0, over: 0, hits: 0, crits: 0 };
+    s.healed += eff; s.over += h.overheal; s.hits++; if (h.crit) s.crits++;
+    by.set(h.spell, s); add(who, h.dst === me ? 'you' : h.dstName, eff);
+  }
+  let absorbed = 0; for (const a of shields) { absorbed += a.amount; add(who, a.dst === me ? 'you' : a.dstName, a.amount); const s = by.get(a.spell) || { healed: 0, over: 0, hits: 0, crits: 0 }; s.healed += a.amount; s.hits++; by.set(a.spell, s); }
+  const mana = casts.filter(c => c.info && c.info.powerType === 0).reduce((t, c) => t + c.info.cost, 0);
+  const total = done + absorbed;
+  return {
+    healing: total, hps: Math.round(total / dur), overheal: pct(over, done + over) + '%', absorbed: absorbed || undefined,
+    bySpell: Object.fromEntries([...by].sort((a, b) => b[1].healed - a[1].healed).slice(0, 8).map(([s, v]) => [s, `${pct(v.healed, total)}% of healing, ${pct(v.over, v.healed + v.over)}% overheal, ${v.hits} hits`])),
+    targets: top(who, 5).map(([k, n]) => `${k}: ${pct(n, total)}%`),
+    healingPerMana: mana ? r1(total / mana) : undefined,
+  };
+}
+
+// Enemy attacks on you: how many landed, were avoided or blocked, crushing blows, damage taken per
+// second. For tanks also the enemies that hit someone else in your group (they got loose).
+function defense(ev, me, dur, role) {
+  const atMe = ev.filter(e => e.dst === me && (e.srcFlags & HOSTILE) && /^(SWING|SPELL|RANGE)_(DAMAGE|MISSED)$/.test(e.ev));
+  if (atMe.length < 5 && role !== 'tank') return undefined;
+  const melee = atMe.filter(e => /^SWING/.test(e.ev));
+  const miss = t => melee.filter(e => e.miss === t).length;
+  const landed = melee.filter(e => /_DAMAGE$/.test(e.ev));
+  const taken = atMe.filter(e => /_DAMAGE$/.test(e.ev)).reduce((t, e) => t + e.amount, 0);
+  const out = {
+    damageTakenPerSecond: Math.round(taken / dur),
+    meleeAttacks: melee.length,
+    avoided: melee.length ? { dodge: pct(miss('DODGE'), melee.length) + '%', parry: pct(miss('PARRY'), melee.length) + '%', miss: pct(miss('MISS'), melee.length) + '%', fullBlock: pct(miss('BLOCK'), melee.length) + '%' } : undefined,
+    partialBlocks: landed.filter(e => e.blocked > 0).length || undefined,
+    crushingBlows: landed.filter(e => e.crushing).length || undefined,
+    critsTaken: landed.filter(e => e.crit).length || undefined,
+  };
+  if (role === 'tank') {
+    const loose = new Map();
+    for (const e of ev) if ((e.srcFlags & HOSTILE) && /^SWING_(DAMAGE|MISSED)$/.test(e.ev) && e.dst !== me && (e.dstFlags & PLAYER)) add(loose, `${e.srcName} on ${e.dstName}`);
+    if (loose.size) out.enemiesOnOthers = top(loose, 5).map(([k, n]) => `${k}: ${n} swings`);
+  }
+  return out;
 }
 
 // What changed between two fights, in numbers.
 export function compare(a, b) {
   if (!a || !b) return undefined;
-  const out = [`DPS ${b.dps} -> ${a.dps}`, `idle GCD ${b.gcdIdle}% -> ${a.gcdIdle}%`];
+  const out = [];
+  if (a.dps || b.dps) out.push(`DPS ${b.dps} -> ${a.dps}`);
+  out.push(`idle GCD ${b.gcdIdle}% -> ${a.gcdIdle}%`);
+  if (a.resource && b.resource) out.push(`idle with enough ${a.resource.type} ${b.resource.idleWithEnough} -> ${a.resource.idleWithEnough}`);
+  if (a.healing && b.healing) out.push(`HPS ${b.healing.hps} -> ${a.healing.hps}`, `overheal ${b.healing.overheal} -> ${a.healing.overheal}`);
+  if (a.defense && b.defense) out.push(`damage taken per second ${b.defense.damageTakenPerSecond} -> ${a.defense.damageTakenPerSecond}`);
   if (a.autoAttack && b.autoAttack) out.push(`auto attack seconds lost ${b.autoAttack.secondsLost} -> ${a.autoAttack.secondsLost}`);
   for (const d of a.debuffUptime || []) { const o = (b.debuffUptime || []).find(x => x.spell === d.spell); if (o) out.push(`${d.spell} uptime ${o.uptime}% -> ${d.uptime}%`); }
   for (const s of Object.keys(b.castsPerMinute)) if (!a.castsPerMinute[s]) out.push(`${s}: used before, not this time`);
   return out;
 }
 
+const FOCUS = {
+  healer: 'Healer: read healing first (overheal by spell, healing per mana, lowest mana), then deaths in the group. Idle time is normal for a healer when nobody needs healing.',
+  tank: 'Tank: read defense first (damage taken per second, avoidance, crushing blows, enemies hitting others = lost threat), then deaths. Damage matters less.',
+  agile: 'Energy/rage user: read resource first. "Idle with enough" is the real waste; waiting for energy or rage is not. Capped seconds mean you sat on a full bar.',
+  melee: 'Melee: read resource (rage) and auto attack gaps first, then cast counts and debuff uptime.',
+  ranged: 'Ranged: read auto attack (Auto Shot) gaps and idle GCD first, then debuff uptime and pet share.',
+  caster: 'Caster: read idle GCD and mana (lowest) first, then damage by spell and debuff uptime.',
+};
+
 export function review(gameDir, ch, { fight, count = 8 } = {}) {
   const log = findCombatLog(gameDir);
   if (!log) return { problem: 'No combat log found. Turn on "Combat log in dungeons and raids" in Legwork Settings (or type /combatlog before a fight), fight, then ask again.' };
   const year = new Date(log.mtime).getFullYear();
-  const { me, fights } = analyse(readTail(log.file), ch, { year });
+  const role = roleFor(ch, ch.role).role;
+  const { me, fights } = analyse(readTail(log.file), ch, { year, role });
   if (!me) return { problem: `The combat log (${path.basename(log.file)}) has no fights by ${ch.name} yet. Fight with combat logging on, then ask again.` };
   if (!fights.length) return { problem: 'No fights of 8 seconds or more in the combat log yet.' };
   const list = fights.slice(-Math.max(1, count));
@@ -195,13 +346,21 @@ export function review(gameDir, ch, { fight, count = 8 } = {}) {
   }
   const idx = fights.indexOf(pick);
   const prev = fights.slice(0, idx).reverse().find(f => f.name === pick.name) || fights[idx - 1];
-  const best = fights.filter(f => f.name === pick.name && f !== pick).sort((a, b) => b.dps - a.dps)[0];
+  // Best attempt: by HPS for healers, least damage taken for tanks (who lived), else DPS.
+  const score = f => (role === 'healer' ? f.healing?.hps || 0 : role === 'tank' ? (f.died ? -1e9 : -(f.defense?.damageTakenPerSecond || 0)) : f.dps);
+  const best = fights.filter(f => f.name === pick.name && f !== pick).sort((a, b) => score(b) - score(a))[0];
   const ago = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
   return {
-    log: path.basename(log.file), fights: list.map((f, i) => `${i + 1}. ${f.name}${f.boss ? ' (boss)' : ''}: ${f.duration} s, ${f.dps} DPS, ${f.gcdIdle}% idle${f.died ? ', died' : ''}`),
+    log: path.basename(log.file), role, focus: FOCUS[role] || FOCUS.melee,
+    fights: list.map((f, i) => `${i + 1}. ${f.name}${f.boss ? ' (boss)' : ''}: ${f.duration} s, ${role === 'healer' && f.healing ? `${f.healing.hps} HPS, ${f.healing.overheal} overheal` : `${f.dps} DPS`}${role === 'tank' && f.defense ? `, ${f.defense.damageTakenPerSecond} damage taken/s` : ''}, ${f.gcdIdle}% idle${f.died ? ', died' : ''}`),
     review: { ...pick, start: undefined, when: ago(pick.start) },
     vsLastTime: prev ? compare(pick, prev) : undefined,
-    vsYourBest: best && best.dps > pick.dps ? compare(pick, best) : undefined,
-    limits: 'From the combat log only: it shows what you cast and what hit you, not where you stood, what you could see or what your group did for you. Idle GCD counts every second without a cast, so movement and waiting for energy or mana count too.',
+    vsYourBest: best && score(best) > score(pick) ? compare(pick, best) : undefined,
+    limits: [
+      'From the combat log only: it shows what you cast and what hit you, not where you stood, what you could see or what your group did for you.',
+      pick.resource ? 'Idle GCD counts every second without a cast; the resource line splits that into waiting for ' + pick.resource.type + ' and idle with enough.' : 'Idle GCD counts every second without a cast, so movement and waiting for energy, rage or mana count too. The log had no power numbers (advanced combat logging off), so waiting for resources could not be split out: Legwork turns advanced logging on when it starts the log; otherwise tick System > Network > Advanced Combat Logging.',
+      role === 'tank' ? 'There is no threat in the combat log. Enemies hitting others is the stand-in for lost threat.' : null,
+      role === 'healer' ? 'Overheal is healing that landed on full health. Some is normal (heal over time, pre-casting on a tank); what matters is the spells with a lot of it.' : null,
+    ].filter(Boolean).join(' '),
   };
 }

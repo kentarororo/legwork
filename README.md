@@ -158,9 +158,18 @@ After a fight, ask "review my rotation" (Claude desktop: the **Review my rotatio
 - your damage by ability, your pet's share, what hit you hardest and, if you died, what hit you in the last five seconds;
 - what changed since your last attempt at the same fight, and against your best one.
 
+It reads the fight for your role (from your talents, or the role you pick in Settings):
+
+| Role | What it adds |
+|---|---|
+| Healer | healing and overhealing by spell, shields, who you healed, healing per mana, your lowest mana. Idle time is normal when nobody needs healing. |
+| Tank | damage taken per second; dodges, parries, misses and blocks; crushing blows and crits taken; enemies hitting someone else in your group (the log has no threat, so this is the stand-in for lost threat). |
+| Rogue, warrior, feral druid | idle time split into waiting for energy or rage (not your fault) and idle with enough to press a button (the real waste), plus seconds sat on a full bar. |
+| Casters | lowest mana, so you can tell running dry from standing still. |
+
 Your AI turns that into the few changes that would help most, each tied to a number. It's a review: Legwork never plays for you. The log can't show where you stood or what your group did, so the review says when that matters.
 
-Legwork turns combat logging on by itself inside dungeons and raids (and off when you leave), so there's a log to read. Elsewhere, type `/combatlog` before a fight. **Settings > Combat log in dungeons and raids** switches this off.
+Legwork turns combat logging on by itself inside dungeons and raids (and off when you leave), so there's a log to read. It also ticks the game's **Advanced Combat Logging** option, which adds energy, rage and mana to the log (it changes nothing in play). Elsewhere, type `/combatlog` before a fight. **Settings > Combat log in dungeons and raids** switches this off.
 
 ### Updates and missing addons
 
@@ -235,7 +244,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - Questie has no giver for a few quests; those show as an optional "look out for it" step.
 - Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
 - Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
-- Rotation review counts every second without a cast as idle, so moving and waiting for energy or mana count too. It hasn't been checked against a real Forever combat log yet.
+- Rotation review hasn't been checked against a real Forever combat log yet; the line layouts come from Classic's documented format. Without Advanced Combat Logging the log has no energy, rage or mana numbers, so waiting for resources can't be split from idle time (the review says so). Energy regeneration is taken as 10 a second. Moving still counts as idle.
 - Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
@@ -244,6 +253,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.6.1** (18 Dec 2026): rotation review for every role: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and loose enemies for tanks; idle time split into waiting for energy or rage versus idle with enough; best attempt judged by HPS for healers and damage taken for tanks. Legwork ticks Advanced Combat Logging when it turns the log on.
 - **0.6.0** (18 Dec 2026): rotation review from the combat log (`combat_review`, Review my rotation prompt): casts per minute, idle global cooldown, auto attack gaps, debuff and buff uptime, damage by ability, deaths, compared with your last and best attempt; combat logging turns itself on in dungeons and raids; daily update check (Legwork's version number on GitHub) shown in game, in the window and by your AI; in-game warning when the addon and connector versions differ.
 - **0.5.0** (18 Dec 2026): the Legwork window (Menu button on the card, minimap button, `/lw menu`, key binding) with Plans, Gear, Dungeon, Gold and Settings tabs and Ask buttons; gear upgrades for your role from your real gear (`gear_upgrades`); dungeon brief with boss order, quests slotted after the boss they need, loot for you and bosses that tick when they die (`dungeon_brief`); gold plans from your own Auctionator prices: sell, gather, farm, craft and skill-ups (`gold_plan`), with price age on every answer; switches for every feature; Legwork now builds on Auctionator, Polestar and RestedXP when they're installed (read from your install, never copied).
 - **0.4.0** (18 Dec 2026): travel steps (fly between known flight points, Hearthstone, boat or zeppelin) chosen by real flight network, learned flight times (and RestedXP's, if installed), Riding speed and Hearthstone cooldown; target button with a bindable key and a heads-up when a target is in view; local play log, `/lw note`, and a shareable feedback report (`feedback_report` tool, Send feedback prompt, GitHub issue form).

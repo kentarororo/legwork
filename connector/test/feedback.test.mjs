@@ -8,7 +8,7 @@ import { appendLog, readLog, buildReport } from '../src/feedback.mjs';
 const now = Math.floor(Date.now() / 1000);
 const plan = { id: 'bear-prep', goal: 'Bear prep', created: now - 3600, src: { goal: 'get ready for the bear cave' },
   steps: [{ id: 'a', text: 'Pick up "Bears"', done: { t: 'quest_accepted' } }, { id: 'b', text: 'Kill 5 bears', done: { t: 'quest_ready' } }, { id: 'c', text: 'Go to the cave entrance', done: { t: 'near' } }] };
-const ch = { key: 'Secret-Realm', name: 'Secret', realm: 'Realm', race: 'Orc', classFile: 'HUNTER', level: 30, faction: 'Horde', addonVersion: '0.6.0',
+const ch = { key: 'Secret-Realm', name: 'Secret', realm: 'Realm', race: 'Orc', classFile: 'HUNTER', level: 30, faction: 'Horde', addonVersion: '0.6.1',
   journal: [
     { t: now - 3000, e: 'plan', plan: 'bear-prep' },
     { t: now - 2900, e: 'step', plan: 'bear-prep', step: 'a', how: 'auto', secs: 100 },
@@ -19,7 +19,7 @@ const ch = { key: 'Secret-Realm', name: 'Secret', realm: 'Realm', race: 'Orc', c
   ] };
 
 test('the report shows each step\'s outcome, flags hand ticks and notes, and leaves out the name', () => {
-  const text = buildReport({ ch, plans: [plan], log: [{ t: now - 3500, e: 'resolve', goal: 'get ready for the bear cave', steps: 3, gaps: [] }], info: { connector: '0.6.0', questie: '1.1.10', travel: 'x' } });
+  const text = buildReport({ ch, plans: [plan], log: [{ t: now - 3500, e: 'resolve', goal: 'get ready for the bear cave', steps: 3, gaps: [] }], info: { connector: '0.6.1', questie: '1.1.10', travel: 'x' } });
   assert.match(text, /\| 1 \| Pick up "Bears" \| ticked itself \| 2 min \|/);
   assert.match(text, /\| 2 \| Kill 5 bears \| ticked by hand \| 15 min \|/);
   assert.match(text, /Steps to look at[\s\S]*Kill 5 bears[\s\S]*test: quest_ready/);

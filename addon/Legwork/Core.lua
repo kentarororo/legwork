@@ -145,6 +145,16 @@ function ns.AutoLog()
   if IsInInstance then inside, kind = IsInInstance() end
   local want = inside and (kind == "party" or kind == "raid") and Set.On("combatlog")
   local ok, on = pcall(LoggingCombat)
+  if want then
+    -- Advanced logging adds health and energy/rage/mana numbers to each line, which the review
+    -- needs to tell waiting for resources from idle time. It changes nothing in play.
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if get and set then
+      local okc, v = pcall(get, "advancedCombatLogging")
+      if okc and v ~= "1" then pcall(set, "advancedCombatLogging", "1") end
+    end
+  end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
     print(L .. "combat log on for this run, so your AI can review your rotation after (Settings to turn off).")

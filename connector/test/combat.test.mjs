@@ -77,6 +77,90 @@ test('review() reads the newest log in Logs/ and explains a missing log', () => 
   assert.ok(r.vsLastTime.length > 0);
 });
 
+// The unit-info block with power numbers: type, current, max, cost (advanced combat logging on).
+const blk = (guid, type, power, max, cost) => `${guid},0000000000000000,100,100,0,0,0,${type},${power},${max},${cost},-9213.11,144.31,37,1.7189,30`;
+const MOB = 'Creature-0-1-1-1-4000-0002', MOB2 = 'Creature-0-1-1-1-4001-0003';
+const mob = `${MOB},"Ogre Brute",0xa48,0x0`, mob2 = `${MOB2},"Ogre Mage",0xa48,0x0`;
+const PRIEST = 'Player-1-0000BBBB', TANK = 'Player-1-0000CCCC';
+const priest = `${PRIEST},"Priest-Realm",0x511,0x0`, tank = `${TANK},"Paladin-Realm",0x512,0x0`;
+const sorted = L => L.sort((x, y) => x.slice(0, 18).localeCompare(y.slice(0, 18)));
+
+test('Heal lines: Classic 4-field and newer 5-field layouts, shields', () => {
+  const ctx = {};
+  const h4 = parseLine(`${ts(0)}  SPELL_HEAL,${priest},${tank},2061,"Flash Heal",0x2,${blk(TANK, 0, 0, 0, 0)},500,200,0,nil`, 2026, ctx);
+  assert.deepEqual([h4.amount, h4.overheal, h4.crit], [500, 200, false]);
+  const h5 = parseLine(`${ts(0)}  SPELL_HEAL,${priest},${tank},2061,"Flash Heal",0x2,${blk(TANK, 0, 0, 0, 0)},500,480,200,0,1`, 2026, ctx);
+  assert.deepEqual([h5.amount, h5.overheal, h5.crit], [500, 200, true]);
+  const c = parseLine(`${ts(0)}  SPELL_CAST_SUCCESS,${priest},${tank},2061,"Flash Heal",0x2,${blk(PRIEST, 0, 900, 1000, 125)}`, 2026, ctx);
+  assert.deepEqual(c.info && [c.info.powerType, c.info.power, c.info.maxPower, c.info.cost], [0, 900, 1000, 125]);
+  const a = parseLine(`${ts(0)}  SPELL_ABSORBED,${mob},${tank},${priest},17,"Power Word: Shield",0x2,300`, 2026, ctx);
+  assert.deepEqual([a.caster, a.spell, a.amount], [PRIEST, 'Power Word: Shield', 300]);
+  const a2 = parseLine(`${ts(0)}  SPELL_ABSORBED,${mob},${tank},9053,"Fireball",0x4,${priest},17,"Power Word: Shield",0x2,250,nil`, 2026, ctx);
+  assert.deepEqual([a2.caster, a2.amount], [PRIEST, 250]);
+});
+
+test('Healer review: healing and overheal by spell, shields, healing per mana, lowest mana', () => {
+  const L = [];
+  let mana = 1000;
+  for (let s = 0; s < 30; s += 3) {
+    L.push(`${ts(s)}  SWING_DAMAGE,${mob},${tank},${blk(MOB, 0, 0, 0, 0)},400,420,0,1,0,0,0,nil,nil,nil`);
+    mana -= 100;
+    L.push(`${ts(s + 0.5)}  SPELL_CAST_SUCCESS,${priest},${tank},2061,"Flash Heal",0x2,${blk(PRIEST, 0, mana, 1000, 100)}`);
+    L.push(`${ts(s + 0.6)}  SPELL_HEAL,${priest},${tank},2061,"Flash Heal",0x2,${blk(TANK, 0, 0, 0, 0)},500,${s < 15 ? 0 : 300},0,nil`);
+  }
+  L.push(`${ts(5)}  SPELL_ABSORBED,${mob},${tank},${priest},17,"Power Word: Shield",0x2,300`);
+  const { fights } = analyse(sorted(L).join('\n'), { name: 'Priest', realm: 'Realm' }, { year: 2026, role: 'healer' });
+  assert.equal(fights.length, 1);
+  const h = fights[0].healing;
+  assert.equal(h.healing, 500 * 5 + 200 * 5 + 300);
+  assert.equal(h.overheal, '30%');
+  assert.equal(h.absorbed, 300);
+  assert.match(h.bySpell['Flash Heal'], /overheal/);
+  assert.equal(h.healingPerMana, Math.round(((3500 + 300) / 1000) * 10) / 10);
+  assert.equal(fights[0].resource.type, 'mana');
+  assert.equal(fights[0].resource.lowest, '0%');
+  assert.match(h.targets[0], /Paladin-Realm/);
+});
+
+test('Tank review: avoidance, crushing blows, damage taken per second, enemies on others', () => {
+  const L = [];
+  const misses = ['DODGE', 'DODGE', 'PARRY', 'MISS', 'BLOCK'];
+  for (let k = 0; k < 20; k++) {
+    const t = k * 1.5;
+    if (k < 5) L.push(`${ts(t)}  SWING_MISSED,${mob},${who},${misses[k]},nil`);
+    else L.push(`${ts(t)}  SWING_DAMAGE,${mob},${who},${blk(MOB, 0, 0, 0, 0)},300,320,0,1,0,${k === 6 ? 50 : 0},0,nil,nil,${k === 7 ? 1 : 'nil'}`);
+  }
+  for (let s = 0; s < 30; s += 3) L.push(`${ts(s + 0.2)}  SPELL_CAST_SUCCESS,${who},${mob},7386,"Sunder Armor",0x1,${blk(ME, 1, 30, 100, 15)}`);
+  for (let s = 10; s < 16; s += 2) L.push(`${ts(s)}  SWING_DAMAGE,${mob2},${priest},${blk(MOB2, 0, 0, 0, 0)},200,200,0,1,0,0,0,nil,nil,nil`);
+  const { fights } = analyse(sorted(L).join('\n'), { name: 'Hunter', realm: 'Realm' }, { year: 2026, role: 'tank' });
+  const d = fights[0].defense;
+  assert.equal(d.meleeAttacks, 20);
+  assert.deepEqual(d.avoided, { dodge: '10%', parry: '5%', miss: '5%', fullBlock: '5%' });
+  assert.equal(d.partialBlocks, 1); assert.equal(d.crushingBlows, 1);
+  assert.ok(d.damageTakenPerSecond > 0);
+  assert.match(d.enemiesOnOthers[0], /Ogre Mage on Priest-Realm: 3 swings/);
+  assert.equal(fights[0].resource.type, 'rage');
+});
+
+test('Energy: idle while waiting for energy is split from idle with enough', () => {
+  const run = (left) => {
+    const L = [];
+    for (let s = 0; s < 32; s += 4) {
+      L.push(`${ts(s)}  SPELL_CAST_SUCCESS,${who},${mob},1752,"Sinister Strike",0x1,${blk(ME, 3, left, 100, 40)}`);
+      L.push(`${ts(s + 0.1)}  SPELL_DAMAGE,${who},${mob},1752,"Sinister Strike",0x1,${blk(MOB, 0, 0, 0, 0)},150,150,0,1,0,0,0,nil,nil,nil`);
+    }
+    return analyse(sorted(L).join('\n'), { name: 'Hunter', realm: 'Realm' }, { year: 2026, role: 'agile' }).fights[0];
+  };
+  const starved = run(5), lazy = run(95);
+  assert.equal(starved.resource.type, 'energy');
+  assert.ok(parseInt(starved.resource.idleWaitingFor.energy) > 50, starved.resource.idleWaitingFor.energy);
+  assert.equal(starved.resource.idleWithEnough, '0%');
+  assert.ok(parseInt(lazy.resource.idleWithEnough) > 50, lazy.resource.idleWithEnough);
+  assert.ok(lazy.gcdIdle === starved.gcdIdle, 'same raw idle time, different cause');
+  const diff = compare(lazy, starved);
+  assert.ok(diff.some(x => /idle with enough energy 0% -> /.test(x)));
+});
+
 test('Update check: daily, cached, off switch, never throws', async () => {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-up-'));
   const p = { game };

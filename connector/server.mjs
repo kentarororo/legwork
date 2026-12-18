@@ -325,7 +325,7 @@ server.registerTool('dungeon_brief', {
 
 server.registerTool('combat_review', {
   title: 'Review my rotation',
-  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
+  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Role-aware: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and enemies hitting others for tanks; idle time split into waiting for energy/rage/mana versus idle with enough. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
   inputSchema: { fight: z.union([z.string(), z.number()]).optional().describe('"last" (default), a number from the fights list, or a boss or mob name'), character: z.string().optional() },
 }, wrap(({ fight, character }) => {
   const s = ctx();
@@ -557,7 +557,7 @@ server.registerPrompt('check', {
 server.registerPrompt('rotation', {
   title: 'Review my rotation',
   description: 'Review my last fight from the combat log and tell me what to change.',
-}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Review my rotation in my last fight: call combat_review, then give me the three changes that would help most, each tied to a number from the review, and one thing I did well.' } }] }));
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Review my rotation in my last fight: call combat_review, then, for my role, give me the three changes that would help most, each tied to a number from the review, and one thing I did well.' } }] }));
 
 server.registerPrompt('gear', {
   title: 'Find my gear upgrades',

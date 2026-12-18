@@ -464,6 +464,7 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   ns.fire("PLAYER_ENTERING_WORLD")
   check("logging on in a dungeon", LOGGING == true)
+  check("advanced combat logging ticked", CVARS.advancedCombatLogging == "1")
   MOCK.instance = nil
   ns.fire("ZONE_CHANGED_NEW_AREA"); RUN_TIMERS()
   check("logging off outside", LOGGING == false)
