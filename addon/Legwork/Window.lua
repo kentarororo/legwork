@@ -1,17 +1,25 @@
 -- Legwork: the Legwork window. Opens from the Menu button on the card, the minimap button,
--- /lw menu or a key. Tabs: Plans, Gear, Dungeon, Gold, Settings.
--- Gear, Dungeon and Gold show what your AI last worked out (from the inbox); "Ask your AI" saves
--- the question for it and syncs, then you tell your AI "check Legwork".
+-- /lw menu or a key. Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
+-- The game can't reach the AI app, so asking works by Sync: the question is saved with your
+-- character, the player says "check Legwork" in their AI app, the reply comes back in the inbox
+-- and shows here after the next Sync.
 local ADDON, ns = ...
 local C, P, UI, Set = ns.C, ns.Plan, ns.UI, ns.Settings
 local Win = {}
 ns.Window = Win
 
-local W, H, PAD, ROWS, ROW_H = 460, 404, 12, 12, 22
-local TABS = { { id = "plans", label = "Plans" }, { id = "gear", label = "Gear" }, { id = "dungeon", label = "Dungeon" },
-  { id = "gold", label = "Gold" }, { id = "settings", label = "Settings" } }
+local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
+local TABS = { { id = "ask", label = "Ask" }, { id = "plans", label = "Plans" }, { id = "gear", label = "Gear" },
+  { id = "dungeon", label = "Dungeon" }, { id = "gold", label = "Gold" }, { id = "settings", label = "Settings" } }
+local MAX_QUESTION = 240
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
+
+-- The AI app's name as the connector saw it ("Claude", "ChatGPT"), or a plain fallback.
+function ns.AppName()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  return (lw and lw.app) or "your AI app"
+end
 
 -- ---------- asks ----------
 local function asks()
@@ -27,34 +35,84 @@ local function report(kind)
   return r and r[kind]
 end
 
--- Is a question waiting for the AI? (asked after its last answer)
+local function answers()
+  local inbox = _G.Legwork_Inbox
+  local a = inbox and inbox.answers and inbox.answers[C.CharKey()]
+  return type(a) == "table" and a or {}
+end
+
+-- Is a button ask still waiting for its answer? (asked after the last report of that kind)
 function Win.Pending(kind)
   local a = asks()[kind]
-  if not a then return nil end
+  if not a or not a.t then return nil end
   local answered = kind == "next" and ((P.Plans()[1] or {}).created or 0) or ((report(kind) or {}).t or 0)
   if answered >= (a.t or 0) then return nil end
   return a
 end
 
-local WHAT = { gear = "my gear upgrades", dungeon = "a dungeon brief", gold = "a gold plan", next = "what to do next" }
+local function answerFor(q)
+  for _, a in ipairs(answers()) do if a.qt == q.t then return a end end
+end
+
+-- The newest typed question without a reply.
+function Win.ChatPending()
+  local list = asks().chat or {}
+  local q = list[#list]
+  if q and not answerFor(q) then return q end
+end
+
+local function leaveOpen(tab) LegworkDB.ui = LegworkDB.ui or {}; LegworkDB.ui.reopen = tab end
+
+
+
+local WHAT = { gear = "gear upgrades", dungeon = "a dungeon brief", gold = "a gold plan", next = "a next goal" }
+local WHAT_SHORT = { gear = "Asked for gear upgrades.", dungeon = "Asked for a dungeon brief.", gold = "Asked for a gold plan.", next = "Asked for a next goal." }
 function Win.Ask(kind, arg)
-  if InCombatLockdown and InCombatLockdown() then print("|cffffd14dLegwork:|r can't ask in combat (it needs a Sync)."); return false end
+  if InCombatLockdown and InCombatLockdown() then print("|cffffd14dLegwork:|r can't ask in combat, because asking syncs."); return false end
   asks()[kind] = { t = time(), arg = arg }
   if ns.Journal then ns.Journal.Add("ask", { kind = kind, arg = arg }) end
-  print(("|cffffd14dLegwork:|r asked for %s%s. Now tell your AI \"check Legwork\", then press Sync when it's done."):format(WHAT[kind] or kind, arg and (" (" .. arg .. ")") or ""))
+  ns.Notice(("Asked for %s%s. Say \"check Legwork\" in %s, then press Sync."):format(WHAT[kind] or kind, arg and (" (" .. arg .. ")") or "", ns.AppName()))
+  leaveOpen(frame and frame.tab or kind)
   ns.Sync()
   return true
 end
 
--- ---------- building ----------
+-- A typed question from the Ask tab.
+function Win.AskText(text)
+  text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "" then return false end
+  if InCombatLockdown and InCombatLockdown() then print("|cffffd14dLegwork:|r can't send in combat, because sending syncs."); return false end
+  local a = asks()
+  a.chat = a.chat or {}
+  -- Two questions in the same second would share a time and confuse the replies.
+  local t = time()
+  local last = a.chat[#a.chat]
+  if last and last.t >= t then t = last.t + 1 end
+  a.chat[#a.chat + 1] = { t = t, text = text:sub(1, MAX_QUESTION) }
+  while #a.chat > 10 do table.remove(a.chat, 1) end
+  if ns.Journal then ns.Journal.Add("ask", { kind = "chat" }) end
+  ns.Notice(("Question saved. Say \"check Legwork\" in %s, then press Sync to see the reply."):format(ns.AppName()))
+  leaveOpen("ask")
+  ns.Sync()
+  return true
+end
+
+-- One short line for the card while something asked in game waits for its answer.
+function Win.Waiting()
+  if Win.ChatPending() then return "Question sent." end
+  for kind in pairs(WHAT_SHORT) do if Win.Pending(kind) then return WHAT_SHORT[kind] end end
+end
+
+-- ---------- building blocks ----------
 local function tabButton(i, t)
   local b = CreateFrame("Button", nil, frame)
-  b:SetSize((W - 2 * PAD) / #TABS, 22)
-  b:SetPoint("TOPLEFT", PAD + (i - 1) * ((W - 2 * PAD) / #TABS), -52)
+  local w = (W - 2 * PAD) / #TABS
+  b:SetSize(w, 22)
+  b:SetPoint("TOPLEFT", PAD + (i - 1) * w, -52)
   b.text = UI.Font(b, "GameFontNormal", K.GREY, "CENTER"); b.text:SetAllPoints(); b.text:SetText(t.label)
   b.line = b:CreateTexture(nil, "ARTWORK"); b.line:SetColorTexture(unpack(K.GOLD)); b.line:SetHeight(2)
-  b.line:SetPoint("BOTTOMLEFT", 6, 0); b.line:SetPoint("BOTTOMRIGHT", -6, 0)
-  local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.82, 0.3, 0.08)
+  b.line:SetPoint("BOTTOMLEFT", 8, 0); b.line:SetPoint("BOTTOMRIGHT", -8, 0)
+  local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.04)
   b:SetScript("OnClick", function() Win.Show(t.id) end)
   b.id = t.id
   return b
@@ -63,20 +121,139 @@ end
 local function row(i)
   local r = CreateFrame("Button", nil, frame)
   r:SetSize(W - 2 * PAD, ROW_H)
-  r:SetPoint("TOPLEFT", PAD, -112 - (i - 1) * ROW_H)
+  r:SetPoint("TOPLEFT", PAD, -120 - (i - 1) * ROW_H)
   r:RegisterForClicks("LeftButtonUp")
-  r.check = r:CreateTexture(nil, "ARTWORK"); r.check:SetSize(14, 14); r.check:SetPoint("LEFT", 2, 0)
-  r.a = UI.Font(r, "GameFontNormalSmall", K.GOLD); r.a:SetPoint("LEFT", 4, 0); r.a:SetWidth(72); r.a:SetWordWrap(false)
-  r.b = UI.Font(r, "GameFontHighlightSmall", K.WHITE); r.b:SetPoint("LEFT", 80, 0); r.b:SetWidth(150); r.b:SetWordWrap(false)
-  r.c = UI.Font(r, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 }); r.c:SetPoint("LEFT", 236, 0); r.c:SetPoint("RIGHT", -2, 0); r.c:SetWordWrap(false)
+  r.check = r:CreateTexture(nil, "ARTWORK"); r.check:SetSize(14, 14); r.check:SetPoint("LEFT", 4, 0)
+  r.a = UI.Font(r, "GameFontNormalSmall", K.GOLD); r.a:SetPoint("LEFT", 6, 0); r.a:SetWidth(70); r.a:SetWordWrap(false)
+  r.b = UI.Font(r, "GameFontHighlightSmall", K.WHITE); r.b:SetPoint("LEFT", 80, 0); r.b:SetWidth(170); r.b:SetWordWrap(false)
+  r.c = UI.Font(r, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 }); r.c:SetPoint("LEFT", 258, 0); r.c:SetPoint("RIGHT", -6, 0); r.c:SetWordWrap(false)
   r.bg = r:CreateTexture(nil, "BACKGROUND"); r.bg:SetAllPoints(); r.bg:SetColorTexture(1, 1, 1, 0.03)
-  local hl = r:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.82, 0.3, 0.08)
+  local hl = r:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.05)
   r:SetScript("OnClick", function(self) if self.onClick then self.onClick(self) end end)
   r:SetScript("OnEnter", function(self) if self.tipLines then UI.Tip(self, self.tipLines) end end)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
   return r
 end
 
+-- A flat text box that matches the window (the stock InputBoxTemplate draws its own chunky
+-- border that sits outside the box and clashes with everything around it).
+local function textBox(parent, name, multi)
+  local box = CreateFrame("Button", nil, parent)
+  local bg = box:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0, 0, 0, 0.45)
+  UI.Outline(box, { 0.4, 0.37, 0.3, 0.9 })
+  local e = CreateFrame("EditBox", name, box)
+  e:SetPoint("TOPLEFT", 6, -4); e:SetPoint("BOTTOMRIGHT", -6, 4)
+  e:SetFontObject(ChatFontNormal or GameFontHighlight)
+  e:SetAutoFocus(false)
+  if multi then e:SetMultiLine(true) end
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box.edit = e
+  box.hint = UI.Font(box, "GameFontDisable", K.GREY)
+  if multi then box.hint:SetPoint("TOPLEFT", 7, -5) else box.hint:SetPoint("LEFT", 7, 0) end
+  box.hint:SetPoint("RIGHT", -6, 0)
+  local function placeholder() box.hint:SetShown((e:GetText() or "") == "" and not e:HasFocus()) end
+  e:SetScript("OnEditFocusGained", placeholder); e:SetScript("OnEditFocusLost", placeholder)
+  e:SetScript("OnTextChanged", function() placeholder(); if box.onChange then box.onChange() end end)
+  box:SetScript("OnClick", function() e:SetFocus() end) -- the whole box takes the click, not just the text line
+  box.Placeholder = placeholder
+  return box
+end
+
+-- ---------- the Ask tab ----------
+local chat -- the conversation view and the question box
+local function buildChat()
+  chat = CreateFrame("Frame", nil, frame)
+  chat:SetPoint("TOPLEFT", PAD, -84); chat:SetPoint("BOTTOMRIGHT", -PAD, 34)
+  -- Conversation: newest at the bottom, scrolls with the mouse wheel.
+  chat.scroll = CreateFrame("ScrollFrame", nil, chat)
+  chat.scroll:SetPoint("TOPLEFT", 0, 0); chat.scroll:SetPoint("BOTTOMRIGHT", 0, 74)
+  chat.body = CreateFrame("Frame", nil, chat.scroll)
+  chat.body:SetSize(W - 2 * PAD, 10)
+  chat.scroll:SetScrollChild(chat.body)
+  chat.scroll:EnableMouseWheel(true)
+  chat.scroll:SetScript("OnMouseWheel", function(self, d)
+    local max = math.max(0, (chat.height or 0) - (self:GetHeight() or 0))
+    self:SetVerticalScroll(math.min(max, math.max(0, (self:GetVerticalScroll() or 0) - d * 40)))
+  end)
+  chat.lines = {}
+  chat.empty = UI.Font(chat.body, "GameFontDisable", K.GREY)
+  chat.empty:SetPoint("TOPLEFT", 4, -8); chat.empty:SetWidth(W - 2 * PAD - 8); chat.empty:SetSpacing(2)
+  -- Question box and Send.
+  chat.input = textBox(chat, "LegworkAskBox", true)
+  chat.input:SetPoint("BOTTOMLEFT", 0, 0); chat.input:SetPoint("BOTTOMRIGHT", -70, 0); chat.input:SetHeight(64)
+  chat.input.edit:SetMaxLetters(MAX_QUESTION)
+  chat.input.hint:SetText("Ask about your quests, gear, a dungeon, gold or your last fight.")
+  local function send()
+    local e = chat.input.edit
+    if Win.AskText(e:GetText()) then e:SetText(""); e:ClearFocus() end
+  end
+  chat.input.edit:SetScript("OnEnterPressed", function(self)
+    if IsShiftKeyDown() then self:Insert("\n") else send() end
+  end)
+  chat.send = UI.Button(chat, "Send", send, nil, 22)
+  chat.send:SetWidth(62); chat.send:SetPoint("BOTTOMRIGHT", 0, 0)
+  chat.input.onChange = function() chat.send:SetEnabled((chat.input.edit:GetText() or ""):match("%S") ~= nil) end
+  chat.send:SetEnabled(false)
+end
+
+local function chatLine(i)
+  local l = chat.lines[i]
+  if l then return l end
+  l = {}
+  l.who = UI.Font(chat.body, "GameFontNormalSmall", K.GOLD)
+  l.when = UI.Font(chat.body, "GameFontDisableSmall", K.GREY, "RIGHT")
+  l.text = UI.Font(chat.body, "GameFontHighlight", K.WHITE)
+  l.text:SetWidth(W - 2 * PAD - 8); l.text:SetSpacing(2)
+  chat.lines[i] = l
+  return l
+end
+
+local function drawChat()
+  local items = {}
+  for _, q in ipairs(asks().chat or {}) do
+    items[#items + 1] = { who = "You", t = q.t, text = q.text, mine = true }
+    local a = answerFor(q)
+    if a then items[#items + 1] = { who = ns.AppName():gsub("^your AI app$", "Reply"), t = a.t, text = a.a } end
+  end
+  -- Replies to questions that have scrolled out of the last ten.
+  local shown = {}
+  for _, q in ipairs(asks().chat or {}) do shown[q.t] = true end
+  for _, a in ipairs(answers()) do
+    if not shown[a.qt] and a.q then
+      table.insert(items, 1, { who = ns.AppName():gsub("^your AI app$", "Reply"), t = a.t, text = a.a })
+      table.insert(items, 1, { who = "You", t = a.qt, text = a.q, mine = true })
+      shown[a.qt] = true
+    end
+  end
+  local y = 4
+  for i, it in ipairs(items) do
+    local l = chatLine(i)
+    l.who:ClearAllPoints(); l.who:SetPoint("TOPLEFT", 4, -y); l.who:SetText(it.who)
+    l.who:SetTextColor(unpack(it.mine and K.GREY or K.GOLD))
+    l.when:ClearAllPoints(); l.when:SetPoint("TOPRIGHT", -4, -y); l.when:SetText(UI.Ago(it.t))
+    y = y + 14
+    l.text:ClearAllPoints(); l.text:SetPoint("TOPLEFT", 4, -y); l.text:SetText(it.text or "")
+    l.text:SetTextColor(unpack(it.mine and { 0.8, 0.78, 0.72 } or K.WHITE))
+    for _, fs in pairs({ l.who, l.when, l.text }) do fs:Show() end
+    local h = l.text:GetStringHeight()
+    y = y + ((h and h > 0) and h or 14) + 12
+  end
+  for i = #items + 1, #chat.lines do local l = chat.lines[i]; l.who:Hide(); l.when:Hide(); l.text:Hide() end
+  chat.empty:SetText(("Type a question below and press Enter. Legwork saves it with your character (one loading screen). Then say \"check Legwork\" in %s, and press Sync to see the reply here."):format(ns.AppName()))
+  chat.empty:SetShown(#items == 0)
+  chat.height = y
+  chat.body:SetHeight(math.max(y, 10))
+  local view = chat.scroll:GetHeight() or 0
+  chat.scroll:SetVerticalScroll(math.max(0, y - view))
+  local q = Win.ChatPending()
+  if q then
+    frame.hint:SetText(("|cffffd14dSent %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(q.t), ns.AppName()))
+  else
+    frame.hint:SetText("Enter sends. Shift-Enter starts a new line.")
+  end
+end
+
+-- ---------- the window ----------
 function Win.Build()
   if frame then return frame end
   K = UI.COLORS
@@ -95,7 +272,7 @@ function Win.Build()
   end)
   frame:EnableMouseWheel(true)
   frame:SetScript("OnMouseWheel", function(_, d) offset = math.max(0, offset - d * 3); Win.Refresh() end)
-  UI.Skin(frame, true)
+  UI.Skin(frame)
   if UISpecialFrames then table.insert(UISpecialFrames, "LegworkWindow") end -- Escape closes it
 
   local icon = frame:CreateTexture(nil, "ARTWORK")
@@ -106,38 +283,40 @@ function Win.Build()
   frame.ver = UI.Font(frame, "GameFontDisableSmall", K.GREY)
   frame.ver:SetPoint("LEFT", frame.title, "RIGHT", 6, -1)
   frame.close = UI.Button(frame, "Close", function() Win.Hide() end)
-  frame.close:SetPoint("TOPRIGHT", -8, -10)
-  frame.sync = UI.Button(frame, "Sync", function() ns.Sync() end, "Saves your character for your AI and loads what it worked out (one short loading screen).")
+  frame.close:SetPoint("TOPRIGHT", -PAD, -11)
+  frame.sync = UI.Button(frame, "Sync", function() leaveOpen(frame.tab); ns.Sync() end,
+    "Saves your character for " .. ns.AppName() .. " and loads anything new it sent. One short loading screen.")
   frame.sync:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
   frame.who = UI.Font(frame, "GameFontHighlightSmall", K.GREY)
-  frame.who:SetPoint("TOPLEFT", PAD + 2, -36); frame.who:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+  frame.who:SetPoint("TOPLEFT", PAD + 2, -36); frame.who:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.who:SetWordWrap(false)
 
   for i, t in ipairs(TABS) do tabs[i] = tabButton(i, t) end
   local rule = frame:CreateTexture(nil, "ARTWORK"); rule:SetColorTexture(unpack(K.EDGE)); rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", PAD, -75); rule:SetPoint("TOPRIGHT", -PAD, -75)
 
   frame.head = UI.Font(frame, "GameFontNormal", K.WHITE)
-  frame.head:SetPoint("TOPLEFT", PAD + 2, -82); frame.head:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.head:SetWordWrap(false)
+  frame.head:SetPoint("TOPLEFT", PAD + 2, -84); frame.head:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.head:SetWordWrap(false)
   frame.sub = UI.Font(frame, "GameFontDisableSmall", K.GREY)
-  frame.sub:SetPoint("TOPLEFT", frame.head, "BOTTOMLEFT", 0, -2); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
+  frame.sub:SetPoint("TOPLEFT", frame.head, "BOTTOMLEFT", 0, -4); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
   for i = 1, ROWS do rows[i] = row(i) end
 
-  -- Footer: a hint on the left, the tab's actions on the right.
+  -- Footer: a hint line across the window, the tab's buttons under it on the right.
   frame.hint = UI.Font(frame, "GameFontDisableSmall", K.GREY)
-  frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 14); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -150, 0)
-  frame.ask = UI.Button(frame, "Ask your AI", function() Win.AskTab() end)
-  frame.ask:SetSize(92, 20); frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
-  frame.alt = UI.Button(frame, "Replan", function() ns.Replan() end, "Off track? Asks your AI to work the active plan out again from where you are.")
-  frame.alt:SetSize(52, 20); frame.alt:SetPoint("RIGHT", frame.ask, "LEFT", -6, 0)
-  -- Dungeon name for the Dungeon tab's ask.
-  frame.edit = CreateFrame("EditBox", "LegworkWindowDungeon", frame, "InputBoxTemplate")
-  frame.edit:SetSize(150, 20); frame.edit:SetPoint("RIGHT", frame.ask, "LEFT", -10, 0)
-  frame.edit:SetAutoFocus(false)
-  frame.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); Win.AskTab() end)
-  frame.edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  frame.hint:SetWordWrap(false)
+  frame.ask = UI.Button(frame, "Ask", function() Win.AskTab() end, nil, 22)
+  frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
+  frame.alt = UI.Button(frame, "Replan", function() leaveOpen("plans"); ns.Replan() end,
+    "Saves where you are and asks for this plan to be worked out again from here.", 22)
+  frame.alt:SetPoint("RIGHT", frame.ask, "LEFT", -6, 0)
+  -- Dungeon name for the Dungeon tab's ask, on the left of the footer.
+  frame.edit = textBox(frame, "LegworkWindowDungeon", false)
+  frame.edit:SetSize(200, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
+  frame.edit.hint:SetText("Dungeon name")
+  frame.edit.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); Win.AskTab() end)
+  buildChat()
 
   frame:Hide()
-  frame.tab = st.winTab or "plans"
+  frame.tab = st.winTab or "ask"
   return frame
 end
 
@@ -148,19 +327,21 @@ local function setRows(list)
     local r, l = rows[i], list[i + offset]
     r.onClick, r.tipLines = nil, nil
     r.check:Hide()
-    r.a:SetPoint("LEFT", 4, 0)
+    r.a:SetPoint("LEFT", 6, 0)
     if not l then r:Hide() else
       r:Show()
       r.a:SetText(l.a or ""); r.b:SetText(l.b or ""); r.c:SetText(l.c or "")
       r.a:SetTextColor(unpack(l.aColor or K.GOLD))
-      if l.check ~= nil then
-        r.check:Show(); r.a:SetPoint("LEFT", 22, 0)
-        r.check:SetTexture(l.check and "Interface\\Buttons\\UI-CheckBox-Check" or "Interface\\Buttons\\UI-CheckBox-Up")
-      end
+      -- Settings lines: a wide label and On/Off on the right.
+      r.b:SetWidth(l.wide and (W - 2 * PAD - 70) or 170)
+      r.c:ClearAllPoints()
+      if l.wide then r.c:SetPoint("RIGHT", -8, 0); r.c:SetJustifyH("RIGHT")
+      else r.c:SetPoint("LEFT", 258, 0); r.c:SetPoint("RIGHT", -6, 0); r.c:SetJustifyH("LEFT") end
       r.onClick, r.tipLines = l.onClick, l.tip
       r.bg:SetShown(i % 2 == 0)
     end
   end
+  return #list > ROWS
 end
 
 local function reportRows(rep)
@@ -173,15 +354,21 @@ end
 
 local function status(kind, rep)
   local pend = Win.Pending(kind)
-  if pend then return "|cffffd14dAsked " .. UI.Ago(pend.t) .. ".|r Tell your AI \"check Legwork\", then Sync." end
-  if rep then return "Updated " .. UI.Ago(rep.t) .. ". Ask again after you level, loot or scan the auction house." end
+  if pend then return ("|cffffd14dAsked %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(pend.t), ns.AppName()) end
+  if rep then return "Updated " .. UI.Ago(rep.t) .. "." end
 end
 
 local DRAW = {}
+function DRAW.ask()
+  frame.head:SetText(""); frame.sub:SetText("")
+  setRows({})
+  drawChat()
+end
+
 function DRAW.plans()
   local plans, active = P.Plans(), P.Active()
-  frame.head:SetText(#plans > 0 and "Your plans" or "No plans yet")
-  frame.sub:SetText(#plans > 0 and "Click a plan to follow it. Newest first." or "Tell your AI a goal (\"get me ready for Blackmaw Hold\"), then Sync.")
+  frame.head:SetText(#plans > 0 and "Plans" or "No plans yet")
+  frame.sub:SetText(#plans > 0 and "Click a plan to follow it. Newest first." or "Ask for a goal on the Ask tab, for example: get me ready for Blackmaw Hold.")
   local list = {}
   for _, p in ipairs(plans) do
     local n = #(p.steps or {})
@@ -191,62 +378,66 @@ function DRAW.plans()
       tip = { p.goal or p.id, { "Click to follow this plan on the card.", 1, 1, 1 } } }
   end
   setRows(list)
-  frame.ask.text:SetText("What next?")
+  frame.ask:SetLabel("Next goal")
   frame.alt:SetShown(active ~= nil and active.src ~= nil)
-  frame.hint:SetText(status("next") or "What next? asks your AI for a good next goal.")
+  frame.hint:SetText(status("next") or "Next goal asks for a good goal for your level and where you are.")
 end
 
-local function reportTab(kind, empty)
+local function reportTab(kind, empty, button)
   local rep = report(kind)
   frame.head:SetText(rep and rep.title or empty)
   local sub = rep and rep.sub or ""
-  if kind == "gear" then sub = ("Role: %s.  %s"):format(Set.ROLE_NAMES[Set.Role()] or Set.Role(), sub) end
+  if kind == "gear" then sub = ("Role: %s. %s"):format(Set.ROLE_NAMES[Set.Role()] or Set.Role(), sub) end
   frame.sub:SetText(sub)
   local list = reportRows(rep)
   for _, t in ipairs(rep and rep.tips or {}) do list[#list + 1] = { a = "Tip", b = "", c = t, aColor = K.GREY, tip = { "Tip", { t, 1, 1, 1 } } } end
-  setRows(list)
-  frame.ask.text:SetText("Ask your AI")
+  local more = setRows(list)
+  frame.ask:SetLabel(button)
   frame.hint:SetText(status(kind, rep) or "")
+  return rep, more
 end
 
 function DRAW.gear()
-  reportTab("gear", "Gear upgrades")
-  if not report("gear") then frame.hint:SetText(status("gear") or "Ask for the best upgrades you can get soon, and where they come from.") end
+  local rep, more = reportTab("gear", "Gear upgrades", "Find upgrades")
+  if not rep then frame.hint:SetText(status("gear") or "Finds the best upgrades you can get soon and where they drop.") end
+  if rep then frame.ask:SetLabel("Ask again") end
+  if more and not Win.Pending("gear") then frame.hint:SetText(frame.hint:GetText() .. " Scroll for more.") end
 end
 function DRAW.dungeon()
-  reportTab("dungeon", "Dungeon brief")
-  if not report("dungeon") then frame.hint:SetText(status("dungeon") or "Type a dungeon, then ask: quests first, boss order, loot for you.") end
-  if (frame.edit:GetText() or "") == "" then
-    local r = report("dungeon")
-    frame.edit:SetText(C.InstanceName() or (r and r.title) or "")
+  local rep = reportTab("dungeon", "Dungeon brief", "Get brief")
+  if not rep then frame.hint:SetText(status("dungeon") or "Quests to pick up first, boss order and loot for you.") end
+  if (frame.edit.edit:GetText() or "") == "" then
+    frame.edit.edit:SetText(C.InstanceName() or (rep and rep.title) or "")
   end
+  frame.edit.Placeholder()
 end
 function DRAW.gold()
-  reportTab("gold", "Gold")
-  if not report("gold") then frame.hint:SetText(status("gold") or "Uses your own Auctionator prices. Do a Full Scan at the auction house first.") end
+  local rep = reportTab("gold", "Gold", "Make a plan")
+  if rep then frame.ask:SetLabel("Ask again") end
+  if not rep then frame.hint:SetText(status("gold") or "Uses your own Auctionator prices. Run a Full Scan at the auction house first.") end
 end
 function DRAW.settings()
   frame.head:SetText("Settings")
-  frame.sub:SetText("Click to switch a feature on or off. Saved for all your characters.")
+  frame.sub:SetText("Click a line to turn it on or off. Applies to all your characters.")
   local list = {}
-  list[#list + 1] = { a = "Role", b = Set.ROLE_NAMES[Set.Role()] or Set.Role(), c = "click to change (this character)",
+  list[#list + 1] = { wide = true, b = "Role: " .. (Set.ROLE_NAMES[Set.Role()] or Set.Role()) .. " (this character)", c = "Change",
     onClick = function() Set.NextRole(); Win.Refresh() end,
-    tip = { "Role for gear upgrades", { "Auto uses your class and where your talent points are. Ask your AI for gear again after changing it.", 1, 1, 1 } } }
+    tip = { "Role", { "Used for gear upgrades and rotation reviews. Auto goes by your class and talents.", 1, 1, 1 } } }
   for _, s in ipairs(Set.LIST) do
     local on = Set.On(s.key)
-    list[#list + 1] = { check = on, a = "", b = s.label, c = on and "on" or "|cff888888off|r",
+    list[#list + 1] = { wide = true, b = s.label, c = on and "|cff7fd47fOn|r" or "|cff888888Off|r",
       onClick = function() Set.Toggle(s.key); Win.Refresh(); UI.Refresh(true) end,
       tip = { s.label, { s.help, 1, 1, 1 } } }
   end
   setRows(list)
-  frame.hint:SetText("Scroll for more. /lw check shows which helper addons are installed.")
+  frame.hint:SetText("Scroll for more. /lw check lists the helper addons Legwork found.")
 end
 
 function Win.AskTab()
   local t = frame.tab
   if t == "plans" then Win.Ask("next")
   elseif t == "dungeon" then
-    local d = (frame.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local d = (frame.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if d == "" then print("|cffffd14dLegwork:|r type a dungeon name first."); return end
     Win.Ask("dungeon", d)
   elseif t == "gear" or t == "gold" then Win.Ask(t) end
@@ -254,17 +445,30 @@ end
 
 function Win.Refresh()
   if not frame or not frame:IsShown() then return end
-  frame.ver:SetText("v" .. (C.AddonVersion() or "?"))
+  frame.ver:SetText(C.AddonVersion() or "")
   local v = ns.VersionNotes and ns.VersionNotes() or {}
-  local note = v.mismatch and "|cffff6060Addon and connector versions differ: /lw check|r" or v.update and ("|cffffd14dLegwork " .. _G.Legwork_Inbox.legwork.latest .. " is out: /lw check|r")
-  frame.who:SetText(("%s  ·  synced %s"):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  ·  " .. note) or ""))
-  frame.sync:SetEnabled(not (InCombatLockdown and InCombatLockdown()))
+  local note = v.mismatch and "|cffff6060Addon and connector versions differ (/lw check).|r"
+    or v.update and ("|cffffd14dLegwork " .. _G.Legwork_Inbox.legwork.latest .. " is out (/lw check).|r")
+  frame.who:SetText(("%s, synced %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
+  local fighting = InCombatLockdown and InCombatLockdown()
+  frame.sync:SetEnabled(not fighting)
+  frame.sync:SetLabel(Win.Waiting() and "Load reply" or "Sync")
   for _, b in ipairs(tabs) do
     local on = b.id == frame.tab
     b.text:SetTextColor(unpack(on and K.GOLD or K.GREY)); b.line:SetShown(on)
   end
   local t = frame.tab
-  frame.ask:SetShown(t ~= "settings"); frame.alt:SetShown(false); frame.edit:SetShown(t == "dungeon")
+  local isAsk = t == "ask"
+  chat:SetShown(isAsk)
+  frame.head:SetShown(not isAsk); frame.sub:SetShown(not isAsk)
+  frame.ask:SetShown(not isAsk and t ~= "settings"); frame.alt:SetShown(false); frame.edit:SetShown(t == "dungeon")
+  frame.ask:SetEnabled(not fighting)
+  frame.hint:ClearAllPoints()
+  if isAsk then
+    frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 14); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+  else
+    frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 40); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+  end
   DRAW[t]()
 end
 
@@ -279,6 +483,7 @@ function Win.IsShown() return frame ~= nil and frame:IsShown() end
 function Win.Toggle() if Win.IsShown() then Win.Hide() else Win.Show() end end
 function Win.Tab() return frame and frame.tab end
 function Win.Rows() return rows end
+function Win.Chat() return chat end
 _G.LegworkWindow_Toggle = Win.Toggle
 _G.BINDING_NAME_LEGWORK_WINDOW = "Open or close the Legwork window"
 
@@ -312,7 +517,7 @@ function Win.BuildMinimap()
   end)
   mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   mm:SetScript("OnEnter", function(self)
-    UI.Tip(self, { "Legwork", { "Click: open the Legwork window", 1, 1, 1 }, { "Right-click: Sync", 1, 1, 1 }, { "Drag: move", 0.6, 0.6, 0.6 } })
+    UI.Tip(self, { "Legwork", { "Click to open. Right-click to sync. Drag to move.", 1, 1, 1 } })
   end)
   mm:SetScript("OnLeave", function() GameTooltip:Hide() end)
   Win.UpdateMinimap()

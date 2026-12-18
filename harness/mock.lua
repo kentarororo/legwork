@@ -15,7 +15,7 @@ function GetBindLocation() return "Orgrimmar" end
 function time() return STATE.now or os.time() end
 function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.4.0" end end
 -- Other addons: STATE.addons = { QuestieDB = "installed", TomTom = "loaded" } by default.
-local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", TomTom = "loaded" })[n]) or "missing" end
+local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", TomTom = "loaded", Legwork_Inbox = "loaded" })[n]) or "missing" end
 C_AddOns = {
   IsAddOnLoaded = function(n) return addonState(n) == "loaded" end,
   GetAddOnInfo = function(n)
@@ -127,6 +127,7 @@ function GetTradeSkillReagentItemLink(i, j) return "|Hitem:" .. STATE.trade.reci
 function GetTradeSkillReagentInfo(i, j) return "Reagent", "tex", STATE.trade.recipes[i].reagents[j][2], 0 end
 function CombatLogGetCurrentEventInfo() return unpack(STATE.cleu or {}) end
 LOGGING = false
+function IsInGroup() return MOCK and MOCK.group or false end
 function LoggingCombat(on) if on ~= nil then LOGGING = on end return LOGGING end
 CVARS = {}
 function GetCVar(k) return CVARS[k] end

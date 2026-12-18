@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Ask your AI for the full steps to any WoW Forever goal (quest chain, reward, dungeon run), your best gear upgrades and how to make gold, a review of your rotation after a fight, worked out from your character's real progress and sent to the game as a checklist with map arrows.",
   "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. It also finds gear upgrades for your role, briefs dungeons (quests first, boss order, loot for you) and plans gold from your own Auctionator prices and reviews your rotation from the combat log. Once a day it reads Legwork's version number on GitHub to tell you about updates (switch off in game); nothing about you is sent.",
   "author": {
@@ -35,6 +35,10 @@
       "description": "Your character as of the last Sync"
     },
     {
+      "name": "from_here",
+      "description": "Where your character is and what to do from there: quest log, hand-ins, active plan, quests nearby"
+    },
+    {
       "name": "resolve_goal",
       "description": "Full ordered steps to a quest, reward or dungeon"
     },
@@ -65,6 +69,10 @@
     {
       "name": "gold_plan",
       "description": "Gold from selling, gathering, farming and crafting, at your own auction prices"
+    },
+    {
+      "name": "reply_in_game",
+      "description": "Send a short reply to a question you typed in the Legwork window in game"
     },
     {
       "name": "combat_review",
@@ -110,7 +118,7 @@
     {
       "name": "what_next",
       "description": "What should my character do next?",
-      "text": "What should my character do next? Save it as a Legwork plan."
+      "text": "What should my character do next, from exactly where I am? Call from_here, start with where I stand, hand in finished quests on the way, suggest one goal and save it as a Legwork plan."
     },
     {
       "name": "feedback",
@@ -119,8 +127,8 @@
     },
     {
       "name": "check",
-      "description": "Answer what I asked in the Legwork window",
-      "text": "I pressed Ask in the Legwork window. Call get_character and answer everything under askedInGame, then tell me to Sync."
+      "description": "Answer what I asked in the Legwork window in game",
+      "text": "Check Legwork: I asked something in the game. Call get_character and deal with everything under askedInGame (typed questions: answer here, then reply_in_game; buttons: the tool each names), save plans where it makes sense, then tell me to press Sync."
     },
     {
       "name": "gear",

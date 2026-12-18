@@ -42,18 +42,24 @@ function T.Build(c)
 end
 
 -- step.tg: names to target, from the connector. step.kind "do" means mobs to kill: mark them with a skull.
+local lastSeen = {}
 function T.Set(step)
+  local before = table.concat(names, "|")
   names = {}
   if ns.Settings and not ns.Settings.On("target") then step = nil end
   local seen = {}
   for _, n in ipairs(step and not step._done and step.tg or {}) do
     if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; names[#names + 1] = n end
   end
+  if table.concat(names, "|") ~= before then lastSeen = {} end -- a new step may ping again
   if #names == 0 then wanted = nil
   else
-    local lines = { "/cleartarget" }
+    -- No /cleartarget first: if nothing is in range you keep the target you had.
+    local lines = {}
     for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
-    if step.kind == "do" or step.kind == "item" then lines[#lines + 1] = "/tm !8" end
+    -- A skull helps solo; in a group the marks belong to the tank or leader.
+    local grouped = IsInGroup and IsInGroup()
+    if not grouped and (step.kind == "do" or step.kind == "item") then lines[#lines + 1] = "/tm !8" end
     wanted = table.concat(lines, "\n")
   end
   T.Apply()
@@ -67,7 +73,12 @@ function T.Apply()
   local show = wanted and card and card:IsShown() and card:GetRight() and card:GetTop()
   if show then
     btn:ClearAllPoints()
-    btn:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", card:GetRight() + 4, card:GetTop() - 4)
+    local sw = UIParent.GetWidth and UIParent:GetWidth()
+    if type(sw) == "number" and card:GetRight() + 44 > sw and card.GetLeft and type(card:GetLeft()) == "number" then
+      btn:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", card:GetLeft() - 4, card:GetTop() - 4) -- no room on the right
+    else
+      btn:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", card:GetRight() + 4, card:GetTop() - 4)
+    end
     btn:Show()
   else
     btn:Hide()
@@ -76,18 +87,19 @@ end
 
 function T.Names() return names end
 
--- Heads-up when one of the step's targets comes into view (out of combat only).
-local lastSeen = {}
+-- Heads-up when one of the step's targets comes into view: once per step, out of combat, and
+-- never inside a dungeon (the group can see the boss).
 function T.OnNameplate(unit)
   if ns.Settings and not ns.Settings.On("headsup") then return end
   if #names == 0 or (InCombatLockdown and InCombatLockdown()) then return end
+  if IsInInstance and IsInInstance() then return end
   local ok, n = pcall(UnitName, unit)
   if not ok or type(n) ~= "string" then return end
   for _, want in ipairs(names) do
-    if n == want and (time() - (lastSeen[n] or 0)) > 60 then
+    if n == want and not lastSeen[n] then
       lastSeen[n] = time()
       local k = T.Key()
-      print("|cffffd14dLegwork:|r " .. n .. " is nearby. " .. (k and ("Press " .. k .. " to target it.") or "Click the target icon on the card to target it."))
+      print("|cffffd14dLegwork:|r " .. n .. " is nearby. " .. (k and ("Press " .. k .. " to target it.") or "Click the target button by the card to target it."))
       if PlaySound and SOUNDKIT and SOUNDKIT.MAP_PING then pcall(PlaySound, SOUNDKIT.MAP_PING) end
       return n
     end

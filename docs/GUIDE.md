@@ -108,13 +108,14 @@ Press **Sync** again. The plan appears on the card:
 
 ![The card](img/card.png)
 
-- **Click** the card for the full list. **Right-click** to skip ahead. **Shift-click** a row to tick it by hand.
+- **Click** the card for the full list. **Right-click** to skip a step. **Shift-click** a row to tick it by hand. Each step's tooltip says how it ticks.
 - Steps tick themselves as you pick up, finish and hand in quests.
-- **Off route?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan".
+- **Redo a plan:** press **Replan** in the list (or `/lw replan`), then say "check Legwork" in your AI app.
 - `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Target button:** the small icon next to the card targets the step's NPC or mobs. Bind a key in **Options > Keybindings > AddOns > Legwork**.
-- **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Plans, Gear, Dungeon, Gold, Settings. On Gear, Dungeon or Gold, press **Ask your AI** (it syncs), tell your AI "check Legwork", then Sync again to see the answer there.
+- **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
+- **Ask from the game:** type a question on the **Ask** tab and press Enter (it syncs). Say "check Legwork" in your AI app; it answers there and sends a short reply back. Press **Load reply** in the window to see it under your question. The Gear, Dungeon and Gold tabs work the same way with one button each.
 - **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
 - **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". It works for healers, tanks and damage dealers. Legwork turns the combat log (and Advanced Combat Logging, for energy, rage and mana) on by itself inside instances; elsewhere type `/combatlog` first.

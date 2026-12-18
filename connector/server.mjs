@@ -95,6 +95,7 @@ server.registerTool('get_character', {
   const ch = loadCharacter(game, character);
   const up = await ctx().update;
   return {
+    startingPoint: standing(ch),
     updateAvailable: up.available ? up.text : undefined,
     character: ch.key, level: ch.level, race: ch.race, class: ch.classFile, faction: ch.faction,
     zone: [ch.zone, ch.subzone].filter(Boolean).join(' / '), hearth: ch.hearth,
@@ -105,7 +106,6 @@ server.registerTool('get_character', {
     bagItems: ch.bags.size, bankKnown: ch.bankTime ? `bank seen ${ago(ch.bankTime)}` : 'bank not seen yet (open it once in game)',
     otherCharacters: ch.others.filter(k => k !== ch.key),
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
-    wantsReplan: ch.replan ? `yes: the player pressed Replan in game for plan "${ch.replan.plan}". Call replan.` : undefined,
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
     role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
     gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet (needs addon 0.5.0 and a Sync)',
@@ -113,21 +113,54 @@ server.registerTool('get_character', {
     askedInGame: pendingAsks(ch),
   };
 }));
-// Buttons in the in-game window queue asks; the next AI turn answers them.
+// Buttons and the Ask tab in the in-game window queue asks; the next AI turn answers them.
 const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps', replan: 'replan' };
 function pendingAsks(ch) {
   const out = [];
   let inbox = {}; try { inbox = readInbox(ctx().p).inbox; } catch {}
   const rep = inbox.reports?.[ch.key] || {};
-  const newestPlan = Math.max(0, ...plansOf(inbox, ch.key).map(p => p.created || 0));
+  const plans = plansOf(inbox, ch.key);
+  const newestPlan = Math.max(0, ...plans.map(p => p.created || 0));
   for (const [k, a] of Object.entries(ch.asks || {})) {
-    if (!a || !a.t) continue;
+    if (k === 'chat' || !a || !a.t) continue;
     const answered = k === 'next' ? newestPlan : rep[k]?.t;
     if (answered && answered >= a.t) continue;
     out.push(`${k}${a.arg ? ` (${a.arg})` : ''}, asked ${ago(a.t)}: call ${ASK_TOOL[k] || k}`);
   }
+  if (ch.replan) {
+    const redone = plans.find(p => p.id === ch.replan.plan && (p.created || 0) > (ch.replan.t || 0));
+    if (!redone) out.push(`replan of plan "${ch.replan.plan}", asked ${ago(ch.replan.t)}: call replan`);
+  }
+  for (const q of unansweredQuestions(ch, inbox)) out.push(`typed question, asked ${ago(q.t)}: "${q.text}". Answer it, then call reply_in_game.`);
   return out.length ? out : undefined;
 }
+function unansweredQuestions(ch, inbox) {
+  const done = new Set((inbox.answers?.[ch.key] || []).map(a => a.qt));
+  return (Array.isArray(ch.asks?.chat) ? ch.asks.chat : Object.values(ch.asks?.chat || {})).filter(q => q && q.t && !done.has(q.t));
+}
+
+server.registerTool('reply_in_game', {
+  title: 'Reply in game',
+  description: "Sends a short reply to a question the player typed in the Legwork window's Ask tab (listed under askedInGame by get_character). It shows in that tab after the player's next Sync. Answer the player in this chat as usual; this is the short version for the game: plain text, no markdown, under 500 characters. Without question_time it answers the oldest unanswered question.",
+  inputSchema: { text: z.string().min(1).max(1200), question_time: z.number().optional().describe('The question\'s time, if answering a specific one'), character: z.string().optional() },
+}, wrap(async ({ text, question_time, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const { inbox } = readInbox(s.p);
+  plansOf(inbox, ch.key);
+  const open = unansweredQuestions(ch, inbox);
+  const q = question_time ? open.find(x => x.t === question_time) : open[0];
+  if (!q) throw new Error('No unanswered question from the game. Nothing to reply to.');
+  if (!inbox.answers || typeof inbox.answers !== 'object' || Array.isArray(inbox.answers)) inbox.answers = {};
+  const list = Array.isArray(inbox.answers[ch.key]) ? inbox.answers[ch.key] : [];
+  const clean = text.replace(/\*\*|__|`|^#+\s*/gm, '').replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
+  list.push({ qt: q.t, q: q.text, a: clean.length > 600 ? clean.slice(0, 597) + '...' : clean, t: Math.floor(Date.now() / 1000) });
+  inbox.answers[ch.key] = list.slice(-20);
+  writeInbox(s.p, inbox);
+  appendLog(s.p, { e: 'reply', chars: clean.length });
+  const left = open.length - 1;
+  return { saved: true, question: q.text, stillUnanswered: left || undefined, tell: 'Press Sync in game to see it there.' };
+}));
 
 server.registerTool('find', {
   title: 'Find quest, item, NPC, object or dungeon',
@@ -179,12 +212,61 @@ function resolve(goal, kind, ch) {
   throw new Error(`Nothing in Questie's Forever data matches "${goal}". Try find with other words.`);
 }
 function summary(r, ch, draft_id) {
-  return { character: `${ch.key}, level ${ch.level} ${ch.race || ''} ${ch.classFile || ''}`.trim(), where: [ch.zone, ch.subzone].filter(Boolean).join(' / '), snapshot: ago(ch.time), draft_id, ...r, stepCount: r.steps.length };
+  return { startingPoint: standing(ch), character: `${ch.key}, level ${ch.level} ${ch.race || ''} ${ch.classFile || ''}`.trim(), where: [ch.zone, ch.subzone].filter(Boolean).join(' / '), snapshot: ago(ch.time), draft_id, ...r, stepCount: r.steps.length };
 }
+
+// Where the player stands, worked out by the connector on every call that plans something, so the
+// answer always starts from the player's real place and progress whether or not the AI thought to check.
+const STALE_MIN = 20;
+function standing(ch) {
+  const age = ch.time ? Math.round((Date.now() / 1000 - ch.time) / 60) : null;
+  const ready = [...ch.log.values()].filter(q => q.complete).map(q => q.title);
+  const where = [ch.subzone, ch.zone].filter(Boolean).join(', ') || 'an unknown place';
+  let plan;
+  try {
+    const { inbox } = readInbox(ctx().p);
+    const plans = plansOf(inbox, ch.key);
+    const a = plans.find(x => x.id === ch.activePlan) || [...plans].sort((x, y) => (y.created || 0) - (x.created || 0))[0];
+    if (a) plan = `${a.goal} (${(a.steps || []).length} steps, saved ${ago(a.created)})`;
+  } catch {}
+  return {
+    openWith: `Level ${ch.level} ${ch.classFile ? ch.classFile.toLowerCase() : ''} in ${where}, ${ch.log.size} quest${ch.log.size === 1 ? '' : 's'} in the log${ready.length ? `, ${ready.length} ready to hand in` : ''}.`.replace(/ {2,}/g, ' '),
+    readyToHandIn: ready.length ? ready.slice(0, 10) : undefined,
+    positionKnown: !!ch.pos,
+    activePlan: plan,
+    snapshot: ago(ch.time),
+    staleSnapshot: age == null || age > STALE_MIN
+      ? `This snapshot is ${ago(ch.time)}. Before listing steps, tell the player to press Sync in game (or ask where they are) because the steps start from where the snapshot says they were.`
+      : undefined,
+  };
+}
+
+server.registerTool('from_here', {
+  title: 'What to do from where the player is',
+  description: "Start here for any \"what now\", \"where am I at\" or \"step by step from here\" question. One call checks the player's place and progress: level, zone, quests in the log and which are ready to hand in (with a route to hand them in), the active plan and how far along it is, and quests they can pick up now near their level. Answer from this; then use resolve_goal for a specific goal.",
+  inputSchema: { character: z.string().optional() },
+}, wrap(({ character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const t = s.planner.turnIns(ch);
+  const zone = ch.zone;
+  let near = []; try { near = s.planner.available(ch, { zone, limit: 6 }); } catch {}
+  if (near.length < 3) near = s.planner.available(ch, { limit: 6 });
+  const log = [...ch.log.values()].map(q => `${q.title} (level ${q.level || '?'})${q.complete ? ': ready to hand in' : ''}`);
+  const draft = t.steps.length ? keepDraft(t, ch, { goal: 'hand in my finished quests', kind: 'turn_ins' }) : undefined;
+  appendLog(s.p, { e: 'from_here', ready: t.quests.length, log: ch.log.size });
+  return {
+    startingPoint: standing(ch),
+    questLog: log,
+    handIns: t.quests.length ? { quests: t.quests, firstSteps: t.steps.slice(0, 6).map(x => x.text), draft_id: draft } : undefined,
+    canPickUpNow: near.map(q => `${q.name} (level ${q.level}), from ${q.giver || "?"}${q.at ? ` ${q.at}` : ""}`),
+    next: 'Lead with startingPoint.openWith. If staleSnapshot is set, say it first. For a goal, call resolve_goal; to save the hand-in route, save_plan with handIns.draft_id.',
+  };
+}));
 
 server.registerTool('resolve_goal', {
   title: 'Work out the steps to a goal',
-  description: 'Given a goal (quest, reward/item, dungeon prep, or "hand in my finished quests") and the character, returns the full ordered steps from where they stand: prerequisite quest chain, where each NPC is, what to kill or collect (with drop rates), which steps need a group, a "Come back at level N" leg for quests they can\'t take yet, finished quests to hand in on the way, and a draft_id to save it. Steps already done are left out.',
+  description: 'Given a goal (quest, reward/item, dungeon prep, or "hand in my finished quests") and the character, returns the full ordered steps from where they stand (it reads the player\'s place, quest log and finished quests itself, and returns them as startingPoint): prerequisite quest chain, where each NPC is, what to kill or collect (with drop rates), which steps need a group, a "Come back at level N" leg for quests they can\'t take yet, finished quests to hand in on the way, and a draft_id to save it. Steps already done are left out.',
   inputSchema: {
     goal: z.string().describe('Quest name, item name, dungeon name, a numeric id, or "hand in my finished quests"'),
     kind: z.enum(['auto', 'quest', 'item', 'dungeon', 'turn_ins']).optional(),
@@ -205,7 +287,7 @@ server.registerTool('quests_available', {
 }, wrap(({ character, ...o }) => {
   const { game, planner } = ctx();
   const ch = loadCharacter(game, character);
-  return { character: ch.key, level: ch.level, quests: planner.available(ch, o) };
+  return { startingPoint: standing(ch), character: ch.key, level: ch.level, quests: planner.available(ch, o) };
 }));
 
 server.registerTool('item_sources', {
@@ -428,11 +510,11 @@ server.registerTool('replan', {
   const was = (old.steps || []).length;
   appendLog(s.p, { e: 'replan', plan: plan.id, goal: plan.goal, steps: list.length, before: was });
   return {
-    replanned: plan.goal, character: ch.key, where: [ch.zone, ch.subzone].filter(Boolean).join(' / '), snapshot: ago(ch.time),
+    startingPoint: standing(ch), replanned: plan.goal, character: ch.key, where: [ch.zone, ch.subzone].filter(Boolean).join(' / '), snapshot: ago(ch.time),
     steps: list.length, before: was, firstSteps: list.slice(0, 5).map(x => x.text),
     handInsAdded: r.handInsAdded, alsoReady: r.alsoReady, lockedUntil: r.quests?.filter(q => q.lockedUntil).map(q => `${q.name} at ${q.lockedUntil}`),
     note: [old.src.edited ? 'The first version had hand edits; this one is straight from the data.' : null, w.restoredNote].filter(Boolean).join(' ') || undefined,
-    next: 'Press Sync on the Legwork card (or /lw sync) to load it.',
+    next: 'Press Sync in game to load it.',
   };
 }));
 
@@ -547,12 +629,12 @@ server.registerPrompt('feedback', {
 server.registerPrompt('what_next', {
   title: 'What should I do next?',
   description: 'Suggest the best next thing for my character, then save it as a plan.',
-}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'What should my character do next? Call get_character, hand in any finished quests on the way, look at quests_available near my level and zone, suggest one goal, and save it as a Legwork plan.' } }] }));
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'What should my character do next, from exactly where I am? Call from_here, start your answer with where I stand, hand in any finished quests on the way, suggest one goal from what I can pick up now, and save it as a Legwork plan.' } }] }));
 
 server.registerPrompt('check', {
   title: 'Check Legwork',
-  description: 'Answer what I asked with the Ask buttons in the Legwork window.',
-}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I pressed Ask in the Legwork window. Call get_character and answer everything under askedInGame with the tool it names, save plans where it makes sense, then tell me to Sync.' } }] }));
+  description: 'Answer what I asked in the Legwork window in game.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Check Legwork: I asked something in the game. Call get_character and deal with everything under askedInGame (typed questions: answer here, then reply_in_game; buttons: the tool each names), save plans where it makes sense, then tell me to press Sync.' } }] }));
 
 server.registerPrompt('rotation', {
   title: 'Review my rotation',
@@ -575,4 +657,21 @@ server.registerPrompt('dungeon', {
   argsSchema: { dungeon: z.string() },
 }, ({ dungeon }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `Brief me on ${dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.` } }] }));
 
+// The AI app's name goes into the inbox, so the game can say "say check Legwork in Claude".
+const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/lm ?studio/i, 'LM Studio']];
+server.server.oninitialized = () => {
+  try {
+    const name = server.server.getClientVersion()?.name || '';
+    const app = APP_NAMES.find(([re]) => re.test(name))?.[1];
+    if (!app) return;
+    inboxMeta.app = app;
+    const s = ctx();
+    const { inbox } = readInbox(s.p);
+    if (inbox.legwork?.app !== app) writeInbox(s.p, inbox);
+  } catch {}
+};
+
 await server.connect(new StdioServerTransport());
+// Make the inbox addon now, not at the first question: a new addon folder needs a game restart,
+// so it has to exist before the player starts the game.
+try { ensureInboxAddon(paths(findGameDir(cfgPath))); } catch {}

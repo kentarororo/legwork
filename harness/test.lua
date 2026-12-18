@@ -131,7 +131,7 @@ do
   check("replan saves a flag", LegworkDB.replan and LegworkDB.replan[KEY] and LegworkDB.replan[KEY].plan == "goal")
   check("replan syncs", RELOADS == reloads + 1)
   ns.UI.Refresh()
-  check("card says to ask Claude", (LegworkBar.after:GetText() or ""):find("replan", 1, true) ~= nil, LegworkBar.after:GetText())
+  check("card says what to do for a replan", (LegworkBar.after:GetText() or ""):find("Replan asked", 1, true) ~= nil, LegworkBar.after:GetText())
   inbox.plans[KEY][1].created = 6000
   local ns2 = boot(char({ now = 6100 }), inbox, LegworkDB)
   ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
@@ -168,7 +168,9 @@ end
 do
   local ns = boot(char(), nil, nil)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("empty card", LegworkBar.leg:GetText() == "NO PLAN YET")
+  check("empty card: sync first", LegworkBar.leg:GetText() == "Sync once", LegworkBar.leg:GetText())
+  LegworkDB.lastSync = 1; ns.UI.Refresh()
+  check("empty card after a sync: ask", LegworkBar.leg:GetText() == "No plan yet")
   for _, c in ipairs({ "", "next", "skip", "goal x", "lfg", "replan", "sync", "reset", "help" }) do SlashCmdList.LEGWORK(c) end
   check("survives commands", true)
 end
@@ -182,7 +184,7 @@ do
   local ns = boot(st, nil, nil); capture()
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("warns QuestieDB missing", has("QuestieDB is missing"))
-  check("tips TomTom missing", has("TomTom isn't installed"))
+  check("tips TomTom missing", has("No TomTom"))
   capture(); ns.CheckDeps(false)
   check("TomTom tip not repeated same day", not has("TomTom"))
   check("QuestieDB warning repeats", has("QuestieDB is missing"))
@@ -254,13 +256,21 @@ do
   ns.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
   print = say
   check("heads-up when a target is in view", lines[1] and lines[1]:find("Withermaw is nearby. Press T", 1, true), lines[1])
+  lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  print = say
+  check("heads-up once per step", #lines == 0)
+  MOCK.group = true; ns.UI.Refresh()
+  check("no skull in a group", not (b:GetAttribute("macrotext") or ""):find("/tm", 1, true), b:GetAttribute("macrotext"))
+  MOCK.group = nil; ns.UI.Refresh()
   MOCK.combat = true
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
   check("no change in combat", (b:GetAttribute("macrotext") or ""):find("Withermaw", 1, true) ~= nil)
   MOCK.combat = false
   ns.fire("PLAYER_REGEN_ENABLED")
   mt = b:GetAttribute("macrotext") or ""
-  check("changed after combat, no skull for an NPC", mt == "/cleartarget\n/targetexact Elder", mt)
+  check("changed after combat, no skull for an NPC, no clear target", mt == "/targetexact Elder", mt)
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
   check("hidden when the step has no target", not b:IsShown())
 end
@@ -476,6 +486,52 @@ do
   MOCK.instance = "Scarlet Monastery"
   ns.fire("PLAYER_ENTERING_WORLD")
   check("switch keeps it off", LOGGING == false)
+end
+
+-- 25. The Ask tab: a typed question is saved and synced, the window reopens on Ask after the
+-- reload with a note in chat, the card says a reply is waiting, and the reply shows in the tab.
+do
+  local inbox = { plans = {}, legwork = { connector = "0.6.1", app = "Claude" } }
+  local st = char({ now = 7000 })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.Window.Show("ask")
+  local before = RELOADS
+  check("blank question ignored", ns.Window.AskText("   ") == false and RELOADS == before)
+  check("question sent", ns.Window.AskText("What should I do next?") and RELOADS == before + 1)
+  local q = LegworkDB.asks[KEY].chat[1]
+  check("question saved with its time", q.text == "What should I do next?" and q.t == 7000)
+  check("window reopens on Ask", LegworkDB.ui.reopen == "ask")
+  check("note kept for after the reload", (LegworkDB.ui.notice or ""):find("check Legwork\" in Claude", 1, true) ~= nil, LegworkDB.ui.notice)
+  ns.Window.AskText("And gear?")
+  check("two questions in one second get different times", LegworkDB.asks[KEY].chat[2].t == 7001)
+  -- The reload: the window opens itself on Ask and the note prints.
+  local db = LegworkDB
+  local ns2 = boot(st, inbox, db)
+  local lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  print = say
+  check("window open on Ask after reload", ns2.Window.IsShown() and ns2.Window.Tab() == "ask")
+  check("note printed after reload", table.concat(lines, "\n"):find("Question saved", 1, true) ~= nil)
+  check("card says a reply is waiting", (LegworkBar.after:GetText() or ""):find("Question sent", 1, true) ~= nil, LegworkBar.after:GetText())
+  check("sync button says Load reply", LegworkWindow.sync.label == "Load reply", LegworkWindow.sync.label)
+  inbox.answers = { [KEY] = { { qt = 7000, q = "What should I do next?", a = "Hand in two quests in Orgrimmar, then go to the Barrens.", t = 7100 },
+                              { qt = 7001, q = "And gear?", a = "Your gear is fine for now.", t = 7101 } } }
+  ns2.Window.Refresh()
+  local shown = {}
+  for _, l in ipairs(ns2.Window.Chat().lines) do if l.text:IsShown() then shown[#shown + 1] = l.text:GetText() end end
+  check("conversation shows both questions and replies", #shown == 4 and shown[2]:find("Barrens", 1, true) ~= nil, table.concat(shown, " | "))
+  check("reply labelled with the app", ns2.Window.Chat().lines[2].who:GetText() == "Claude")
+  check("nothing waiting once answered", ns2.Window.Waiting() == nil)
+end
+
+-- 26. A new inbox folder needs a game restart: the empty card says so.
+do
+  local st = char(); st.addons = { QuestieDB = "installed", TomTom = "loaded" }
+  local ns = boot(st, nil, { lastSync = 5 })
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("card asks for a restart when the inbox addon isn't loaded", LegworkBar.leg:GetText() == "Restart the game", LegworkBar.leg:GetText())
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

@@ -10,7 +10,7 @@ Built with Claude (Dec 2026). Zero hand-written code.
 
 ![How it works](docs/img/how.png)
 
-## Install (about 5 minutes)
+## Install (about 10 minutes)
 
 ### Step 1. Install the addons Legwork builds on
 
@@ -54,10 +54,10 @@ It finds the game by itself in the usual install folder. Only fill in the **Worl
 
 ### Step 5. First run
 
-1. **Restart the game** (WoW only finds new addon folders at startup). Check Legwork is ticked in the AddOns list.
-2. Log in and click the **refresh icon** on the Legwork card (or type `/lw sync`). This saves your character for the AI.
-3. **Ask your AI:** *"Use Legwork. My character wants to run Blackmaw Hold. What do I need first?"* It answers and saves the plan.
-4. Click **refresh** again. The plan appears on the card, with the arrow on the first step.
+1. **Restart the game** (WoW only finds new addon folders at startup, and the connector has just made one for your plans). Check Legwork is ticked in the AddOns list.
+2. Log in and click the **round arrow** on the Legwork card (or type `/lw sync`). This saves your character so your AI app can see it. The card tells you what to do next until your first plan arrives.
+3. **Ask your AI app:** *"Use Legwork: what should I do next?"* It checks where you are, answers, and saves a plan.
+4. Click the **round arrow** again. The plan appears on the card, with the arrow on the first step.
 
 Something missing? Legwork says so in chat at login, and `/lw check` shows what it found. Stuck? Ask your AI to *"run the Legwork doctor"*, or see the [full guide with troubleshooting](docs/GUIDE.md).
 
@@ -100,6 +100,7 @@ Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server.
 - *"Use Legwork. My character wants to run Blackmaw Hold. What do I need first? Save the plan."*
 - *"Use Legwork: what should I do next?"*
 - *"Use Legwork to replan my current goal from where I am now."* (after pressing Replan in game)
+- *"Check Legwork."* after you ask something in the game window.
 - *"Run the Legwork doctor."* if anything fails.
 
 The connector sends the AI its own instructions when it connects. If your app ignores them (it answers without calling the Legwork tools, or doesn't save the plan), paste [docs/AGENT-INSTRUCTIONS.md](docs/AGENT-INSTRUCTIONS.md) into its custom instructions, system prompt or `AGENTS.md`. Then press **Sync** in game to get the plan. Models that handle tool calls well (GPT-5 class, Gemini Pro, Claude) do best; small local models can lose track of long quest chains.
@@ -110,17 +111,18 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 ![The card](docs/img/card.png)
 
-- In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan.
-- In game: press **Sync**. Click the card for the full list, right-click to skip ahead, click a step to point the arrow there, shift-click to tick a step by hand.
-- **Off track?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan". It works the plan out again from where you are now.
-- **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Plans** (switch plans, What next?), **Gear**, **Dungeon**, **Gold** and **Settings**.
+- In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call, so you don't have to tell the AI to.
+- In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
+- **Redo a plan:** press **Replan** in the list (or `/lw replan`), then say "check Legwork" in your AI app. It works the plan out again from where you are now.
+- **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
+- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Ask**, **Plans**, **Gear**, **Dungeon**, **Gold** and **Settings**.
+- **Ask from the game:** type a question on the **Ask** tab and press Enter. It saves with your character (one loading screen), then you say "check Legwork" in your AI app, which answers there and sends a short reply back. Press Sync (the button says **Load reply**) and the reply shows under your question. The window reopens on Ask after each loading screen.
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- In Claude desktop, the **Replan**, **What next**, **Check Legwork**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
+- In Claude desktop, the **What next**, **Check Legwork**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
 
 ### Gear upgrades
 
-Ask "what gear upgrades can I get?" (or press **Ask your AI** on the Gear tab, then tell your AI "check Legwork"). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
+Ask "what gear upgrades can I get?" (or press **Find upgrades** on the Gear tab, then say "check Legwork" in your AI app). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
 
 - **Role:** worked out from your class and where your talent points are. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Caster).
 - **Item stats** come from the game itself (Legwork looks up the items your AI asks about, a few at a time) or from Polestar if you have it. The first time, without Polestar, the list fills in after one more Sync.
@@ -128,7 +130,7 @@ Ask "what gear upgrades can I get?" (or press **Ask your AI** on the Gear tab, t
 
 ### Dungeon brief and route
 
-Ask "brief me on Scarlet Monastery" (or type the dungeon on the Dungeon tab and press **Ask your AI**). You get:
+Ask "brief me on Scarlet Monastery" (or type the dungeon on the Dungeon tab and press **Get brief**). You get:
 
 - whether your level fits, and the dungeon quests to pick up first (with their chains);
 - the route inside as the bosses in order, with each quest objective placed right after the boss it needs;
@@ -253,6 +255,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.7.0** (18 Dec 2026): Ask tab in the Legwork window (type a question in game, the reply comes back to the same window); every planning answer starts from where you are (the connector checks your place, quest log and finished quests on each call, flags a stale snapshot, and `from_here` gives "what now" in one call); the inbox folder is made when the connector starts, and the card walks you through first setup; plainer text and buttons in game; the card sits under the minimap by default; right-click skips a step; the target button no longer clears your target or puts a skull up in a group; the nearby ping fires once per step and never in dungeons; loading screens no longer move your arrow.
 - **0.6.1** (18 Dec 2026): rotation review for every role: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and loose enemies for tanks; idle time split into waiting for energy or rage versus idle with enough; best attempt judged by HPS for healers and damage taken for tanks. Legwork ticks Advanced Combat Logging when it turns the log on.
 - **0.6.0** (18 Dec 2026): rotation review from the combat log (`combat_review`, Review my rotation prompt): casts per minute, idle global cooldown, auto attack gaps, debuff and buff uptime, damage by ability, deaths, compared with your last and best attempt; combat logging turns itself on in dungeons and raids; daily update check (Legwork's version number on GitHub) shown in game, in the window and by your AI; in-game warning when the addon and connector versions differ.
 - **0.5.0** (18 Dec 2026): the Legwork window (Menu button on the card, minimap button, `/lw menu`, key binding) with Plans, Gear, Dungeon, Gold and Settings tabs and Ask buttons; gear upgrades for your role from your real gear (`gear_upgrades`); dungeon brief with boss order, quests slotted after the boss they need, loot for you and bosses that tick when they die (`dungeon_brief`); gold plans from your own Auctionator prices: sell, gather, farm, craft and skill-ups (`gold_plan`), with price age on every answer; switches for every feature; Legwork now builds on Auctionator, Polestar and RestedXP when they're installed (read from your install, never copied).

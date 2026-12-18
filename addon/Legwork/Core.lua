@@ -2,6 +2,12 @@
 local ADDON, ns = ...
 local P, S, UI, C, R, Set = ns.Plan, ns.Snapshot, ns.UI, ns.C, ns.Records, ns.Settings
 
+-- A message for after the reload (anything printed just before ReloadUI is lost with the chat).
+function ns.Notice(msg)
+  LegworkDB.ui = LegworkDB.ui or {}
+  LegworkDB.ui.notice = msg
+end
+
 function ns.Sync()
   if InCombatLockdown() then print("|cffffd14dLegwork:|r can't sync in combat."); return end
   S.Take()
@@ -13,17 +19,17 @@ end
 -- Ask the AI to work the active plan out again from where you are now.
 function ns.Replan()
   if not P.RequestReplan() then print("|cffffd14dLegwork:|r no plan to replan yet."); return end
-  print("|cffffd14dLegwork:|r saved. Now tell your AI \"replan\", then press Sync.")
+  ns.Notice(("Replan asked. Say \"check Legwork\" in %s, then press Sync."):format(ns.AppName()))
   ns.Sync()
 end
 
 -- A note for the feedback report, tied to the step you're on ("this NPC isn't here", "fly instead").
 function ns.Note(text)
   text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if text == "" then print("|cffffd14dLegwork:|r type what went wrong after /lw note, e.g. /lw note the NPC isn't here"); return end
+  if text == "" then print("|cffffd14dLegwork:|r type what went wrong after /lw note, for example: /lw note the NPC isn't here"); return end
   local plan = P.Active()
   ns.Journal.Add("note", { plan = plan and plan.id, step = plan and P.CurrentStepId(plan), text = text:sub(1, 300) })
-  print("|cffffd14dLegwork:|r noted. Ask your AI for a \"Legwork feedback report\" when you want to send it.")
+  print(("|cffffd14dLegwork:|r noted. To send it, ask %s for a Legwork feedback report."):format(ns.AppName()))
 end
 
 -- Put a group-finder line in the chat box (not sent: you pick the channel).
@@ -66,17 +72,16 @@ function ns.CheckDeps(always)
   if not always and Set and not Set.On("deps") then db = db == "missing" and "skip" or db end
   if db == "skip" then
   elseif db == "missing" then
-    out[#out + 1] = "|cffff6060QuestieDB is missing.|r Plans can't be made without it: the AI reads its quest data. " ..
-      "Install Questie from CurseForge (QuestieDB comes with it), then restart the game. It can stay switched off in game."
-    UI.Toast("Legwork needs QuestieDB. Install Questie (QuestieDB comes with it).")
+    out[#out + 1] = "|cffff6060QuestieDB is missing.|r Legwork plans from its quest data. " ..
+      "Install Questie from CurseForge (QuestieDB comes with it) and restart the game. Questie itself can stay switched off."
   elseif always then
     out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
   end
   local today = date and date("%Y-%m-%d") or ""
   if tt ~= "loaded" and (always or (LegworkDB.tomtomTip ~= today and (not Set or Set.On("tomtomTip")))) then
     LegworkDB.tomtomTip = today
-    out[#out + 1] = (tt == "installed" and "TomTom is switched off" or "TomTom isn't installed") ..
-      ", so steps show as a map pin instead of an arrow. Optional, but the arrow is nicer: get TomTom from CurseForge."
+    out[#out + 1] = (tt == "installed" and "TomTom is switched off" or "No TomTom") ..
+      ", so steps show as map pins. Install TomTom for an arrow."
   elseif always and tt == "loaded" then
     out[#out + 1] = "TomTom loaded. The arrow points to each step."
   end
@@ -87,7 +92,7 @@ function ns.CheckDeps(always)
     end
     local fight = false
     for _, n in ipairs(FIGHT) do if C.AddonState(n) ~= "missing" then fight = true end end
-    if not fight then out[#out + 1] = "For boss fights, BigWigs or DBM (with their Forever packs) warn you about mechanics. Legwork plans the route, not the fight." end
+    if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
   end
   for _, line in ipairs(out) do print(L .. line) end
   return db, tt
@@ -116,7 +121,7 @@ function ns.VersionNotes()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
   local out = {}
   if lw and lw.connector and mine and lw.connector ~= mine then
-    out.mismatch = ("Your Legwork addon is %s but the connector (in your AI app) is %s. Install both from the same download, then restart the game."):format(mine, lw.connector)
+    out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Install both from the same download, then restart the game."):format(mine, ns.AppName(), lw.connector)
   end
   if lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
     out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork"):format(lw.latest, mine or "?")
@@ -129,9 +134,9 @@ function ns.CheckVersions(always)
   local today = date and date("%Y-%m-%d") or ""
   if v.update and (always or LegworkDB.updateTip ~= today) then
     LegworkDB.updateTip = today
-    print(L .. v.update); if not always then UI.Toast("Legwork " .. _G.Legwork_Inbox.legwork.latest .. " is out. /lw check") end
+    print(L .. v.update)
   elseif always and not v.mismatch then
-    print(L .. "Legwork " .. (C.AddonVersion() or "?") .. (Set.On("updates") and ", up to date as of your connector's last check." or ". Update check is off (Settings)."))
+    print(L .. "Legwork " .. (C.AddonVersion() or "?") .. (Set.On("updates") and ", up to date as of the last check." or ". The update check is off in Settings."))
   end
   return v
 end
@@ -157,7 +162,7 @@ function ns.AutoLog()
   end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
-    print(L .. "combat log on for this run, so your AI can review your rotation after (Settings to turn off).")
+    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in /lw settings.")
   elseif not want and weLogged then
     pcall(LoggingCombat, false); weLogged = false
   end
@@ -176,10 +181,19 @@ f:SetScript("OnEvent", function(self, event, ...)
     P.ReplanPending()
     local plan, done, total = P.Evaluate()
     if plan and P.IsNew(plan) then
-      UI.Toast(("%s: %d steps, %d already done"):format(plan.goal or "New plan", total, done))
+      UI.Toast(("new plan, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done))
       P.MarkSeen(plan)
     end
     UI.Refresh(true)
+    -- After a Sync from the window, open it again where the player was, and say what to do next.
+    local ui = LegworkDB.ui or {}
+    if ui.reopen and ns.Window then ns.Window.Show(ui.reopen) end
+    ui.reopen = nil
+    if ui.notice then
+      local msg = ui.notice
+      ui.notice = nil
+      C_Timer.After(2, function() print(L .. msg) end)
+    end
     -- Quest, money and bag data can lag behind PLAYER_LOGIN, so wait a moment.
     C_Timer.After(5, function() S.Take() end)
     -- Learn real flight times from your own flights.
@@ -196,11 +210,12 @@ f:SetScript("OnEvent", function(self, event, ...)
                          "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED",
                          "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED",
                          "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
-                         "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED" }) do
+                         "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE" }) do
       pcall(self.RegisterEvent, self, e)
     end
   elseif event == "PLAYER_ENTERING_WORLD" then
-    C_Timer.After(1, function() UI.Refresh(true) end)
+    -- No repoint here: a loading screen shouldn't take over an arrow the player set with /way.
+    C_Timer.After(1, function() UI.Refresh() end)
     ns.WatchBosses(self); ns.AutoLog()
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
@@ -255,14 +270,14 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
-  elseif cmd == "gear" or cmd == "gold" or cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
+  elseif cmd == "gear" or cmd == "gold" or cmd == "settings" or cmd == "plans" or cmd == "ask" then ns.Window.Show(cmd)
   elseif cmd == "dungeon" then
     ns.Window.Show("dungeon")
     if rest ~= "" then ns.Window.Ask("dungeon", rest) end
   elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
-    LegworkDB.ui = {}; print("|cffffd14dLegwork:|r position reset after next reload.")
+    LegworkDB.ui = {}; print("|cffffd14dLegwork:|r card and window positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (steps), /lw menu (window), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw (steps), /lw menu, /lw ask, /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
   end
 end

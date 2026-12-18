@@ -39,8 +39,8 @@ function sandbox() {
   return game;
 }
 
-async function connect(game) {
-  const client = new Client({ name: 'legwork-test', version: '1' });
+async function connect(game, name = 'legwork-test') {
+  const client = new Client({ name, version: '1' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')], env: { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_NO_UPDATE_CHECK: '1' } }));
   const call = async (name, args = {}) => {
     const r = await client.callTool({ name, arguments: args });
@@ -134,4 +134,49 @@ test('Gear, gold and dungeon tools write window reports', { skip, timeout: 12000
     assert.match(doc.optionalAddons.Auctionator, /not installed/);
     assert.match(doc.prices, /Realm Horde/);
   } finally { await client.close(); }
+});
+
+test('Where the player stands comes with every plan; typed questions get replies in game', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  const now = Math.floor(Date.now() / 1000);
+  fs.writeFileSync(sv, `LegworkDB = {
+  ["lastChar"] = "Hunter-Realm",
+  ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${now - 30}, ["text"] = "What should I do next?" } } } },
+  ["chars"] = { ["Hunter-Realm"] = {
+    ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 12, ["class"] = "HUNTER", ["classId"] = 3,
+    ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now - 3 * 3600},
+    ["map"] = 1411, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Durotar", ["subzone"] = "Razor Hill", ["completed"] = "", ["money"] = 1000,
+    ["log"] = { { ["id"] = 786, ["title"] = "Thwarting Kolkar Aggression", ["level"] = 12, ["complete"] = 1 } }, ["bags"] = {}, ["addonVersion"] = "${VERSION}",
+  } },
+}
+`);
+  // The inbox addon exists as soon as the connector starts, before any question.
+  const { client, call } = await connect(game);
+  try {
+    assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Legwork_Inbox.toc')), 'inbox addon made at startup');
+    const here = await call('from_here');
+    assert.match(here.startingPoint.openWith, /Level 12 hunter in Razor Hill, Durotar, 1 quest in the log, 1 ready to hand in/);
+    assert.match(here.startingPoint.staleSnapshot, /press Sync/, 'a 3 hour old snapshot is flagged');
+    assert.deepEqual(here.handIns.quests, ['Thwarting Kolkar Aggression']);
+    assert.ok(here.canPickUpNow.length > 0);
+    const r = await call('resolve_goal', { goal: 'hand in my finished quests' });
+    assert.ok(r.startingPoint.openWith, 'resolve_goal carries the starting point too');
+    const ch = await call('get_character');
+    assert.ok(ch.askedInGame.some(x => /typed question.*What should I do next/.test(x)));
+    const rep = await call('reply_in_game', { text: '**Hand in** Thwarting Kolkar Aggression at Razor Hill \u2014 then head to the Barrens.' });
+    assert.equal(rep.question, 'What should I do next?');
+    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
+    assert.match(inbox, /Hand in Thwarting Kolkar Aggression at Razor Hill, then head to the Barrens/, 'markdown and dashes cleaned');
+    const after = await call('get_character');
+    assert.equal(after.askedInGame, undefined, 'answered question drops off');
+    await assert.rejects(call('reply_in_game', { text: 'again' }), /No unanswered question/);
+  } finally { await client.close(); }
+  // The AI app's name goes to the game, so it can say "in Claude".
+  const c2 = await connect(game, 'claude-ai');
+  try {
+    await c2.call('doctor');
+    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
+    assert.match(inbox, /app = "Claude"/);
+  } finally { await c2.client.close(); }
 });

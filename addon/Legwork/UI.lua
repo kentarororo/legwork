@@ -16,21 +16,22 @@ local W, PAD, ROWS, ROW_H = 300, 10, 16, 18
 local card, panel, rows, offset = nil, nil, {}, 0
 local closer -- a nearby step you could do now, offered on the card
 
--- Flat dark box with a thin gold edge (no chunky tooltip border).
-local function skin(f, accent)
-  local bg = f:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints(); bg:SetColorTexture(unpack(BG))
+-- A 1px line around a frame.
+local function outline(f, color)
   local function edge(p1, p2, w, h)
     local t = f:CreateTexture(nil, "BORDER")
-    t:SetColorTexture(unpack(EDGE)); t:SetPoint(p1); t:SetPoint(p2)
+    t:SetColorTexture(unpack(color)); t:SetPoint(p1); t:SetPoint(p2)
     if w then t:SetWidth(w) else t:SetHeight(h) end
   end
   edge("TOPLEFT", "TOPRIGHT", nil, 1); edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
   edge("TOPLEFT", "BOTTOMLEFT", 1); edge("TOPRIGHT", "BOTTOMRIGHT", 1)
-  if accent then
-    local a = f:CreateTexture(nil, "ARTWORK")
-    a:SetColorTexture(unpack(GOLD)); a:SetPoint("TOPLEFT", 1, -1); a:SetPoint("BOTTOMLEFT", 1, 1); a:SetWidth(3)
-  end
+end
+
+-- Flat dark box with a thin gold edge (no chunky tooltip border).
+local function skin(f)
+  local bg = f:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(); bg:SetColorTexture(unpack(BG))
+  outline(f, EDGE)
 end
 
 local function font(parent, template, color, justify)
@@ -60,14 +61,26 @@ local function tip(owner, lines)
   GameTooltip:Show()
 end
 
-local function smallButton(parent, label, onClick, help)
+-- A small button that looks like one: dark fill, thin edge, sized to its label.
+local function smallButton(parent, label, onClick, help, h)
   local b = CreateFrame("Button", nil, parent)
-  b:SetSize(46, 16)
-  b.text = font(b, "GameFontNormalSmall", GOLD, "CENTER"); b.text:SetAllPoints(); b.text:SetText(label)
+  b:SetHeight(h or 18)
+  local bg = b:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.06)
+  outline(b, { 0.45, 0.4, 0.28, 0.9 })
+  b.text = font(b, "GameFontNormalSmall", GOLD, "CENTER"); b.text:SetPoint("CENTER", 0, 0)
   local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.82, 0.3, 0.15)
+  function b:SetLabel(text)
+    self.label = text
+    self.text:SetText(text)
+    local w = self.text:GetStringWidth()
+    self:SetWidth(math.max(40, ((w and w > 0) and w or #text * 6) + 16))
+  end
+  b:SetLabel(label)
   b:SetScript("OnClick", onClick)
+  b:SetScript("OnEnable", function(self) self.text:SetTextColor(unpack(GOLD)) end)
+  b:SetScript("OnDisable", function(self) self.text:SetTextColor(unpack(GREY)) end)
   if help then
-    b:SetScript("OnEnter", function(self) tip(self, { label, { help, 1, 1, 1 } }) end)
+    b:SetScript("OnEnter", function(self) tip(self, { self.label, { help, 1, 1, 1 } }) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   return b
@@ -80,7 +93,9 @@ function UI.Build()
   -- The card: goal, progress, the current step, where the arrow points, and what comes next.
   card = CreateFrame("Button", "LegworkBar", UIParent)
   card:SetSize(W, 90)
-  card:SetPoint(st.point or "TOP", UIParent, st.point or "TOP", st.x or 0, st.y or -120)
+  -- Default: top right under the minimap, where quest trackers usually sit (top centre is where
+  -- the game prints errors and quest progress).
+  card:SetPoint(st.point or "TOPRIGHT", UIParent, st.point or "TOPRIGHT", st.x or -60, st.y or -250)
   card:SetClampedToScreen(true)
   card:SetMovable(true); card:EnableMouse(true); card:RegisterForDrag("LeftButton")
   card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -91,14 +106,14 @@ function UI.Build()
     st.point, st.x, st.y = point, x, y
     if ns.Target then ns.Target.Apply() end
   end)
-  skin(card, true)
+  skin(card)
   if ns.Target then ns.Target.Build(card) end
 
   card.icon = card:CreateTexture(nil, "ARTWORK")
   card.icon:SetSize(16, 16); card.icon:SetPoint("TOPLEFT", PAD + 2, -7)
   card.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   card.goal = font(card, "GameFontNormal", GOLD)
-  card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0); card.goal:SetPoint("RIGHT", card, "RIGHT", -100, 0)
+  card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0)
   card.goal:SetWordWrap(false)
   -- Sync lives on the card: one click saves your character for your AI and loads new plans.
   card.sync = CreateFrame("Button", nil, card)
@@ -107,16 +122,17 @@ function UI.Build()
   local shl = card.sync:CreateTexture(nil, "HIGHLIGHT"); shl:SetAllPoints(); shl:SetColorTexture(1, 0.82, 0.3, 0.25)
   card.sync:SetScript("OnClick", function() ns.Sync() end)
   card.sync:SetScript("OnEnter", function(self)
-    tip(self, { "Sync", { "Saves your character for your AI and loads your newest plan (one short loading screen).", 1, 1, 1 },
+    tip(self, { "Sync", { "Reloads the game UI (a short loading screen) to save your character for " .. ns.AppName() .. " and load anything new it sent.", 1, 1, 1 },
                 { "Last sync: " .. ago(LegworkDB.lastSync), 0.6, 0.6, 0.6 } })
   end)
   card.sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- The menu button opens the Legwork window: plans, gear, dungeon, gold and settings.
   card.menu = smallButton(card, "Menu", function() if ns.Window then ns.Window.Toggle() end end,
-    "Open the Legwork window: your plans, gear upgrades, dungeon brief, gold and settings.")
-  card.menu:SetWidth(36); card.menu:SetPoint("RIGHT", card.sync, "LEFT", -4, 0)
+    "Ask a question, see your plans, gear, dungeon brief and gold, and change settings.", 16)
+  card.menu:SetPoint("RIGHT", card.sync, "LEFT", -5, 0)
   card.count = font(card, "GameFontHighlightSmall", GREY, "RIGHT")
-  card.count:SetPoint("RIGHT", card.menu, "LEFT", -4, 0)
+  card.count:SetPoint("RIGHT", card.menu, "LEFT", -6, 0)
+  card.goal:SetPoint("RIGHT", card.count, "LEFT", -6, 0)
 
   card.bar = CreateFrame("StatusBar", nil, card)
   card.bar:SetPoint("TOPLEFT", PAD + 2, -28); card.bar:SetPoint("TOPRIGHT", -PAD, -28); card.bar:SetHeight(3)
@@ -136,13 +152,13 @@ function UI.Build()
   card.arrow:SetSize(12, 12); card.arrow:SetTexture("Interface\\Icons\\Ability_Hunter_EagleEye"); card.arrow:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   card.where = font(card, "GameFontNormalSmall", GOLD)
   card.badge = font(card, "GameFontNormalSmall", ORANGE, "RIGHT")
-  card.badge:SetText("GROUP")
+  card.badge:SetText("Group")
   card.after = font(card, "GameFontDisableSmall", GREY)
-  card.after:SetWordWrap(false)
+  card.after:SetSpacing(1)
 
   card:SetScript("OnClick", function(_, button)
     if button == "RightButton" and IsShiftKeyDown() and closer then P.activeStep = closer.id; UI.Refresh(true)
-    elseif button == "RightButton" then UI.NextStep() else UI.Toggle() end
+    elseif button == "RightButton" then UI.SkipStep() else UI.Toggle() end
   end)
   card:SetScript("OnEnter", function(self)
     local s = UI.CurrentStep()
@@ -151,12 +167,12 @@ function UI.Build()
       lines[#lines + 1] = { s.text, 1, 1, 1 }
       if s.why then lines[#lines + 1] = { s.why, 0.8, 0.8, 0.8 } end
     else
-      lines[#lines + 1] = { "No plan yet. Ask your AI, then press Sync.", 1, 1, 1 }
+      lines[#lines + 1] = { "No plan yet.", 1, 1, 1 }
     end
     if s and s.travel then lines[#lines + 1] = { s.travel, unpack(GOLD) } end
-    lines[#lines + 1] = { "Click: full list   Right-click: skip ahead   Drag: move", 0.5, 0.5, 0.5 }
-    lines[#lines + 1] = { "Menu (or /lw menu): gear, dungeon, gold and settings", 0.5, 0.5, 0.5 }
-    if closer then lines[#lines + 1] = { "Shift-right-click: switch to the closer step", 0.5, 0.5, 0.5 } end
+    if s then lines[#lines + 1] = { UI.HowItTicks(s), 0.8, 0.8, 0.8 } end
+    lines[#lines + 1] = { "Click: all steps. Right-click: skip this step. Drag: move.", 0.5, 0.5, 0.5 }
+    if closer then lines[#lines + 1] = { "Shift-right-click: do the nearby step first.", 0.5, 0.5, 0.5 } end
     lines[#lines + 1] = { "Synced " .. ago(LegworkDB.lastSync), 0.5, 0.5, 0.5 }
     tip(self, lines)
   end)
@@ -171,7 +187,7 @@ function UI.Build()
     acc = 0
     local d = P.Distance()
     if card.target then
-      card.where:SetText(d and ("%s  ·  %d yds"):format(card.target, d) or card.target)
+      card.where:SetText(UI.Where(card.target, d))
     end
   end)
 
@@ -187,16 +203,16 @@ function UI.Build()
   panel.title = font(panel, "GameFontNormalSmall", GOLD)
   panel.title:SetPoint("TOPLEFT", PAD, -9)
   panel.sync = smallButton(panel, "Sync", function() ns.Sync() end,
-    "Saves your character for your AI and loads your newest plan (one short loading screen).")
+    "Reloads the game UI to save your character and load new plans.", 16)
   panel.sync:SetPoint("TOPRIGHT", -6, -6)
   panel.synced = font(panel, "GameFontDisableSmall", GREY, "RIGHT")
   panel.synced:SetPoint("RIGHT", panel.sync, "LEFT", -4, 0)
-  panel.nextPlan = smallButton(panel, "Plans >", function() P.Cycle(1); offset = 0; UI.Refresh(true) end,
-    "Switch to your next saved plan.")
-  panel.nextPlan:SetWidth(50); panel.nextPlan:SetPoint("RIGHT", panel.synced, "LEFT", -6, 0)
+  panel.nextPlan = smallButton(panel, "Next plan", function() P.Cycle(1); offset = 0; UI.Refresh(true) end,
+    "Switch to your next saved plan.", 16)
+  panel.nextPlan:SetPoint("RIGHT", panel.synced, "LEFT", -6, 0)
   panel.replan = smallButton(panel, "Replan", function() ns.Replan() end,
-    "Off track? Saves where you are now and asks your AI to work this plan out again. Then tell it \"replan\".")
-  panel.replan:SetPoint("TOPLEFT", panel.title, "TOPRIGHT", 8, 3)
+    "Redo this plan from where you are now. Reloads the UI.", 16)
+  panel.replan:SetPoint("RIGHT", panel.nextPlan, "LEFT", -4, 0)
   local rule = panel:CreateTexture(nil, "ARTWORK")
   rule:SetColorTexture(unpack(EDGE)); rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", PAD, -28); rule:SetPoint("TOPRIGHT", -PAD, -28)
@@ -225,7 +241,8 @@ function UI.Build()
       local lines = { "Step", { self.step.text, 1, 1, 1 } }
       if self.step.why then lines[#lines + 1] = { self.step.why, 0.8, 0.8, 0.8 } end
       if self.step.group then lines[#lines + 1] = { "Needs a group", unpack(ORANGE) } end
-      lines[#lines + 1] = { "Click: make this the current step   Shift-click: tick or untick", 0.5, 0.5, 0.5 }
+      lines[#lines + 1] = { UI.HowItTicks(self.step), 0.8, 0.8, 0.8 }
+      lines[#lines + 1] = { "Click: make this the current step. Shift-click: tick or untick.", 0.5, 0.5, 0.5 }
       tip(self, lines)
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -263,6 +280,26 @@ function UI.NextStep()
   if nxt then P.activeStep = nxt.id; UI.Refresh(true) end
 end
 
+-- Right-click on the card: skip the step for good (same as /lw skip), not just look past it.
+function UI.SkipStep()
+  local plan, cur = P.Active(), UI.CurrentStep()
+  if plan and cur then P.Skip(plan, cur); UI.Refresh(true) end
+end
+
+-- How a step ticks, in words, for its tooltip.
+local TICKS = { quest_done = "Ticks when you hand the quest in.", quest_ready = "Ticks when the quest is complete.",
+  have_quest = "Ticks when you pick the quest up.", item = "Ticks when the item is in your bags.",
+  level = "Ticks when you reach the level.", near = "Ticks when you get there.", taxi = "Ticks when you land.",
+  gear = "Ticks when you equip it.", boss = "Ticks when the boss dies.", manual = "Shift-click it in the step list to tick it." }
+function UI.HowItTicks(step)
+  local t = step and step.done and step.done.t
+  return TICKS[t] or TICKS.manual
+end
+
+function UI.Where(target, d)
+  return d and ("%s, %d yd"):format(target, d) or target
+end
+
 -- Up to two unfinished objectives ("Blackmaw Pouch: 3/5") for the current step's quest.
 local function objectiveText(step)
   if not step then return nil end
@@ -290,14 +327,14 @@ local function drawCard(plan, done, total, cur)
   card.target = nil
 
   if not plan then
-    card.leg:SetText("NO PLAN YET")
-    card.step:SetText("Ask your AI for a goal, like \"get me ready for Blackmaw Hold\", then press Sync.")
+    card.leg:SetText(UI.Setup())
+    card.step:SetText(UI.SetupHelp())
   elseif not cur then
-    card.leg:SetText("FINISHED")
-    card.step:SetText("All done. Ask your AI for your next goal.")
+    card.leg:SetText("Done")
+    card.step:SetText("Every step is done. Ask for your next goal in " .. ns.AppName() .. " or in the Menu.")
   else
-    local leg = (cur.leg or "Next step"):upper()
-    if cur.travel then leg = leg .. "  ·  " .. cur.travel:upper() end
+    local leg = cur.leg or "Next step"
+    if cur.travel then leg = leg .. ", " .. cur.travel end
     card.leg:SetText(leg)
     card.step:SetText(cur.text or "?")
   end
@@ -315,7 +352,7 @@ local function drawCard(plan, done, total, cur)
     card.target = cur.wp.title or "Target"
     card.arrow:ClearAllPoints(); card.arrow:SetPoint("TOPLEFT", PAD + 2, -y); card.arrow:Show()
     card.where:ClearAllPoints(); card.where:SetPoint("LEFT", card.arrow, "RIGHT", 4, 0)
-    card.where:SetText(card.target); card.where:Show()
+    card.where:SetText(UI.Where(card.target, P.Distance())); card.where:Show()
     if cur.group then card.badge:ClearAllPoints(); card.badge:SetPoint("TOPRIGHT", -PAD, -y); card.badge:Show() end
     y = y + 16
   elseif cur and cur.group then
@@ -323,10 +360,11 @@ local function drawCard(plan, done, total, cur)
     y = y + 16
   end
   local line
-  if P.ReplanPending() then
-    line = "|cffffd14dReplan asked:|r tell your AI \"replan\", then Sync."
+  local waiting = ns.Window and ns.Window.Waiting and ns.Window.Waiting()
+  if P.ReplanPending() or waiting then
+    line = ("|cffffd14d%s|r Say \"check Legwork\" in %s, then Sync."):format(waiting or "Replan asked.", ns.AppName())
   elseif closer then
-    line = "|cffffd14dCloser:|r " .. (closer.text or "") .. "  |cff888888(shift-right-click)|r"
+    line = "|cffffd14dNearby:|r " .. (closer.text or "")
   else
     local nxt = stepAfter(cur)
     if nxt then line = "Then: " .. (nxt.text or "") end
@@ -335,7 +373,7 @@ local function drawCard(plan, done, total, cur)
     card.after:ClearAllPoints()
     card.after:SetPoint("TOPLEFT", PAD + 2, -y); card.after:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
     card.after:SetText(line); card.after:Show()
-    y = y + 14
+    y = y + height(card.after, 12) + 2
   end
   card:SetHeight(y + 6)
 end
@@ -353,13 +391,13 @@ local function lines(plan)
 end
 
 local function drawPanel(plan, cur)
-  panel.title:SetText(plan and "ALL STEPS" or "LEGWORK")
+  panel.title:SetText(plan and "Steps" or "Legwork")
   panel.synced:SetText("synced " .. ago(LegworkDB.lastSync))
   panel.sync:SetEnabled(not InCombatLockdown())
   panel.nextPlan:SetShown(#P.Plans() > 1)
   panel.replan:SetShown(plan and plan.src ~= nil)
 
-  local list = plan and lines(plan) or { { kind = "leg", text = "Ask your AI: \"What do I need for ...?\"" } }
+  local list = plan and lines(plan) or { { kind = "leg", text = "No plan yet." } }
   offset = math.min(offset, math.max(0, #list - ROWS))
   local shown = 0
   for i = 1, ROWS do
@@ -368,14 +406,14 @@ local function drawPanel(plan, cur)
     if not l then r:Hide() else
       r:Show(); shown = i
       if l.kind == "leg" then
-        r.text:SetText(l.text:upper()); r.text:SetTextColor(unpack(GOLD))
+        r.text:SetText(l.text); r.text:SetTextColor(unpack(GOLD))
       elseif l.kind == "folded" then
         r.text:SetText(("%d done"):format(l.n)); r.text:SetTextColor(unpack(GREY))
         r.mark:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready"); r.mark:SetSize(12, 12)
       else
         r.step = l.step
         local txt = l.step.text or "?"
-        if l.step.group then txt = txt .. "  |cffff8c40GROUP|r" end
+        if l.step.group then txt = "|cffff8c40Group:|r " .. txt end
         r.text:SetText(txt)
         local isCur = cur and l.step.id == cur.id
         r.text:SetTextColor(unpack(isCur and WHITE or { 0.78, 0.76, 0.72 }))
@@ -404,14 +442,26 @@ function UI.Refresh(repoint)
   if ns.Window and ns.Window.IsShown() then ns.Window.Refresh() end
 end
 
--- A short banner when a new plan arrives.
+-- A notice in chat. (Not the raid warning frame: in a group that belongs to the leader and boss mods.)
 function UI.Toast(msg)
-  if RaidNotice_AddMessage and RaidWarningFrame then
-    RaidNotice_AddMessage(RaidWarningFrame, msg, { r = 1, g = 0.82, b = 0.3 })
-  end
   print("|cffffd14dLegwork:|r " .. msg)
 end
 
+-- What the empty card says, depending on how far setup has got.
+function UI.Setup()
+  if C.AddonState and C.AddonState("Legwork_Inbox") == "missing" then return "Restart the game" end
+  if not LegworkDB.lastSync then return "Sync once" end
+  return "No plan yet"
+end
+function UI.SetupHelp()
+  local app = ns.AppName()
+  if C.AddonState and C.AddonState("Legwork_Inbox") == "missing" then
+    return "Quit and start the game once (a reload isn't enough), so Legwork can load plans."
+  end
+  if not LegworkDB.lastSync then return "Press Sync (the round arrow) so " .. app .. " can see your character." end
+  return "Ask " .. app .. " for a goal, or use Ask in the Menu. Then press Sync."
+end
+
 -- Shared look for the Legwork window.
-UI.Skin, UI.Font, UI.Tip, UI.Button, UI.Ago = skin, font, tip, smallButton, ago
+UI.Skin, UI.Font, UI.Tip, UI.Button, UI.Ago, UI.Outline = skin, font, tip, smallButton, ago, outline
 UI.COLORS = { GOLD = GOLD, WHITE = WHITE, GREY = GREY, ORANGE = ORANGE, EDGE = EDGE }
