@@ -13,6 +13,9 @@ const hasBit = (mask, bit) => bit > 0 && Math.floor(mask / bit) % 2 === 1;
 const RANK = { 1: 'elite', 2: 'rare elite', 3: 'boss', 4: 'rare' };
 const STANDING = [[42000, 'Exalted'], [21000, 'Revered'], [9000, 'Honored'], [3000, 'Friendly'], [0, 'Neutral'], [-3000, 'Unfriendly'], [-6000, 'Hostile'], [-Infinity, 'Hated']];
 export const standingName = v => STANDING.find(([min]) => v >= min)[1];
+// Faction templates of NPCs that belong to a reputation faction (template -> faction). Questie only has
+// the template, and many Forever NPCs have none: for those the quest's reputation reward names the faction.
+const TEMPLATE_FACTION = { 414: 576 };
 
 // Questie tables come back as arrays when keys are 1..n and objects otherwise.
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
@@ -50,8 +53,84 @@ export class Planner {
     const r = (ch.reps || []).find(r => Number(r.id) === Number(factionId));
     return r ? { name: r.name, value: Number(r.value) || 0 } : null;
   }
+  // The reputation faction an NPC belongs to, when it isn't friendly to the player's side
+  // (Timbermaw Hold, for one). Such NPCs won't talk to you below Neutral.
+  npcFaction(npcId, q, ch) {
+    const n = npcId ? this.db.npc(npcId) : null;
+    if (!n || !ch?.faction) return null;
+    const side = ch.faction === 'Alliance' ? 'A' : 'H';
+    if (String(n.friendlyToFaction || '').includes(side)) return null;
+    let fid = TEMPLATE_FACTION[n.factionID];
+    if (!fid) {
+      const rewards = list(q?.reputationReward).filter(r => Array.isArray(r) && r[1] > 0).sort((a, b) => b[1] - a[1]);
+      fid = rewards[0]?.[0];
+    }
+    return fid ? { fid, npc: n.name } : null;
+  }
+  // Who has to talk to you for this quest, and the standing they need (Neutral = 0).
+  repGates(q, ch) {
+    const st = this.status(q.id, ch); const out = [];
+    if (st === 'done' || !(ch.reps || []).length) return out;
+    const sNpc = list(at(q.startedBy || [], 1)), fNpc = list(at(q.finishedBy || [], 1));
+    const who = [...(st === 'todo' ? sNpc.slice(0, 1).map(id => ['give', id]) : []), ...fNpc.slice(0, 1).map(id => ['take', id])];
+    for (const [role, id] of who) {
+      const f = this.npcFaction(id, q, ch);
+      if (!f) continue;
+      const r = this.repValue(ch, f.fid);
+      if (!r || r.value >= 0) continue;
+      out.push({ ...f, role, faction: r.name, value: r.value, short: -r.value });
+    }
+    return out;
+  }
+  // Quests that raise a faction's reputation and that you can take now from someone who will talk to you.
+  repSources(fid, ch, limit = 5) {
+    const out = [];
+    for (const id of this.db.ids('Quest')) {
+      if (ch.completed.has(id)) continue;
+      const q = this.quest(id);
+      const gain = q && list(q.reputationReward).find(r => Array.isArray(r) && r[0] === fid && r[1] > 0);
+      if (!gain || (q.requiredLevel || 0) > ch.level || !this.raceOk(q, ch) || !this.classOk(q, ch)) continue;
+      if (this.repGates(q, ch).length) continue;
+      const pre = list(q.preQuestGroup).map(Math.abs);
+      if (pre.some(p => !ch.completed.has(p))) continue;
+      const single = list(q.preQuestSingle).map(Math.abs);
+      if (single.length && !single.some(p => ch.completed.has(p))) continue;
+      const sNpc = list(at(q.startedBy || [], 1));
+      if (!sNpc.length && !ch.log.has(id)) continue;
+      const giver = sNpc.length ? this.where('npc', sNpc[0]) : null;
+      out.push({ id, name: q.name, rep: gain[1], inLog: ch.log.has(id) || undefined, giver: giver?.name, at: this.placeText(giver).trim() || undefined });
+    }
+    out.sort((a, b) => (b.inLog ? 1 : 0) - (a.inLog ? 1 : 0) || b.rep - a.rep);
+    return out.slice(0, limit);
+  }
+  // One "get to Neutral" step per faction that gates a quest in the plan, with the fastest sources.
+  repSteps(ch) {
+    const out = [];
+    for (const g of this.cx.repNeeds?.values() || []) {
+      const src = this.repSources(g.fid, ch);
+      g.fastest = src;
+      out.push({ kind: 'rep', id: `rep${g.fid}`, text: `Get to Neutral with ${g.faction} (${g.short.toLocaleString('en-US')} rep to go)`,
+        why: `${g.npcs.join(' and ')} won't talk to you until you're Neutral with ${g.faction}; you're ${standingName(g.value)}.` +
+          (src.length ? ` Fastest: ${src.slice(0, 3).map(x => `"${x.name}" (+${x.rep})`).join(', ')}.` : ' Killing their enemies raises it too.'),
+        done: { t: 'rep', id: g.fid, n: 0 } });
+    }
+    return out;
+  }
+  repNeeded() {
+    const v = [...(this.cx?.repNeeds?.values() || [])];
+    return v.length ? v.map(g => ({ faction: g.faction, factionId: g.fid, npcs: g.npcs, standing: standingName(g.value), value: g.value, short: g.short, fastest: g.fastest })) : undefined;
+  }
   blockers(q, ch) {
     const out = [];
+    for (const g of this.repGates(q, ch)) {
+      out.push(`${g.npc} won't talk to you below Neutral with ${g.faction} (you're ${standingName(g.value)}, ${g.short.toLocaleString('en-US')} rep short)`);
+      if (this.cx) {
+        this.cx.repNeeds ??= new Map();
+        const have = this.cx.repNeeds.get(g.fid) || { fid: g.fid, faction: g.faction, value: g.value, short: g.short, npcs: [] };
+        if (!have.npcs.includes(g.npc)) have.npcs.push(g.npc);
+        this.cx.repNeeds.set(g.fid, have);
+      }
+    }
     if (!this.raceOk(q, ch)) out.push('wrong race/faction');
     if (!this.classOk(q, ch)) out.push('wrong class');
     if (q.requiredMaxLevel && ch.level > q.requiredMaxLevel) out.push(`only up to level ${q.requiredMaxLevel}`);
@@ -149,6 +228,36 @@ export class Planner {
     const m = this.z.uiMap(p.zone);
     if (!m) return undefined;
     return { m, x: +(p.x / 100).toFixed(4), y: +(p.y / 100).toFixed(4), title: title || loc.name };
+  }
+  // Every spawn spot of these mobs on the waypoint's map, grouped into camps, nearest first is the addon's job.
+  // Returns { sp: [{x,y}] (other camps, not the waypoint itself), camps, rare, patrol }.
+  spotsFor(npcIds, wp) {
+    if (!wp || !npcIds.length) return null;
+    const cells = new Map(); let rare = false, patrol = false;
+    for (const id of npcIds) {
+      const n = this.db.npc(id);
+      if (!n) continue;
+      if (n.rank === 4 || n.rank === 2) rare = true;
+      const add = (zid, pts) => {
+        if (this.z.uiMap(Number(zid)) !== wp.m) return;
+        for (const p of list(pts)) {
+          if (!Array.isArray(p) || p[0] < 0) continue;
+          const x = p[0] / 100, y = p[1] / 100;
+          const k = `${Math.round(x / 0.03)}:${Math.round(y / 0.03)}`; // ~3% of the map per camp
+          const c = cells.get(k) || { x: 0, y: 0, n: 0 };
+          c.x += x; c.y += y; c.n++; cells.set(k, c);
+        }
+      };
+      const spawns = n.spawns && !Array.isArray(n.spawns) ? n.spawns : {};
+      for (const zid of Object.keys(spawns)) add(zid, spawns[zid]);
+      const way = n.waypoints && !Array.isArray(n.waypoints) ? n.waypoints : {};
+      for (const zid of Object.keys(way)) {
+        for (const path of list(way[zid])) { const pts = list(path); if (pts.length > 1) { patrol = true; add(zid, pts.filter((_, i) => i % 4 === 0)); } }
+      }
+    }
+    const camps = [...cells.values()].map(c => ({ x: +(c.x / c.n).toFixed(4), y: +(c.y / c.n).toFixed(4), n: c.n })).sort((a, b) => b.n - a.n);
+    const sp = camps.filter(c => Math.hypot(c.x - wp.x, c.y - wp.y) > 0.02).slice(0, 9).map(({ x, y }) => ({ x, y }));
+    return { sp: sp.length ? sp : undefined, camps: camps.length, rare, patrol };
   }
   placeText(loc) {
     if (!loc) return '';
@@ -260,13 +369,13 @@ export class Planner {
     }
     // 2. Objectives
     const obj = q.objectives;
-    const parts = []; const tg = []; let firstLoc = null; let needsGroup = false;
+    const parts = []; const tg = []; let firstLoc = null; let needsGroup = false; const mobIds = [];
     if (obj && st !== 'done' && st !== 'ready') {
       for (const k of [1, 2, 3, 5]) {
         for (const o of list(at(obj, k))) {
           const oid = Array.isArray(o) ? o[0] : o; const label = Array.isArray(o) ? o[1] : null;
           if (!oid) continue;
-          if (k === 1 || k === 5) { const l = this.where('npc', oid); if (l?.name) tg.push(l.name); parts.push(`kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true; }
+          if (k === 1 || k === 5) { mobIds.push(oid); const l = this.where('npc', oid); if (l?.name) tg.push(l.name); parts.push(`kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true; }
           else if (k === 2) { const l = this.where('object', oid); parts.push(`use ${label || l?.name}${this.placeText(l)}`); firstLoc ??= l; }
           else if (k === 3) {
             // The item that starts the quest is often also what you hand in: you already have it.
@@ -275,12 +384,18 @@ export class Planner {
             const src = this.itemSources(oid, 1); const s = src.sources[0];
             parts.push(`get ${src.name}${have ? ` (you have ${have})` : ''}${s ? `, ${this.sourceText(s)}` : ''}`);
             firstLoc ??= s; if (s?.instance || s?.rank === 'boss') needsGroup = true;
-            if (s?.kind === 'drop' && s.name) tg.push(s.name);
+            if (s?.kind === 'drop' && s.name) { tg.push(s.name); if (s.id) mobIds.push(s.id); }
           }
         }
       }
       if (parts.length) {
-        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.', done: { t: 'quest_ready', id: q.id }, wp: this.wp(firstLoc), group: needsGroup || group, tg: tg.length ? [...new Set(tg)].slice(0, 4) : undefined });
+        const wp = this.wp(firstLoc);
+        const spots = this.spotsFor([...new Set(mobIds)], wp);
+        let where = '';
+        if (spots && spots.camps > 1) where = ` The arrow walks you through ${spots.camps} spots where they spawn, nearest first.`;
+        if (spots?.rare) where += ' It\'s a rare spawn: it may not be up, so check each spot and move on.';
+        else if (spots?.patrol) where += ' It patrols, so it may be between spots.';
+        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.' + where, done: { t: 'quest_ready', id: q.id }, wp, sp: spots?.sp, group: needsGroup || group, tg: tg.length ? [...new Set(tg)].slice(0, 4) : undefined });
       }
     }
     // 3. Hand in
@@ -289,6 +404,40 @@ export class Planner {
     steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined, tg: fNpc.length && ender?.name ? [ender.name] : undefined });
     for (const s of steps) s.leg = legName(s);
     return { steps, status: st, blocked };
+  }
+
+  // Where a quest's people and objectives are, for filling in and checking steps someone wrote by hand.
+  // objectives: one entry per objective, in quest log order as far as Questie knows it.
+  questPlaces(id) {
+    this.cx ??= { notes: [], gaps: [] };
+    const q = this.quest(id);
+    if (!q) return null;
+    const sb = q.startedBy || [], fb = q.finishedBy || [];
+    const sNpc = list(at(sb, 1)), sObj = list(at(sb, 2)), fNpc = list(at(fb, 1)), fObj = list(at(fb, 2));
+    const who = (npcs, objs) => {
+      const l = npcs.length ? this.where('npc', npcs[0]) : objs.length ? this.where('object', objs[0]) : null;
+      return l ? { name: l.name, wp: this.wp(l, l.name), place: this.placeText(l).trim(), npc: npcs.length > 0 } : null;
+    };
+    const objectives = [];
+    for (const k of [1, 2, 3, 5]) {
+      for (const o of list(at(q.objectives, k))) {
+        const oid = Array.isArray(o) ? o[0] : o; const label = Array.isArray(o) ? o[1] : null;
+        if (!oid) continue;
+        if (k === 1 || k === 5) {
+          const l = this.where('npc', oid); const wp = this.wp(l);
+          const sp = this.spotsFor([oid], wp);
+          objectives.push({ text: `Kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}`, place: this.placeText(l).trim(), wp, sp: sp?.sp, tg: l?.name ? [l.name] : undefined });
+        } else if (k === 2) {
+          const l = this.where('object', oid);
+          objectives.push({ text: `Use ${label || l?.name || 'object ' + oid}`, place: this.placeText(l).trim(), wp: this.wp(l) });
+        } else {
+          const src = this.itemSources(oid, 1); const s0 = src.sources[0]; const wp = this.wp(s0);
+          const sp = s0?.kind === 'drop' && s0.id ? this.spotsFor([s0.id], wp) : null;
+          objectives.push({ text: `Get ${src.name}`, place: s0 ? this.sourceText(s0) : '', wp, sp: sp?.sp, tg: s0?.kind === 'drop' && s0.name ? [s0.name] : undefined });
+        }
+      }
+    }
+    return { q, giver: who(sNpc, sObj), ender: who(fNpc, fObj), objectives };
   }
 
   // Hand-in steps for every finished quest in the log, except the ones listed.
@@ -327,8 +476,12 @@ export class Planner {
     let steps = schedule([...out, ...on], deps, startOf(ch), ch.world);
     steps = dropRepeatedGates(steps);
     steps = mergeSteps(steps);
+    // Reputation first: riding to an NPC who won't talk to you wastes the trip.
+    const repFirst = this.repSteps(ch);
+    if (repFirst.length) steps = [...repFirst.map(x => ({ ...x, leg: 'Reputation first' })), ...steps];
     annotate(steps, deps, ch, this.travelCtx(ch));
     return {
+      repNeeded: this.repNeeded(),
       goal: goal.name, goalQuest: goal.id,
       already: ch.completed.has(goal.id) ? 'You already finished this.' : undefined,
       chain: table, notes: [...notes, ...this.cx.notes], blocked: blockedAny.length ? blockedAny : undefined,
@@ -445,6 +598,8 @@ export class Planner {
     }
     const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...lockedSteps];
     annotate(steps, allDeps, ch, this.travelCtx(ch));
+    this.repSteps(ch); // fills repNeeded with the fastest sources
+    for (const g of this.repNeeded() || []) notes.push(`Left out quests from ${g.npcs.join(', ')}: they won't talk to you until you're Neutral with ${g.faction} (${g.short.toLocaleString('en-US')} rep to go).`);
     if (!route.levels) {
       // No shipped range and Questie has no boss levels: estimate from the dungeon's own quests.
       const ql = quests.map(x => x.q.questLevel).filter(n => n > 0);
@@ -460,6 +615,7 @@ export class Planner {
       levels: route.levels, levelFit: route.fit, bossOrder: route.order, bossOrderSource: route.source,
       lootForYou: route.loot.length ? route.loot : undefined,
       tips: route.tips,
+      repNeeded: this.repNeeded(),
       quests: quick.map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined })),
       longerChains: longer.length ? longer.map(({ q, pre }) => `${q.name} (${pre.length} quests first; ask for it as its own goal)`) : undefined,
       notes: [...new Set([...notes, ...this.cx.notes])],

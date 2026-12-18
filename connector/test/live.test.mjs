@@ -17,7 +17,7 @@ const skip = real ? false : 'set LEGWORK_TEST_WOW to run against real Questie da
 const here = path.dirname(new URL(import.meta.url).pathname);
 
 // A throwaway game folder: real QuestieDB linked in, a made-up level 54 Horde hunter snapshot.
-function sandbox() {
+function sandbox(extra = '') {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-live-'));
   const addons = path.join(game, 'Interface', 'AddOns');
   fs.mkdirSync(addons, { recursive: true });
@@ -32,7 +32,7 @@ function sandbox() {
     ["race"] = "Windshaper Skyborne", ["raceId"] = 96, ["faction"] = "Horde", ["time"] = ${Math.floor(Date.now() / 1000)},
     ["map"] = 1449, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Un'Goro Crater", ["completed"] = "", ["money"] = 1000000,
     ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "${VERSION}",
-    ["taxi"] = { "Valormok, Azshara", "Thunder Bluff, Mulgore" },
+    ["taxi"] = { "Valormok, Azshara", "Thunder Bluff, Mulgore" },${extra}
   } },
 }
 `);
@@ -179,4 +179,64 @@ test('Where the player stands comes with every plan; typed questions get replies
     const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
     assert.match(inbox, /app = "Claude"/);
   } finally { await c2.client.close(); }
+});
+
+// 0.8.0, from player feedback: reputation gates, plans built from a quest list, hand-written steps
+// filled in and checked, and the addon installed by the connector.
+test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps', { skip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["reps"] = { { ["id"] = 576, ["name"] = "Timbermaw Hold", ["value"] = -2970, ["standing"] = 3 } },`);
+  const { client, call } = await connect(game);
+  try {
+    const ch = await call('get_character');
+    assert.ok(ch.reputations.some(r => /^Timbermaw Hold: Unfriendly/.test(r)), 'reputations are shown');
+    const r = await call('resolve_goal', { goal: '92066' });
+    assert.equal(r.repNeeded?.[0]?.faction, 'Timbermaw Hold', 'The Twin Bears needs Timbermaw rep');
+    assert.equal(r.repNeeded[0].short, 2970);
+    assert.equal(r.steps[0].done.t, 'rep');
+    assert.match(r.steps[0].text, /Get to Neutral with Timbermaw Hold \(2,970 rep to go\)/);
+    assert.ok(r.blocked.some(b => /Lorekeeper Nok won't talk to you below Neutral/.test(b)));
+    const avail = await call('quests_available', { minLevel: 1, maxLevel: 70, limit: 400 });
+    assert.ok(!avail.quests.some(q => q.id === 92066), 'not listed as available');
+
+    const built = await call('plan_from_quests', { goal: 'Felwood list', items: [
+      { quest: 8461 },
+      { text: 'Set your Hearthstone to Everlook' },
+      { text: 'Fly to Winterspring' },
+      { quest: 92066, action: 'handin' },
+    ] });
+    assert.equal(built.saved, 'Felwood list');
+    assert.ok(built.withTargets >= 3, 'quest steps get targets');
+    assert.ok(built.warnings.some(w => /isn't in the quest log and no earlier step picks it up/.test(w)), 'hand-in never picked up');
+    assert.ok(built.warnings.some(w => /Lorekeeper Nok won't talk to the player/.test(w)), 'rep gate warned');
+    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
+    assert.match(inbox, /t = "bind"/, 'Hearthstone step ticks itself');
+    assert.match(inbox, /t = "zone"/, 'travel step ticks itself');
+
+    // Hand-written steps: missing targets and arrows are filled in, a wrong arrow is moved.
+    const hand = await call('save_plan', { goal: 'By hand', steps: [
+      { text: 'Pick up Deadwood of the North', done: { t: 'quest_accepted', id: 8461 } },
+      { text: 'Hand it in at the wrong place', done: { t: 'quest_done', id: 8461 }, wp: { m: 1412, x: 0.5, y: 0.5 } },
+    ] });
+    assert.ok(hand.fixedForYou.filled >= 2);
+    assert.equal(hand.fixedForYou.moved, 1);
+    assert.ok(hand.warnings.some(w => /now points at Nafien/.test(w)));
+  } finally { await client.close(); }
+});
+
+test('The connector installs the matching addon and never touches the inbox', async () => {
+  const { installAddon } = await import('../src/inbox.mjs');
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-install-'));
+  const p = { legwork: path.join(game, 'Legwork'), inboxDir: path.join(game, 'Legwork_Inbox') };
+  const bundle = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-bundle-'));
+  fs.cpSync(path.join(here, '..', '..', 'addon', 'Legwork'), path.join(bundle, 'Legwork'), { recursive: true });
+  fs.mkdirSync(p.legwork, { recursive: true }); fs.mkdirSync(p.inboxDir, { recursive: true });
+  fs.writeFileSync(path.join(p.legwork, 'Legwork.toc'), '## Version: 0.3.1\nCore.lua\n');
+  fs.writeFileSync(path.join(p.inboxDir, 'Inbox.lua'), 'Legwork_Inbox = { plans = { x = 1 } }\n');
+  const a = installAddon(p, bundle);
+  assert.equal(a.from, '0.3.1'); assert.equal(a.to, VERSION); assert.ok(a.updated); assert.ok(a.restart, 'new files need a restart');
+  assert.match(fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'), new RegExp(`Version: ${VERSION}`));
+  assert.match(fs.readFileSync(path.join(p.inboxDir, 'Inbox.lua'), 'utf8'), /x = 1/, 'plans untouched');
+  assert.ok(installAddon(p, bundle).upToDate, 'second run does nothing');
+  fs.rmSync(game, { recursive: true, force: true }); fs.rmSync(bundle, { recursive: true, force: true });
 });

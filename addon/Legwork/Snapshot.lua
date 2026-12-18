@@ -11,6 +11,27 @@ local function db()
   return LegworkDB
 end
 
+-- Quests the plans care about that the game flags as done. The full completed list can come back
+-- partial right after a load; asking about each one keeps the connector and the card in agreement.
+local QTESTS = { quest_done = true, quest_accepted = true, quest_ready = true, objective = true }
+function S.Flagged()
+  local ids, out = {}, {}
+  local function add(t)
+    if type(t) ~= "table" then return end
+    if QTESTS[t.t] and t.id then ids[t.id] = true end
+    for _, sub in ipairs(t.of or {}) do add(sub) end
+  end
+  for _, p in ipairs(ns.Plan and ns.Plan.Plans() or {}) do
+    for _, st in ipairs(p.steps or {}) do
+      if st.q then ids[st.q] = true end
+      add(st.done)
+    end
+  end
+  for id in pairs(ids) do if C.IsQuestDone(id) then out[#out + 1] = id end end
+  table.sort(out)
+  return out
+end
+
 function S.Take()
   local d = db()
   local key = C.CharKey()
@@ -60,6 +81,7 @@ function S.Take()
     snap.completed = old.completed
     if (snap.money or 0) == 0 then snap.money = old.money end
   end
+  snap.flagged = table.concat(S.Flagged(), ",")
   if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags = old.bags end
   if #snap.gear == 0 and old.gear and #old.gear > 0 then snap.gear = old.gear end
   d.chars[key] = snap

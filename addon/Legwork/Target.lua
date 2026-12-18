@@ -31,9 +31,16 @@ function T.Build(c)
   btn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("Target: " .. table.concat(names, ", "), 1, 0.82, 0.3)
+    if #names > 0 then
+      GameTooltip:AddLine("Target: " .. table.concat(names, ", "), 1, 0.82, 0.3)
+      GameTooltip:AddLine("Click to target it when it's in range. Addons can't target for you, so it takes a click or a key.", 0.8, 0.8, 0.8, true)
+    else
+      GameTooltip:AddLine("Nothing to target on this step", 1, 0.82, 0.3)
+      GameTooltip:AddLine("On steps with an NPC or mob, click here to target it.", 0.8, 0.8, 0.8, true)
+    end
     local k = T.Key()
     GameTooltip:AddLine(k and ("Key: " .. k) or "Bind a key: Options > Keybindings > AddOns > Legwork", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Turn on enemy nameplates (V) and Legwork says when one is nearby.", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
   end)
   btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -70,7 +77,11 @@ function T.Apply()
   if InCombatLockdown and InCombatLockdown() then T.pending = true; return end
   T.pending = false
   if wanted ~= applied then btn:SetAttribute("macrotext", wanted or ""); applied = wanted end
-  local show = wanted and card and card:IsShown() and card:GetRight() and card:GetTop()
+  -- Always there next to the card, so you know it exists; greyed out when the step has nothing to target.
+  local on = not ns.Settings or ns.Settings.On("target")
+  local show = on and card and card:IsShown() and card:GetRight() and card:GetTop()
+  if btn.icon.SetDesaturated then btn.icon:SetDesaturated(not wanted) end
+  if btn.SetAlpha then btn:SetAlpha(wanted and 1 or 0.45) end
   if show then
     btn:ClearAllPoints()
     local sw = UIParent.GetWidth and UIParent:GetWidth()

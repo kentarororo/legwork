@@ -98,6 +98,8 @@ function asList(v) { return Array.isArray(v) ? v : v && typeof v === 'object' ? 
 
 export function normalize(s, key, r = {}) {
   const completed = new Set(String(s.completed || '').split(',').filter(Boolean).map(Number));
+  // Quests the game flags as done when asked one by one (the bulk list can come back partial).
+  for (const id of String(s.flagged || '').split(',').filter(Boolean).map(Number)) completed.add(id);
   const log = new Map();
   for (const q of asList(s.log)) if (q && q.id) log.set(Number(q.id), q);
   const bags = new Map();

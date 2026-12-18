@@ -53,11 +53,16 @@ local function progress(plan)
   local d, key = db(), C.CharKey()
   d.progress[key] = d.progress[key] or {}
   d.progress[key][plan.id] = d.progress[key][plan.id] or { manual = {}, skipped = {} }
-  return d.progress[key][plan.id]
+  local pr = d.progress[key][plan.id]
+  pr.passed = pr.passed or {}
+  return pr
 end
 
 -- Evaluate one step's completion test against live game state.
-local log
+local log, reps
+-- "Be somewhere" tests: they only count for the step you're on, never for one further down the list.
+local WHERE = { zone = true, near = true, continent = true }
+P.WHERE = WHERE
 local function test(t, plan)
   t = t or {}
   local kind, id = t.t, t.id
@@ -76,7 +81,22 @@ local function test(t, plan)
     return at ~= nil and at >= ((plan and plan.created) or 0)
   elseif kind == "level" then return (UnitLevel("player") or 0) >= (t.n or 0)
   elseif kind == "skill" then return C.SkillRank(t.name) >= (t.n or 0)
-  elseif kind == "zone" then local m = C.Position(); return m == t.map
+  elseif kind == "zone" then local m = C.Position(); return m ~= nil and m == t.map
+  elseif kind == "objective" then
+    -- One objective of a quest (1 = the first line in the quest log).
+    if C.IsQuestDone(id) then return true end
+    local q = log[id]
+    if not q then return false end
+    if q.complete then return true end
+    local o = q.objectives and q.objectives[t.n or 1]
+    return o ~= nil and o.done == true
+  elseif kind == "bind" then
+    local b = GetBindLocation and GetBindLocation()
+    return type(b) == "string" and t.name ~= nil and b:lower():find(tostring(t.name):lower(), 1, true) ~= nil
+  elseif kind == "rep" then
+    reps = reps or C.RepValues()
+    local v = reps[id]
+    return type(v) == "number" and v >= (t.n or 0)
   elseif kind == "continent" then local c = C.PlayerWorld(); return c ~= nil and c == t.c
   elseif kind == "near" then
     if t.inst and C.InstanceName() == t.inst then return true end
@@ -90,13 +110,23 @@ local function test(t, plan)
   return false -- "manual" and unknown tests wait for a click
 end
 
-function P.IsDone(plan, step)
+-- current: this step is the first open one, so "be somewhere" tests may count.
+function P.IsDone(plan, step, current)
   local pr = progress(plan)
-  if pr.manual[step.id] or pr.skipped[step.id] then return true end
+  if pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] then return true end
+  local t = step.done and step.done.t
+  if WHERE[t] and not current then return false end
   local ok = test(step.done, plan)
   -- "Be somewhere" steps stay ticked once you've been there.
-  if ok and step.done and (step.done.t == "near" or step.done.t == "continent") then pr.manual[step.id] = true end
+  if ok and WHERE[t] then pr.manual[step.id] = true end
   return ok
+end
+
+-- Steps that wait for a click or for "being somewhere". A later step finishing by itself passes them:
+-- if you handed in the quest, you went there and bought what you needed.
+local function passable(step)
+  local t = step.done and step.done.t
+  return t == nil or t == "manual" or WHERE[t] or t == "bind"
 end
 
 -- Objectives of a quest in the log: { { text, done, have, need } }
@@ -177,18 +207,35 @@ function P.Evaluate()
   local plan = P.Active()
   if not plan then return nil, 0, 0 end
   log = C.QuestLog()
+  reps = nil
   local done, first = 0, nil
   local pr = progress(plan)
   pr.doneAt = pr.doneAt or {}
   local starting = not pr.started
-  for i, step in ipairs(plan.steps or {}) do
-    step._done = P.IsDone(plan, step)
+  local steps = plan.steps or {}
+  -- A step that finished by its own test passes the open click/travel steps before it.
+  local lastAuto = 0
+  for i, step in ipairs(steps) do
+    local t = step.done and step.done.t
+    if not passable(step) and not pr.manual[step.id] and not pr.skipped[step.id] and test(step.done, plan) then lastAuto = i end
+  end
+  pr.keep = pr.keep or {}
+  for i = 1, lastAuto - 1 do
+    local step = steps[i]
+    if passable(step) and not pr.manual[step.id] and not pr.skipped[step.id] and not pr.passed[step.id] and not pr.keep[step.id] then
+      pr.passed[step.id] = true
+      if not starting and ns.Journal then ns.Journal.Add("step", { plan = plan.id, step = step.id, how = "passed" }) end
+      pr.doneAt[step.id] = pr.doneAt[step.id] or time()
+    end
+  end
+  for i, step in ipairs(steps) do
+    step._done = P.IsDone(plan, step, first == nil)
     if step._done then
       done = done + 1
       if not pr.doneAt[step.id] then
         pr.doneAt[step.id] = time()
         if not starting and ns.Journal then
-          local how = pr.skipped[step.id] and "skip" or pr.manual[step.id] and step.done and step.done.t ~= "near" and step.done.t ~= "continent" and "manual" or "auto"
+          local how = pr.skipped[step.id] and "skip" or pr.passed[step.id] and "passed" or pr.manual[step.id] and not (step.done and WHERE[step.done.t]) and "manual" or "auto"
           ns.Journal.Add("step", { plan = plan.id, step = step.id, how = how, secs = pr.curSince and (time() - pr.curSince) or nil })
         end
       end
@@ -205,6 +252,14 @@ end
 
 function P.ToggleManual(plan, step)
   local pr = progress(plan)
+  if pr.passed[step.id] or pr.skipped[step.id] then
+    -- Unticking a passed or skipped step brings it back.
+    pr.passed[step.id], pr.skipped[step.id], pr.manual[step.id] = nil, nil, nil
+    pr.keep = pr.keep or {}; pr.keep[step.id] = true
+    pr.doneAt = pr.doneAt or {}; pr.doneAt[step.id] = nil
+    if ns.Journal then ns.Journal.Add("untick", { plan = plan.id, step = step.id }) end
+    return
+  end
   pr.manual[step.id] = not pr.manual[step.id] or nil
   if not pr.manual[step.id] then
     pr.doneAt = pr.doneAt or {}; pr.doneAt[step.id] = nil
@@ -235,10 +290,56 @@ function P.ClearWaypoint()
   pinned = nil
 end
 
+-- Mobs often stand in several camps. step.sp holds the other spawn spots on the same map:
+-- the arrow goes to the nearest spot you haven't checked yet, and moves on when you get there.
+local visited, spotOf = {}, {}
+local function spots(step)
+  local wp = step.wp
+  local out = { { x = wp.x, y = wp.y } }
+  for _, p in ipairs(step.sp or {}) do
+    if type(p) == "table" and p.x and p.y then out[#out + 1] = { x = p.x, y = p.y } end
+  end
+  return out
+end
+function P.Spot(step)
+  local wp = step and step.wp
+  if not (wp and step.sp and #step.sp > 0) then return wp end
+  local m, x, y = C.Position()
+  local list = spots(step)
+  visited[step.id] = visited[step.id] or {}
+  local seen = visited[step.id]
+  local open = 0
+  for i in ipairs(list) do if not seen[i] then open = open + 1 end end
+  if open == 0 then visited[step.id] = {}; seen = visited[step.id] end -- all checked: start the loop again
+  local best, bestD
+  for i, p in ipairs(list) do
+    if not seen[i] then
+      local d = (m == wp.m and x) and math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2) or i
+      if not bestD or d < bestD then best, bestD = i, d end
+    end
+  end
+  spotOf[step.id] = best
+  local p = list[best]
+  return { m = wp.m, x = p.x, y = p.y, title = wp.title }, best, #list
+end
+-- Called every few seconds: true when you reached the spot and the arrow should move on.
+function P.SpotTick(step)
+  if not (step and step.sp and step.wp and spotOf[step.id]) then return false end
+  local m, x, y = C.Position()
+  if m ~= step.wp.m or not x then return false end
+  local p = spots(step)[spotOf[step.id]]
+  if p and math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2) <= 0.012 then
+    visited[step.id] = visited[step.id] or {}
+    visited[step.id][spotOf[step.id]] = true
+    return true
+  end
+  return false
+end
+
 function P.PointAt(step)
   P.ClearWaypoint()
   if ns.Settings and not ns.Settings.On("arrow") then return false end
-  local wp = step and step.wp
+  local wp = step and P.Spot(step)
   if not (wp and wp.m and wp.x and wp.y) then return false end
   if TomTom and TomTom.AddWaypoint then
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, wp.m, wp.x, wp.y, {

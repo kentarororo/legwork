@@ -1,2 +1,2 @@
 // One version for the connector, the extension manifest and the addon (build.mjs keeps them in step).
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';

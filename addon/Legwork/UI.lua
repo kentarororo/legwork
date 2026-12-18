@@ -288,8 +288,11 @@ end
 
 -- How a step ticks, in words, for its tooltip.
 local TICKS = { quest_done = "Ticks when you hand the quest in.", quest_ready = "Ticks when the quest is complete.",
-  have_quest = "Ticks when you pick the quest up.", item = "Ticks when the item is in your bags.",
-  level = "Ticks when you reach the level.", near = "Ticks when you get there.", taxi = "Ticks when you land.",
+  quest_accepted = "Ticks when you pick the quest up.", item = "Ticks when the item is in your bags.",
+  level = "Ticks when you reach the level.", near = "Ticks when you get there.", zone = "Ticks when you get there.",
+  continent = "Ticks when you get there.", objective = "Ticks when that objective is done.",
+  bind = "Ticks when your Hearthstone is set there.", rep = "Ticks when your reputation gets there.",
+  skill = "Ticks when your skill gets there.", all = "Ticks when every part is done.",
   gear = "Ticks when you equip it.", boss = "Ticks when the boss dies.", manual = "Shift-click it in the step list to tick it." }
 function UI.HowItTicks(step)
   local t = step and step.done and step.done.t
@@ -435,7 +438,7 @@ function UI.Refresh(repoint)
   drawCard(plan, done or 0, total or 0, cur)
   if ns.Target then ns.Target.Set(cur) end
   -- The arrow follows the plan: every time the current step changes, it moves to the new target.
-  if cur and (repoint or cur.id ~= lastStepId) then P.PointAt(cur) end
+  if cur and (repoint or cur.id ~= lastStepId or P.SpotTick(cur)) then P.PointAt(cur) end
   if not cur then P.ClearWaypoint() end
   lastStepId = cur and cur.id
   if panel:IsShown() then drawPanel(plan, cur) end

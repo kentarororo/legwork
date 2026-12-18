@@ -6,7 +6,7 @@ import { parseAssignments, toLua } from './lua.mjs';
 import { VERSION } from './version.mjs';
 
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
-export const meta = { latest: null, url: null, app: null };
+export const meta = { latest: null, url: null, app: null, addonUpdated: null };
 
 const TOC = `## Interface: 16001
 ## Title: Legwork Inbox
@@ -47,7 +47,8 @@ export function writeInbox(p, inbox) {
   const created = ensureInboxAddon(p);
   inbox.version = 1; inbox.written = Math.floor(Date.now() / 1000);
   const app = meta.app || inbox.legwork?.app; // the AI app's name, so the game can say "in Claude"
-  inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined };
+  inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined,
+    addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined };
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });
@@ -74,4 +75,22 @@ export function plansOf(inbox, key) {
   inbox.plans = inbox.plans && typeof inbox.plans === 'object' && !Array.isArray(inbox.plans) ? inbox.plans : {};
   const v = inbox.plans[key];
   return Array.isArray(v) ? v : Object.values(v || {});
+}
+
+// Installs or updates the Legwork addon folder from the copy inside the extension, so the player never
+// has to replace folders by hand (or ends up with an old addon next to a new connector).
+// Only ever touches Interface/AddOns/Legwork; plans live in Legwork_Inbox and are never written here.
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b || '0').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+export function installAddon(p, bundledDir) {
+  if (process.env.LEGWORK_NO_ADDON_INSTALL) return { skipped: 'LEGWORK_NO_ADDON_INSTALL is set' };
+  const src = path.join(bundledDir, 'Legwork');
+  let bundled; try { bundled = /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(src, 'Legwork.toc'), 'utf8'))[1].trim(); } catch { return { skipped: 'no addon in this build' }; }
+  let installed = null; try { installed = /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'))[1].trim(); } catch {}
+  if (installed && !newer(bundled, installed)) return { installed, upToDate: true };
+  const before = new Set(); try { for (const f of fs.readdirSync(p.legwork)) before.add(f); } catch {}
+  fs.mkdirSync(p.legwork, { recursive: true });
+  const files = fs.readdirSync(src).filter(f => !f.startsWith('.'));
+  for (const f of files) fs.cpSync(path.join(src, f), path.join(p.legwork, f), { recursive: true, force: true });
+  const newFiles = !installed || files.some(f => !before.has(f));
+  return { from: installed || undefined, to: bundled, updated: true, restart: newFiles };
 }

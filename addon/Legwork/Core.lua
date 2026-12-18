@@ -121,7 +121,12 @@ function ns.VersionNotes()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
   local out = {}
   if lw and lw.connector and mine and lw.connector ~= mine then
-    out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Install both from the same download, then restart the game."):format(mine, ns.AppName(), lw.connector)
+    if lw.addonUpdated == lw.connector then
+      -- The connector already put the new addon files in place; the game loads them on a restart.
+      out.mismatch = ("Legwork %s is installed. Quit and start the game to load it (you're still running %s)."):format(lw.connector, mine)
+    else
+      out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Install both from the same download, then restart the game."):format(mine, ns.AppName(), lw.connector)
+    end
   end
   if lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
     out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork"):format(lw.latest, mine or "?")
@@ -170,6 +175,9 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
+-- Fires on every reload and logout, just before the game writes LegworkDB: so the file is never
+-- older than the last time you reloaded, even when someone else's addon did the reload.
+f:RegisterEvent("PLAYER_LOGOUT")
 f:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGIN" then
     LegworkDB = LegworkDB or {}
@@ -213,6 +221,8 @@ f:SetScript("OnEvent", function(self, event, ...)
                          "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE" }) do
       pcall(self.RegisterEvent, self, e)
     end
+  elseif event == "PLAYER_LOGOUT" then
+    pcall(S.Take)
   elseif event == "PLAYER_ENTERING_WORLD" then
     -- No repoint here: a loading screen shouldn't take over an arrow the player set with /way.
     C_Timer.After(1, function() UI.Refresh() end)

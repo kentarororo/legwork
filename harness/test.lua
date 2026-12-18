@@ -272,7 +272,7 @@ do
   mt = b:GetAttribute("macrotext") or ""
   check("changed after combat, no skull for an NPC, no clear target", mt == "/targetexact Elder", mt)
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
-  check("hidden when the step has no target", not b:IsShown())
+  check("still shown when the step has no target, greyed out", b:IsShown() and b:GetAlpha() < 1, b:GetAlpha())
 end
 
 -- 14. Play log: steps done later are logged as auto / by hand / skipped; steps already done at load are not; notes attach to the step.
@@ -532,6 +532,82 @@ do
   local ns = boot(st, nil, { lastSync = 5 })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("card asks for a restart when the inbox addon isn't loaded", LegworkBar.leg:GetText() == "Restart the game", LegworkBar.leg:GetText())
+end
+
+-- 27. Steps tick in order: "be somewhere" steps only for the step you're on, and a step that finishes
+-- by itself passes the open click/travel steps before it (0.8.0, from player feedback).
+do
+  local inbox = { plans = { [KEY] = { plan("order", 1000, {
+    { id = "buy", text = "Buy food", done = { t = "manual" } },
+    { id = "q200", text = "Kill the bears", done = { t = "quest_done", id = 200 } },
+    { id = "later", text = "Travel to Azshara", done = { t = "zone", map = 1447 } },
+    { id = "last", text = "Talk to someone", done = { t = "manual" } },
+  }) } } }
+  local ns = boot(char(), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local steps = ns.Plan.Active().steps
+  check("a travel step further down doesn't tick because you're already in that zone", not steps[3]._done)
+  check("the manual step is still current while nothing after it has finished", ns.UI.CurrentStep().id == "buy", ns.UI.CurrentStep().id)
+  table.insert(MOCK.completed, 200); ns.UI.Refresh()
+  check("a finished quest passes the manual step before it", steps[1]._done)
+  check("then the travel step is current and ticks", steps[3]._done)
+  check("so the card moves on", ns.UI.CurrentStep().id == "last", ns.UI.CurrentStep() and ns.UI.CurrentStep().id)
+  local j = LegworkDB.journal[KEY]; local passedLogged = false
+  for _, e in ipairs(j or {}) do if e.e == "step" and e.step == "buy" and e.how == "passed" then passedLogged = true end end
+  check("the journal says it was passed", passedLogged)
+  ns.Plan.ToggleManual(ns.Plan.Active(), steps[1]); ns.UI.Refresh()
+  check("unticking a passed step brings it back and it stays back", not steps[1]._done)
+end
+
+-- 28. New checks: one objective, where your Hearthstone is set, and reputation.
+do
+  local inbox = { plans = { [KEY] = { plan("checks", 1000, {
+    { id = "o1", text = "Kill owlbeasts", done = { t = "objective", id = 300, n = 1 } },
+    { id = "o2", text = "Get claws", done = { t = "objective", id = 300, n = 2 } },
+    { id = "bind", text = "Set your Hearthstone to Everlook", done = { t = "bind", name = "everlook" } },
+    { id = "rep", text = "Get to Neutral with Timbermaw", done = { t = "rep", id = 576, n = 0 } },
+  }) } } }
+  local st = char({ log = { { id = 300, title = "Owls", complete = false } }, bind = "Everlook", reps = { [576] = -2970 },
+    objectives = { [300] = { { text = "Owlbeast slain: 3/6", finished = false }, { text = "Claw: 4/4", finished = true } } } })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local steps = ns.Plan.Active().steps
+  check("objective 1 not done yet", not steps[1]._done)
+  check("objective 2 done", steps[2]._done)
+  check("Hearthstone set in Everlook", steps[3]._done)
+  check("Unfriendly isn't Neutral", not steps[4]._done)
+  MOCK.reps[576] = 10
+  ns.Plan.Evaluate()
+  check("Neutral ticks it", steps[4]._done)
+end
+
+-- 29. A mob with several camps: the arrow goes to the nearest spot not checked yet, then the next.
+do
+  local step = { id = "camps", text = "Kill Ursius", done = { t = "manual" }, wp = { m = 1447, x = 0.40, y = 0.30, title = "Ursius" },
+    sp = { { x = 0.60, y = 0.60 }, { x = 0.20, y = 0.20 } } }
+  local inbox = { plans = { [KEY] = { plan("camps", 1000, { step }) } } }
+  local ns = boot(char({ x = 0.70, y = 0.70 }), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local s = ns.Plan.Active().steps[1]
+  local wp = ns.Plan.Spot(s)
+  check("starts at the camp nearest to you", wp.x == 0.60 and wp.y == 0.60, wp.x .. "," .. wp.y)
+  MOCK.x, MOCK.y = 0.601, 0.601
+  check("reaching it moves the arrow on", ns.Plan.SpotTick(s))
+  wp = ns.Plan.Spot(s)
+  check("next nearest unchecked camp", wp.x == 0.40 and wp.y == 0.30, wp.x .. "," .. wp.y)
+end
+
+-- 30. The snapshot carries quests the game flags as done one by one, and is saved again on every reload.
+do
+  local inbox = { plans = { [KEY] = { plan("p", 1000, { { id = "a", text = "Hand in", q = 86746, done = { t = "quest_done", id = 86746 } } }) } } }
+  local st = char({ flagged = { [86746] = true }, now = 4000 })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local snap = ns.Snapshot.Take()
+  check("flagged quests are in the snapshot", snap.flagged == "86746", snap.flagged)
+  MOCK.now = 9000
+  ns.fire("PLAYER_LOGOUT")
+  check("a reload saves a fresh snapshot", LegworkDB.chars[KEY].time == 9000, LegworkDB.chars[KEY].time)
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

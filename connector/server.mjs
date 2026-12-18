@@ -12,13 +12,17 @@ import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
 import { findGameDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
-import { readInbox, writeInbox, plansOf, ensureInboxAddon, meta as inboxMeta } from './src/inbox.mjs';
+import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
+import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
+import { standingName } from './src/planner.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 
 
@@ -110,9 +114,17 @@ server.registerTool('get_character', {
     role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
     gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet (needs addon 0.5.0 and a Sync)',
     recorded: { mobsLooted: Object.keys(ch.loot).length, professionsOpened: Object.keys(ch.recipes), bossKills: Object.keys(ch.bossKills).length },
+    reputations: (ch.reps || []).filter(r => r && r.name && Number(r.value) !== 0).slice(0, 40).map(r => `${r.name}: ${standingName(Number(r.value) || 0)} (${Number(r.value) || 0})`),
+    addonInstall: addonNote(),
     askedInGame: pendingAsks(ch),
   };
 }));
+// What happened when the connector checked the addon folder at startup.
+function addonNote() {
+  const a = ctx().addon;
+  if (!a?.updated) return undefined;
+  return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.`;
+}
 // Buttons and the Ask tab in the in-game window queue asks; the next AI turn answers them.
 const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps', replan: 'replan' };
 function pendingAsks(ch) {
@@ -418,7 +430,7 @@ server.registerTool('combat_review', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'manual', 'all']);
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
@@ -440,6 +452,11 @@ function cleanStep(s, i) {
   if (typeof s.q === 'number') out.q = s.q;
   if (Array.isArray(s.pre) && s.pre.length) out.pre = s.pre.filter(n => typeof n === 'number').slice(0, 10);
   if (s.wp && s.wp.m && s.wp.x >= 0 && s.wp.x <= 1 && s.wp.y >= 0 && s.wp.y <= 1) out.wp = { m: Number(s.wp.m), x: Number(s.wp.x), y: Number(s.wp.y), title: s.wp.title ? String(s.wp.title).slice(0, 60) : undefined };
+  // Other spawn spots on the same map as wp: the arrow visits them nearest first.
+  if (out.wp && Array.isArray(s.sp)) {
+    const sp = s.sp.filter(p => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1).slice(0, 9).map(p => ({ x: +Number(p.x).toFixed(4), y: +Number(p.y).toFixed(4) }));
+    if (sp.length) out.sp = sp;
+  }
   return out;
 }
 function inboxNote(r) {
@@ -461,7 +478,65 @@ const StepSchema = z.object({
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
+  sp: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
 });
+
+// ---------- checking steps before they reach the game ----------
+const QUEST_TESTS = { quest_accepted: 'start', quest_ready: 'do', objective: 'do', quest_done: 'end' };
+const far = (a, b) => !a || !b || a.m !== b.m || Math.hypot(a.x - b.x, a.y - b.y) > 0.05;
+// Fills in what a hand-written step is missing from Questie's data (who to target, where the arrow points,
+// other spawn spots), fixes arrows that point at the wrong place, turns "Set your Hearthstone to X" and
+// "Fly to <zone>" into steps that tick themselves, and returns warnings for things that can't work.
+function checkSteps(s, ch, steps) {
+  const warn = [];
+  const fixed = { filled: 0, moved: 0, ticks: 0 };
+  const picked = new Set();
+  steps.forEach((st, i) => {
+    const t = st.done || {};
+    const qid = typeof st.q === 'number' ? st.q : QUEST_TESTS[t.t] ? t.id : null;
+    const role = QUEST_TESTS[t.t];
+    if (t.t === 'quest_accepted' && qid) picked.add(qid);
+    if (t.t === 'all') for (const x of t.of || []) if (x.t === 'quest_accepted') picked.add(x.id);
+    if (qid && role) {
+      const pl = s.planner.questPlaces(qid);
+      if (!pl) { warn.push(`Step ${i + 1}: quest ${qid} isn't in Questie's data, so it can't tick or point anywhere.`); return; }
+      const who = role === 'start' ? pl.giver : role === 'end' ? pl.ender : null;
+      const obj = role === 'do' ? (t.t === 'objective' ? pl.objectives[(t.n || 1) - 1] : pl.objectives[0]) : null;
+      const real = who || obj;
+      if (real?.wp) {
+        if (!st.wp) { st.wp = real.wp; fixed.filled++; }
+        else if (who && far(st.wp, real.wp)) {
+          warn.push(`Step ${i + 1}: the arrow pointed away from ${who.name}; it now points at ${who.name} ${who.place}. Check the step text says the same place.`);
+          st.wp = real.wp; fixed.moved++;
+        }
+      }
+      if ((!st.tg || !st.tg.length) && (who?.npc ? [who.name] : obj?.tg)) { st.tg = who?.npc ? [who.name] : obj.tg; fixed.filled++; }
+      if (!st.sp && obj?.sp && st.wp && obj.wp && st.wp.m === obj.wp.m) st.sp = obj.sp;
+      st.q ??= qid;
+      // Hand-ins the player can't do: never picked up, or someone who won't talk to them.
+      const q = pl.q;
+      if (role === 'end' && !ch.completed.has(qid) && !ch.log.has(qid) && !picked.has(qid)) {
+        warn.push(`Step ${i + 1}: hands in "${q.name}", but it isn't in the quest log and no earlier step picks it up. Add the pick-up step (from ${pl.giver?.name || 'its giver'}) or drop this step.`);
+      }
+      for (const g of s.planner.repGates(q, ch)) {
+        if ((role === 'start' && g.role === 'give') || (role === 'end' && g.role === 'take')) {
+          warn.push(`Step ${i + 1}: ${g.npc} won't talk to the player until they're Neutral with ${g.faction} (${standingName(g.value)} now, ${g.short} rep short). Put a reputation step first (done: {t:"rep", id:${g.fid}, n:0}).`);
+        }
+      }
+    } else if (!t.t || t.t === 'manual') {
+      const text = String(st.text || '');
+      const bind = /(?:set|bind|make)\s+(?:your\s+)?(?:hearth(?:stone)?|home)\s+(?:to|at|in)\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text) || /make\s+([A-Z][\w' ]+?)\s+your\s+home/i.exec(text);
+      const go = /^(?:fly|hearth|travel|go|ride|run|walk|head|take the (?:boat|zeppelin|tram))\b.*?\bto\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text);
+      if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
+      else if (go) {
+        const zid = s.planner.zoneId(go[1].trim());
+        const m = zid && s.zones.name(zid).toLowerCase() === go[1].trim().toLowerCase() ? s.zones.uiMap(zid) : null;
+        if (m) { st.done = { t: 'zone', map: m }; fixed.ticks++; }
+      }
+    }
+  });
+  return { warnings: warn.length ? warn : undefined, fixed: fixed.filled + fixed.moved + fixed.ticks ? fixed : undefined };
+}
 
 server.registerTool('save_plan', {
   title: 'Save plan to the game',
@@ -474,9 +549,14 @@ server.registerTool('save_plan', {
   const s = ctx();
   const d = draft_id ? s.drafts.get(draft_id) : null;
   if (draft_id && !d) throw new Error(`Unknown draft_id ${draft_id}. Run resolve_goal again.`);
-  const charKey = character ? loadCharacter(s.game, character).key : d?.character || loadCharacter(s.game).key;
+  const ch = loadCharacter(s.game, character || d?.character);
+  const charKey = ch.key;
   const list = (steps || d?.steps || []).map(cleanStep);
   if (!list.length) throw new Error('A plan needs at least one step.');
+  // Hand-written steps get the same targets, arrows and checks as generated ones.
+  const check = steps ? checkSteps(s, ch, list) : {};
+  const clean = list.map(cleanStep);
+  list.splice(0, list.length, ...clean);
   const title = (goal || d?.goal || 'Plan').slice(0, 48);
   const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
   if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, edited: steps ? true : undefined };
@@ -484,8 +564,84 @@ server.registerTool('save_plan', {
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, draftSteps: d?.steps?.length, edited: !!steps });
   return {
     saved: plan.goal, character: charKey, steps: list.length, withArrows: list.filter(x => x.wp).length,
+    tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
+    warnings: check.warnings, fixedForYou: check.fixed,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync on the Legwork card (or type /lw sync) to load it in game.',
+  };
+}));
+
+server.registerTool('plan_from_quests', {
+  title: 'Build a plan from a list of quests',
+  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>" and "Set your Hearthstone to <town>" steps tick themselves too. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
+  inputSchema: {
+    goal: z.string().describe('Short title shown on the card'),
+    items: z.array(z.object({
+      quest: z.number().optional().describe('Quest id (use find to get it)'),
+      action: z.enum(['pickup', 'do', 'objective', 'handin', 'all']).optional().describe('Default all: pick up, do, hand in (skipping what is already done)'),
+      n: z.number().optional().describe('For action objective: which objective, 1 = the first line in the quest log'),
+      text: z.string().optional().describe('A plain step (vendor, train, travel); or your own wording for a quest step'),
+      why: z.string().optional(),
+      done: StepSchema.shape.done,
+      wp: StepSchema.shape.wp,
+    })).min(1),
+    save: z.boolean().optional(),
+    character: z.string().optional(),
+  },
+}, wrap(({ goal, items, save, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  s.planner.use(ch);
+  const steps = []; const skipped = [];
+  items.forEach((it, i) => {
+    if (!it.quest) {
+      if (!it.text) throw new Error(`Item ${i + 1} needs a quest id or text.`);
+      steps.push({ id: `x${i + 1}`, text: it.text, why: it.why, done: it.done || { t: 'manual' }, wp: it.wp });
+      return;
+    }
+    const pl = s.planner.questPlaces(it.quest);
+    if (!pl) throw new Error(`Quest ${it.quest} isn't in Questie's Forever data. Use find to get the right id.`);
+    const q = pl.q; const st = s.planner.status(q.id, ch); const act = it.action || 'all';
+    const id = `q${q.id}`;
+    const one = (kind, extra) => steps.push({ id: `${id}-${kind}${extra.n ? extra.n : ''}`, q: q.id, kind: kind === 'obj' ? 'do' : kind, why: it.why, ...extra, text: it.text && act !== 'all' ? it.text : extra.text });
+    if (st === 'done') { skipped.push(`${q.name}: already done`); return; }
+    if ((act === 'pickup' || act === 'all') && st === 'todo') {
+      one('start', { text: `Pick up "${q.name}" from ${pl.giver?.name || 'the quest giver'}${pl.giver?.place ? ' ' + pl.giver.place : ''}`, done: { t: 'quest_accepted', id: q.id } });
+    } else if (act === 'pickup') skipped.push(`${q.name}: already in the log`);
+    if ((act === 'do' || act === 'all') && st !== 'ready') {
+      const o = pl.objectives;
+      if (o.length) one('do', { text: o[0].text + (o.length > 1 ? ` (+${o.length - 1} more)` : '') + (o[0].place ? ` ${o[0].place}` : ''),
+        why: o.length > 1 ? `For "${q.name}": ${o.map(x => x.text).join('; ')}.` : `For "${q.name}".`, done: { t: 'quest_ready', id: q.id } });
+    }
+    if (act === 'objective') {
+      const n = it.n || 1; const o = pl.objectives[n - 1];
+      if (!o) throw new Error(`"${q.name}" has ${pl.objectives.length} objective(s) in Questie's data; there's no objective ${n}.`);
+      one('obj', { n, text: `${o.text}${o.place ? ' ' + o.place : ''} (for "${q.name}")`, done: { t: 'objective', id: q.id, n } });
+    }
+    if (act === 'handin' || act === 'all') {
+      one('end', { text: `Hand in "${q.name}" to ${pl.ender?.name || 'the quest ender'}${pl.ender?.place ? ' ' + pl.ender.place : ''}`, done: { t: 'quest_done', id: q.id } });
+    }
+  });
+  if (!steps.length) throw new Error(`Nothing left to do: ${skipped.join('; ')}.`);
+  // Same ids twice (a quest listed twice) would tick together: make them unique.
+  const seen = new Map();
+  for (const st of steps) { const n = (seen.get(st.id) || 0) + 1; seen.set(st.id, n); if (n > 1) st.id += `-${n}`; }
+  const check = checkSteps(s, ch, steps);
+  const list = steps.map(cleanStep);
+  const title = String(goal).slice(0, 48);
+  if (save === false) {
+    const draft = keepDraft({ goal: title, steps: list }, ch, { goal: title, kind: 'list' });
+    return { draft_id: draft, steps: list.length, firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings };
+  }
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
+  const r = storePlan(s, ch.key, plan);
+  appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, fromList: items.length });
+  return {
+    startingPoint: standing(ch), saved: plan.goal, character: ch.key, steps: list.length,
+    tickByThemselves: list.filter(x => x.done.t !== 'manual').length, withTargets: list.filter(x => x.tg).length,
+    firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings,
+    note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
+    next: 'Press Sync in game to load it.',
   };
 }));
 
@@ -612,6 +768,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
+    if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
 }));
@@ -672,6 +829,17 @@ server.server.oninitialized = () => {
 };
 
 await server.connect(new StdioServerTransport());
-// Make the inbox addon now, not at the first question: a new addon folder needs a game restart,
-// so it has to exist before the player starts the game.
-try { ensureInboxAddon(paths(findGameDir(cfgPath))); } catch {}
+// At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
+// restart), put back plans an update or reinstall lost, and install the addon that came with this version.
+try {
+  const s = ctx();
+  ensureInboxAddon(s.p);
+  readInbox(s.p); // restores lost plans from the backup
+  const a = installAddon(s.p, path.join(HERE, 'addon'));
+  s.addon = a;
+  if (a.updated) {
+    inboxMeta.addonUpdated = a.to;
+    const { inbox } = readInbox(s.p); writeInbox(s.p, inbox);
+    appendLog(s.p, { e: 'addon_installed', from: a.from, to: a.to });
+  }
+} catch {}

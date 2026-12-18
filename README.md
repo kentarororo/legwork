@@ -32,7 +32,7 @@ Legwork only reads these addons' files from your own install. Nothing of theirs 
 
 ### Step 3. Put the addon in WoW
 
-Unzip `Legwork-addon.zip`. Move the `Legwork` folder into your Forever AddOns folder (next to `Questie`):
+Unzip `Legwork-addon.zip`. Move the `Legwork` folder into your Forever AddOns folder (next to `Questie`). From 0.8.0 the connector also puts the matching addon in place by itself when it starts, so after this first install you only update the connector:
 
 - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
@@ -118,6 +118,9 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Ask**, **Plans**, **Gear**, **Dungeon**, **Gold** and **Settings**.
 - **Ask from the game:** type a question on the **Ask** tab and press Enter. It saves with your character (one loading screen), then you say "check Legwork" in your AI app, which answers there and sends a short reply back. Press Sync (the button says **Load reply**) and the reply shows under your question. The window reopens on Ask after each loading screen.
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
+- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, and "Fly to Winterspring" or "Set your Hearthstone to Everlook" steps tick too.
+- **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
+- **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
 - In Claude desktop, the **What next**, **Check Legwork**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
 
 ### Gear upgrades
@@ -177,7 +180,8 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 - **Missing addons:** at login Legwork warns in chat if QuestieDB is missing; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
 - **Updates:** once a day the connector reads Legwork's version number on GitHub. When a newer one is out, the card's login message, the Legwork window and your AI tell you, with the download link.
-- **Mismatched versions:** if the addon and the connector come from different downloads, Legwork says so in game and in the doctor. Install both from the same download.
+- **Addon updates come with the connector:** from 0.8.0 the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; Legwork says so at login. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
+- **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
 ### Settings
 
@@ -193,7 +197,9 @@ Legwork adds travel steps only where they beat going over land: **"Fly from Cros
 
 ### Target button
 
-When a step has an NPC to talk to or mobs to kill, a small target icon appears next to the card. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them; mobs to kill also get a skull. Legwork also tells you in chat when one comes into view. Addons can't target on their own: the button works because you press it.
+A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them; mobs to kill also get a skull. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
+
+**Mobs with several camps:** the arrow goes to the nearest spot where they spawn, and when you get there it moves on to the next one you haven't checked. The step says when it's a rare or a patrol.
 
 ### Help improve Legwork
 
@@ -255,6 +261,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.8.0** (19 Dec 2026), fixes from the first long play session ([issue #1](https://github.com/kentarororo/legwork/issues/1)): travel and "be somewhere" steps no longer tick early because you're already in the zone; a step that finishes by itself passes the manual and travel steps before it, so one click-to-tick step can't hold up the plan; NPCs who won't talk to you below Neutral (Timbermaw Hold and others) are no longer listed as available, and plans start with a "Get to Neutral" step that says how much rep is missing and the quickest quests for it; `get_character` shows reputations; new checks for one quest objective, where your Hearthstone is set and a reputation level; `plan_from_quests` builds a plan from a list of quests (for following RestedXP or your own order) with targets, arrows and checks on every step; `save_plan` fills in missing targets and arrows from Questie, moves arrows that point at the wrong place, and warns about hand-ins never picked up and NPCs who won't talk to you; kill steps carry every camp the mob spawns in, and the arrow visits them nearest first (rares and patrols are called out); the target button always shows next to the card; the snapshot saves on every reload, so its age is right; the game and the connector agree on which quests are done; the connector restores lost plans and installs the matching addon when it starts.
 - **0.7.0** (18 Dec 2026): Ask tab in the Legwork window (type a question in game, the reply comes back to the same window); every planning answer starts from where you are (the connector checks your place, quest log and finished quests on each call, flags a stale snapshot, and `from_here` gives "what now" in one call); the inbox folder is made when the connector starts, and the card walks you through first setup; plainer text and buttons in game; the card sits under the minimap by default; right-click skips a step; the target button no longer clears your target or puts a skull up in a group; the nearby ping fires once per step and never in dungeons; loading screens no longer move your arrow.
 - **0.6.1** (18 Dec 2026): rotation review for every role: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and loose enemies for tanks; idle time split into waiting for energy or rage versus idle with enough; best attempt judged by HPS for healers and damage taken for tanks. Legwork ticks Advanced Combat Logging when it turns the log on.
 - **0.6.0** (18 Dec 2026): rotation review from the combat log (`combat_review`, Review my rotation prompt): casts per minute, idle global cooldown, auto attack gaps, debuff and buff uptime, damage by ability, deaths, compared with your last and best attempt; combat logging turns itself on in dungeons and raids; daily update check (Legwork's version number on GitHub) shown in game, in the window and by your AI; in-game warning when the addon and connector versions differ.

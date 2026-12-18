@@ -45,6 +45,8 @@ const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
 for (const f of ['manifest.json', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
+// The addon rides along: the connector installs or updates it in the game folder by itself.
+fs.cpSync(path.join(root, 'addon', 'Legwork'), path.join(stage, 'addon', 'Legwork'), { recursive: true, filter: f => !f.endsWith('.DS_Store') });
 run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--silent'], stage);
 const mcpb = path.join(dist, 'legwork.mcpb');
 fs.rmSync(mcpb, { force: true });

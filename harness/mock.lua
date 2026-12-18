@@ -11,7 +11,7 @@ function UnitXPMax() return 5000 end
 function GetMoney() return STATE.money or 1234567 end
 function GetRealZoneText() return STATE.zone end
 function GetSubZoneText() return "" end
-function GetBindLocation() return "Orgrimmar" end
+function GetBindLocation() return STATE.bind or "Orgrimmar" end
 function time() return STATE.now or os.time() end
 function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.4.0" end end
 -- Other addons: STATE.addons = { QuestieDB = "installed", TomTom = "loaded" } by default.
@@ -31,7 +31,7 @@ C_Map = {
   GetBestMapForUnit = function() return STATE.map or 1454 end,
   GetPlayerMapPosition = function() return { GetXY = function() return STATE.x or 0.45, STATE.y or 0.6 end } end,
 }
-local function isDone(id) for _, q in ipairs(STATE.completed) do if q == id then return true end end return false end
+local function isDone(id) if (STATE.flagged or {})[id] then return true end for _, q in ipairs(STATE.completed) do if q == id then return true end end return false end
 C_QuestLog = {
   GetAllCompletedQuestIDs = function() return STATE.completed end,
   IsQuestFlaggedCompleted = isDone,
@@ -132,3 +132,4 @@ function LoggingCombat(on) if on ~= nil then LOGGING = on end return LOGGING end
 CVARS = {}
 function GetCVar(k) return CVARS[k] end
 function SetCVar(k, v) CVARS[k] = tostring(v) end
+function GetFactionInfoByID(id) local v = (STATE.reps or {})[id]; if v then return "Faction " .. id, "", 4, -3000, 3000, v end end

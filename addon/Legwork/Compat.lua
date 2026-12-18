@@ -131,6 +131,22 @@ function C.Reputations()
   return out
 end
 
+-- factionID -> reputation value (Neutral starts at 0). Asks by ID too, so collapsed headers don't hide one.
+function C.RepValues()
+  local out = {}
+  for _, r in ipairs(C.Reputations()) do if r.id then out[r.id] = r.value end end
+  return setmetatable(out, { __index = function(t, id)
+    local v
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+      local f = C_Reputation.GetFactionDataByID(id); v = f and f.currentStanding
+    elseif GetFactionInfoByID then
+      local name, _, _, _, _, value = GetFactionInfoByID(id); v = name and value or nil
+    end
+    rawset(t, id, v or false)
+    return v
+  end })
+end
+
 function C.Skills()
   local out = {}
   if GetNumSkillLines and GetSkillLineInfo then
