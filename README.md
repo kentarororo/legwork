@@ -6,6 +6,15 @@ A World of Warcraft: Forever addon plus an AI connector (works with Claude, Chat
 
 Built with Claude (Dec 2026). Zero hand-written code.
 
+> **Before you start, you need these addons in WoW: Forever**
+>
+> | Addon | Needed? | Why |
+> | --- | --- | --- |
+> | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
+> | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Draws the arrow to each step. Without it, Legwork uses the game's own map pin. |
+>
+> Legwork checks at login and tells you in chat if one is missing. Type `/lw check` any time to see what it found.
+
 ## What's here
 
 | Folder | What it is |
@@ -38,7 +47,7 @@ Download the two files in [`dist/`](dist):
 3. **Restart the game once** (WoW only finds new addon folders at startup), then enable Legwork.
 4. **Sync.** Click the refresh icon on the Legwork card, or type `/lw sync`.
 
-Questie and TomTom must be installed. Legwork reads Questie's own Forever data at runtime, so no quest data is bundled here.
+Questie (for its QuestieDB folder) is required and TomTom is optional; see the box at the top. Legwork reads QuestieDB's Forever data at runtime, so no quest data is bundled here.
 
 **Updating:** replace the `Legwork` folder, then `/reload` (or restart the game if the update says so). Your plans live in `Legwork_Inbox`, which the zip never touches, and a backup is kept in `WTF/Legwork-plans.json`. If plans ever go missing, the extension puts them back.
 
@@ -50,7 +59,7 @@ Questie and TomTom must be installed. Legwork reads Questie's own Forever data a
 - In game: press **Sync**. Click the card for the full list, right-click to skip ahead, click a step to point the arrow there, shift-click to tick a step by hand.
 - **Off track?** Press **Replan** in the list (or `/lw replan`), then tell Claude "replan". It works the plan out again from where you are now.
 - **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
+- `/lw check` says whether QuestieDB and TomTom were found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
 - In Claude desktop, the **Replan** and **What next** prompts do the asking for you.
 
 ## How it works
@@ -89,6 +98,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.3.1** (18 Dec 2026): required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
 - **0.3.0** (18 Dec 2026): plans start where you stand; "Come back at level N" leg for quests you can't take yet; finished quests on the way are added, the rest listed; "hand in my finished quests" goal; repeat quests, item-started quests and quests with no giver handled; drop rates, reputation gates and per-faction corrections from Questie; flight-point travel hints and real zone distances; objective counts and Sync on the card; dungeon entrance ticks itself; closer-step hint; Replan (button, tool and prompts); `/lw lfg`; snapshot refreshes after hand-ins, level-ups and zone changes; a new plan becomes active after Sync; the extension finds the game by itself, creates the inbox, keeps a plan backup and restores it; one version number with a mismatch check; real tests.
 - **0.2.0** (18 Dec 2026): tracker card redesign, arrow follows each step automatically and re-points after loading screens, map-pin fallback.
 - **0.1.1**: fixed an empty snapshot written during reload.

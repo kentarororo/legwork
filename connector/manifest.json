@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ask Claude for the full steps to any WoW Forever goal (quest chain, reward, dungeon prep), worked out from your character's real progress and sent to the game as a checklist with map arrows.",
   "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal in Claude; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. Nothing leaves your computer.",
   "author": {

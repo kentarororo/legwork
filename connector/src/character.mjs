@@ -38,7 +38,7 @@ export function findGameDir(wowPath, { platform = process.platform, defaults } =
     const hit = searchFrom(c);
     if (hit) return hit;
   }
-  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Set your World of Warcraft folder in the Legwork extension settings, and make sure Questie is installed.`);
+  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Set your World of Warcraft folder in the Legwork extension settings, and make sure Questie is installed for Forever (it brings the QuestieDB folder Legwork reads; Questie can stay switched off in game).`);
 }
 
 export function paths(gameDir) {

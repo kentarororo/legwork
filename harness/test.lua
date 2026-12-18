@@ -40,7 +40,7 @@ do
   local ns = boot(char(), nil, nil)
   local snap = ns.Snapshot.Take()
   check("snapshot has completed quests", snap.completed == "100", snap.completed)
-  check("snapshot records addon version", snap.addonVersion == "0.3.0", snap.addonVersion)
+  check("snapshot records addon version", snap.addonVersion == "0.3.1", snap.addonVersion)
   check("snapshot has position", snap.map == 1447 and snap.x == 0.40)
   MOCK.completed = {}; MOCK.bags = {}; MOCK.money = 0
   snap = ns.Snapshot.Take()
@@ -168,6 +168,27 @@ do
   check("empty card", LegworkBar.leg:GetText() == "NO PLAN YET")
   for _, c in ipairs({ "", "next", "skip", "goal x", "lfg", "replan", "sync", "reset", "help" }) do SlashCmdList.LEGWORK(c) end
   check("survives commands", true)
+end
+
+-- 10. Missing addons are named upfront: QuestieDB every login, TomTom once a day; /lw check lists both.
+do
+  local lines = {}
+  local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
+  local function has(word) for _, l in ipairs(lines) do if l:find(word, 1, true) then return true end end return false end
+  local st = char(); st.addons = { TomTom = "missing" }  -- neither installed
+  local ns = boot(st, nil, nil); capture()
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("warns QuestieDB missing", has("QuestieDB is missing"))
+  check("tips TomTom missing", has("TomTom isn't installed"))
+  capture(); ns.CheckDeps(false)
+  check("TomTom tip not repeated same day", not has("TomTom"))
+  check("QuestieDB warning repeats", has("QuestieDB is missing"))
+  st.addons = { QuestieDB = "installed", TomTom = "loaded" }
+  capture(); ns.CheckDeps(false)
+  check("silent when all present", #lines == 0, #lines)
+  capture(); SlashCmdList.LEGWORK("check")
+  check("/lw check lists both", has("QuestieDB installed") and has("TomTom loaded"))
+  print = say
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

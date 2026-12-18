@@ -1,6 +1,16 @@
 # Legwork setup guide, step by step
 
-About 10 minutes. You need **World of Warcraft: Forever** with **Questie** and **TomTom** installed, and one AI app from step 3.
+About 10 minutes. You need **World of Warcraft: Forever** and one AI app from step 3, plus:
+
+> **Before you start, you need these addons in WoW: Forever**
+>
+> | Addon | Needed? | Why |
+> | --- | --- | --- |
+> | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
+> | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Draws the arrow to each step. Without it, Legwork uses the game's own map pin. |
+>
+> Legwork checks at login and tells you in chat if one is missing. Type `/lw check` any time to see what it found.
+
 
 ![How it works](img/how.png)
 
@@ -14,7 +24,7 @@ From [`dist/`](../dist) download:
 ## 2. Install the addon
 
 1. Unzip `Legwork-addon.zip`. You get a folder called `Legwork`.
-2. Move it into your Forever AddOns folder, next to `Questie` and `TomTom`:
+2. Move it into your Forever AddOns folder, next to `Questie`, `QuestieDB` and (if you use it) `TomTom`:
    - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 3. Updating? Replace the old `Legwork` folder. Leave `Legwork_Inbox` alone: that's where your plans live (there's a backup too).
@@ -99,7 +109,9 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 
 | Problem | Fix |
 | --- | --- |
-| "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed. |
+| "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
+| In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
+| No arrow, only a map pin | TomTom isn't installed or is switched off. It's optional; install it for the arrow. `/lw check` shows what Legwork found. |
 | No card in game | Restart the game fully, and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |

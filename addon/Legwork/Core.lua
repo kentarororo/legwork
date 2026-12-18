@@ -1,6 +1,6 @@
 -- Legwork: events, slash commands and Sync.
 local ADDON, ns = ...
-local P, S, UI = ns.Plan, ns.Snapshot, ns.UI
+local P, S, UI, C = ns.Plan, ns.Snapshot, ns.UI, ns.C
 
 function ns.Sync()
   if InCombatLockdown() then print("|cffffd14dLegwork:|r can't sync in combat."); return end
@@ -40,6 +40,31 @@ local function refreshSoon()
   C_Timer.After(0.5, function() pending = false; UI.Refresh() end)
 end
 
+-- What Legwork needs from other addons. QuestieDB is required: the connector reads its quest
+-- data from the AddOns folder (it can stay switched off in game). TomTom is optional: it draws the arrow.
+local L = "|cffffd14dLegwork:|r "
+function ns.CheckDeps(always)
+  local db, tt = C.AddonState("QuestieDB"), C.AddonState("TomTom")
+  local out = {}
+  if db == "missing" then
+    out[#out + 1] = "|cffff6060QuestieDB is missing.|r Plans can't be made without it: the AI reads its quest data. " ..
+      "Install Questie from CurseForge (QuestieDB comes with it), then restart the game. It can stay switched off in game."
+    UI.Toast("Legwork needs QuestieDB. Install Questie (QuestieDB comes with it).")
+  elseif always then
+    out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
+  end
+  local today = date and date("%Y-%m-%d") or ""
+  if tt ~= "loaded" and (always or LegworkDB.tomtomTip ~= today) then
+    LegworkDB.tomtomTip = today
+    out[#out + 1] = (tt == "installed" and "TomTom is switched off" or "TomTom isn't installed") ..
+      ", so steps show as a map pin instead of an arrow. Optional, but the arrow is nicer: get TomTom from CurseForge."
+  elseif always and tt == "loaded" then
+    out[#out + 1] = "TomTom loaded. The arrow points to each step."
+  end
+  for _, line in ipairs(out) do print(L .. line) end
+  return db, tt
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(self, event, ...)
@@ -58,6 +83,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     UI.Refresh(true)
     -- Quest, money and bag data can lag behind PLAYER_LOGIN, so wait a moment.
     C_Timer.After(5, function() S.Take() end)
+    -- Say upfront if an addon Legwork needs is missing.
+    C_Timer.After(6, function() ns.CheckDeps(false) end)
     -- TomTom finishes setting up after login; point the arrow again once it's ready.
     C_Timer.After(3, function() UI.Refresh(true) end)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
@@ -95,9 +122,10 @@ SlashCmdList.LEGWORK = function(msg)
     print("|cffffd14dLegwork:|r no plan matching '" .. rest .. "'.")
   elseif cmd == "replan" then ns.Replan()
   elseif cmd == "lfg" then ns.LFG()
+  elseif cmd == "check" then ns.CheckDeps(true)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r position reset after next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (open), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw lfg")
+    print("|cffffd14dLegwork:|r /lw (open), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw lfg, /lw check")
   end
 end

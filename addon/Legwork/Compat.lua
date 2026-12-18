@@ -170,6 +170,20 @@ function C.AddonVersion()
   return get and get("Legwork", "Version") or nil
 end
 
+-- Is another addon here? "loaded", "installed" (in the AddOns folder but switched off), "missing" or "unknown".
+function C.AddonState(name)
+  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  if isLoaded then
+    local ok, l = pcall(isLoaded, name)
+    if ok and l then return "loaded" end
+  end
+  local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+  if not info then return "unknown" end
+  local ok, n, _, _, _, reason = pcall(info, name)
+  if not ok or not n or reason == "MISSING" then return "missing" end
+  return "installed"
+end
+
 -- Name of the instance the player is in, if any.
 function C.InstanceName()
   if not IsInInstance then return nil end

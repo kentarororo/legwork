@@ -13,7 +13,18 @@ function GetRealZoneText() return STATE.zone end
 function GetSubZoneText() return "" end
 function GetBindLocation() return "Orgrimmar" end
 function time() return STATE.now or os.time() end
-function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.3.0" end end
+function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.3.1" end end
+-- Other addons: STATE.addons = { QuestieDB = "installed", TomTom = "loaded" } by default.
+local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", TomTom = "loaded" })[n]) or "missing" end
+C_AddOns = {
+  IsAddOnLoaded = function(n) return addonState(n) == "loaded" end,
+  GetAddOnInfo = function(n)
+    local st = addonState(n)
+    return n, n, "", st ~= "missing", st == "missing" and "MISSING" or (st == "installed" and "DISABLED" or nil)
+  end,
+  GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.3.1" end end,
+}
+function date(fmt) return os.date(fmt, STATE.now or os.time()) end
 function IsInInstance() return STATE.instance ~= nil end
 function GetInstanceInfo() return STATE.instance end
 C_Map = {
