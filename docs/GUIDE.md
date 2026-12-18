@@ -73,7 +73,7 @@ Where to put that, by app:
 }
 ```
 
-(`env` is optional when the game is in the usual folder.) With LM Studio and a local model, everything runs on your computer with no account at all, but smaller models are worse at following long quest chains.
+(`env` is optional when the game is in the usual folder.) If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) into its custom instructions or system prompt. With LM Studio and a local model, everything runs on your computer with no account at all, but smaller models are worse at following long quest chains.
 
 ## 4. First Sync
 

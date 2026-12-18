@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { VERSION } from '../connector/src/version.mjs';
+import { INSTRUCTIONS } from '../connector/src/instructions.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dist = path.join(root, 'dist');
@@ -18,6 +19,20 @@ const bad = [['manifest.json', manifest.version], ['package.json', pkg.version],
 if (bad.length) { console.error(`Version mismatch with ${VERSION}: ${bad.map(([f, v]) => `${f} says ${v}`).join(', ')}`); process.exit(1); }
 
 fs.mkdirSync(dist, { recursive: true });
+
+// Paste-in instructions for AI apps that don't hand an MCP server's own instructions to the model.
+fs.writeFileSync(path.join(root, 'docs', 'AGENT-INSTRUCTIONS.md'), `# Legwork: instructions for your AI app
+
+Most MCP apps pass these to the model automatically when Legwork connects. If yours doesn't (it answers
+without calling the Legwork tools, or doesn't save the plan), paste the text below into the app's custom
+instructions, project instructions, system prompt or \`AGENTS.md\`.
+
+Generated from \`connector/src/instructions.mjs\` by the build (Legwork ${VERSION}).
+
+\`\`\`text
+${INSTRUCTIONS}
+\`\`\`
+`);
 
 // Addon zip: the Legwork folder only. The connector creates Legwork_Inbox (where your plans live)
 // itself, so replacing folders on an update can never wipe your plans.

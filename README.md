@@ -30,7 +30,7 @@ Built with Claude (Dec 2026). Zero hand-written code.
 | App | Setup |
 | --- | --- |
 | Claude desktop | Double-click `legwork.mcpb`. Nothing else to set. |
-| ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio | Add it as a local MCP server: `node /path/to/legwork/server.mjs` ([how](docs/GUIDE.md#any-other-app-chatgpt-desktop-codex-gemini-cli-cursor-vs-code-lm-studio)) |
+| ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio, any MCP app | Add it as a local MCP server: `node /path/to/legwork/server.mjs` ([how](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app)) |
 
 **Step-by-step setup with pictures: [docs/GUIDE.md](docs/GUIDE.md).**
 
@@ -43,7 +43,7 @@ Download the two files in [`dist/`](dist):
 1. **Addon.** Unzip `Legwork-addon.zip` and put the `Legwork` folder in your Forever AddOns folder, next to Questie:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
-2. **Connector.** Claude desktop: open `legwork.mcpb` (Settings > Extensions). It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else. Other apps: see the [guide](docs/GUIDE.md).
+2. **Connector.** Claude desktop: open `legwork.mcpb` (Settings > Extensions). It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else. **Any other AI app:** see [Use it with ChatGPT, Codex, Gemini or any MCP app](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) just below.
 3. **Restart the game once** (WoW only finds new addon folders at startup), then enable Legwork.
 4. **Sync.** Click the refresh icon on the Legwork card, or type `/lw sync`.
 
@@ -51,13 +51,56 @@ Questie (for its QuestieDB folder) is required and TomTom is optional; see the b
 
 **Updating:** replace the `Legwork` folder, then `/reload` (or restart the game if the update says so). Your plans live in `Legwork_Inbox`, which the zip never touches, and a backup is kept in `WTF/Legwork-plans.json`. If plans ever go missing, the extension puts them back.
 
+## Use it with ChatGPT, Codex, Gemini or any MCP app
+
+Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server. Any AI app that can run a **local (stdio) MCP server** can use it, with the same tools as in Claude. No Claude account or paid plan needed.
+
+**You need:** [Node.js](https://nodejs.org) 18 or newer.
+
+1. Download `dist/legwork.mcpb`, rename it to `legwork.zip` and unzip it to a folder you'll keep, e.g. `~/legwork`. Everything it needs is inside (no `npm install`).
+2. In your AI app, add a local MCP server:
+   - **Command:** `node`
+   - **Argument:** `/full/path/to/legwork/server.mjs`
+   - **Environment (only if the game isn't in the usual folder):** `LEGWORK_WOW_PATH=/path/to/World of Warcraft`
+3. Restart the app and check it lists the Legwork tools (`get_character`, `resolve_goal`, `save_plan`, ...).
+
+| App | Where to add it |
+| --- | --- |
+| ChatGPT desktop | Settings > MCP servers > Add server > **STDIO**. Command `node`, argument the `server.mjs` path. |
+| Codex CLI | `codex mcp add legwork -- node /full/path/to/legwork/server.mjs` |
+| Gemini CLI | `~/.gemini/settings.json`, block below |
+| Cursor, VS Code, Windsurf, LM Studio, Claude Code, others | the app's MCP config (`mcp.json` or similar), block below |
+
+```json
+{
+  "mcpServers": {
+    "legwork": {
+      "command": "node",
+      "args": ["/full/path/to/legwork/server.mjs"],
+      "env": { "LEGWORK_WOW_PATH": "/Applications/World of Warcraft" }
+    }
+  }
+}
+```
+
+**What to say.** Claude desktop has built-in Replan and What next buttons; in other apps just type it:
+
+- *"Use Legwork. My character wants to run Blackmaw Hold. What do I need first? Save the plan."*
+- *"Use Legwork: what should I do next?"*
+- *"Use Legwork to replan my current goal from where I am now."* (after pressing Replan in game)
+- *"Run the Legwork doctor."* if anything fails.
+
+The connector sends the AI its own instructions when it connects. If your app ignores them (it answers without calling the Legwork tools, or doesn't save the plan), paste [docs/AGENT-INSTRUCTIONS.md](docs/AGENT-INSTRUCTIONS.md) into its custom instructions, system prompt or `AGENTS.md`. Then press **Sync** in game to get the plan. Models that handle tool calls well (GPT-5 class, Gemini Pro, Claude) do best; small local models can lose track of long quest chains.
+
+Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
+
 ## Use
 
 ![The card](docs/img/card.png)
 
-- In Claude: "My hunter wants to run Blackmaw Hold. What do I need first?" Claude lists the steps and saves the plan.
+- In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan.
 - In game: press **Sync**. Click the card for the full list, right-click to skip ahead, click a step to point the arrow there, shift-click to tick a step by hand.
-- **Off track?** Press **Replan** in the list (or `/lw replan`), then tell Claude "replan". It works the plan out again from where you are now.
+- **Off track?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan". It works the plan out again from where you are now.
 - **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
 - `/lw check` says whether QuestieDB and TomTom were found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
 - In Claude desktop, the **Replan** and **What next** prompts do the asking for you.
@@ -98,7 +141,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
-- **0.3.1** (18 Dec 2026): required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
+- **0.3.1** (18 Dec 2026): README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
 - **0.3.0** (18 Dec 2026): plans start where you stand; "Come back at level N" leg for quests you can't take yet; finished quests on the way are added, the rest listed; "hand in my finished quests" goal; repeat quests, item-started quests and quests with no giver handled; drop rates, reputation gates and per-faction corrections from Questie; flight-point travel hints and real zone distances; objective counts and Sync on the card; dungeon entrance ticks itself; closer-step hint; Replan (button, tool and prompts); `/lw lfg`; snapshot refreshes after hand-ins, level-ups and zone changes; a new plan becomes active after Sync; the extension finds the game by itself, creates the inbox, keeps a plan backup and restores it; one version number with a mismatch check; real tests.
 - **0.2.0** (18 Dec 2026): tracker card redesign, arrow follows each step automatically and re-points after loading screens, map-pin fallback.
 - **0.1.1**: fixed an empty snapshot written during reload.
