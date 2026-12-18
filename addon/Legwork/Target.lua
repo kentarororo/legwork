@@ -1,0 +1,93 @@
+-- Legwork: one button (and a key you can bind) that targets the current step's NPC or mob.
+-- Addons can't target for you; a secure macro button can, when you press it. The macro text can
+-- only change out of combat, so a change made in combat waits for combat to end.
+local ADDON, ns = ...
+local T = {}
+ns.Target = T
+
+local btn, wanted, applied, names = nil, nil, false, {}
+local BINDING = "CLICK LegworkTargetButton:LeftButton"
+_G.BINDING_HEADER_LEGWORK = "Legwork"
+_G["BINDING_NAME_" .. BINDING] = "Target this step's NPC or mob"
+
+function T.Key()
+  local k = GetBindingKey and GetBindingKey(BINDING)
+  return k
+end
+
+-- The button hangs off the card's right edge but is parented to UIParent and placed by position,
+-- so the card itself never becomes protected (it can still move and resize in combat).
+local card
+function T.Build(c)
+  card = c
+  btn = CreateFrame("Button", "LegworkTargetButton", UIParent, "SecureActionButtonTemplate")
+  btn:SetSize(22, 22)
+  btn:SetFrameStrata("MEDIUM")
+  if btn.RegisterForClicks then btn:RegisterForClicks("AnyUp", "AnyDown") end
+  btn:SetAttribute("type", "macro")
+  btn.icon = btn:CreateTexture(nil, "ARTWORK")
+  btn.icon:SetAllPoints(true)
+  btn.icon:SetTexture("Interface\\Icons\\Ability_Hunter_MarkedForDeath")
+  btn:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("Target: " .. table.concat(names, ", "), 1, 0.82, 0.3)
+    local k = T.Key()
+    GameTooltip:AddLine(k and ("Key: " .. k) or "Bind a key: Options > Keybindings > AddOns > Legwork", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  btn:Hide()
+  return btn
+end
+
+-- step.tg: names to target, from the connector. step.kind "do" means mobs to kill: mark them with a skull.
+function T.Set(step)
+  names = {}
+  local seen = {}
+  for _, n in ipairs(step and not step._done and step.tg or {}) do
+    if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; names[#names + 1] = n end
+  end
+  if #names == 0 then wanted = nil
+  else
+    local lines = { "/cleartarget" }
+    for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
+    if step.kind == "do" or step.kind == "item" then lines[#lines + 1] = "/tm !8" end
+    wanted = table.concat(lines, "\n")
+  end
+  T.Apply()
+end
+
+function T.Apply()
+  if not btn then return end
+  if InCombatLockdown and InCombatLockdown() then T.pending = true; return end
+  T.pending = false
+  if wanted ~= applied then btn:SetAttribute("macrotext", wanted or ""); applied = wanted end
+  local show = wanted and card and card:IsShown() and card:GetRight() and card:GetTop()
+  if show then
+    btn:ClearAllPoints()
+    btn:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", card:GetRight() + 4, card:GetTop() - 4)
+    btn:Show()
+  else
+    btn:Hide()
+  end
+end
+
+function T.Names() return names end
+
+-- Heads-up when one of the step's targets comes into view (out of combat only).
+local lastSeen = {}
+function T.OnNameplate(unit)
+  if #names == 0 or (InCombatLockdown and InCombatLockdown()) then return end
+  local ok, n = pcall(UnitName, unit)
+  if not ok or type(n) ~= "string" then return end
+  for _, want in ipairs(names) do
+    if n == want and (time() - (lastSeen[n] or 0)) > 60 then
+      lastSeen[n] = time()
+      local k = T.Key()
+      print("|cffffd14dLegwork:|r " .. n .. " is nearby. " .. (k and ("Press " .. k .. " to target it.") or "Click the target icon on the card to target it."))
+      if PlaySound and SOUNDKIT and SOUNDKIT.MAP_PING then pcall(PlaySound, SOUNDKIT.MAP_PING) end
+      return n
+    end
+  end
+end

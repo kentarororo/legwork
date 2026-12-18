@@ -13,7 +13,7 @@ function GetRealZoneText() return STATE.zone end
 function GetSubZoneText() return "" end
 function GetBindLocation() return "Orgrimmar" end
 function time() return STATE.now or os.time() end
-function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.3.1" end end
+function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.4.0" end end
 -- Other addons: STATE.addons = { QuestieDB = "installed", TomTom = "loaded" } by default.
 local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", TomTom = "loaded" })[n]) or "missing" end
 C_AddOns = {
@@ -22,7 +22,7 @@ C_AddOns = {
     local st = addonState(n)
     return n, n, "", st ~= "missing", st == "missing" and "MISSING" or (st == "installed" and "DISABLED" or nil)
   end,
-  GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.3.1" end end,
+  GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.4.0" end end,
 }
 function date(fmt) return os.date(fmt, STATE.now or os.time()) end
 function IsInInstance() return STATE.instance ~= nil end
@@ -51,8 +51,32 @@ function IsQuestFlaggedCompleted(id) return isDone(id) end
 function NumTaxiNodes() return #(STATE.taxi or {}) end
 function TaxiNodeName(i) return STATE.taxi[i][1] end
 function TaxiNodeGetType(i) return STATE.taxi[i][2] end
-function InCombatLockdown() return false end
+function InCombatLockdown() return STATE.combat == true end
 NUM_BAG_SLOTS = 4
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function UnitName(u) if u == "player" then return STATE.name end return (STATE.units or {})[u] end
+function GetBindingKey(cmd) return (STATE.bindings or {})[cmd] end
+-- World coordinates: every map is a 10000-yard square placed by STATE.mapOrigin[map] (default 0,0), continent 1.
+function CreateVector2D(x, y) return { x = x, y = y, GetXY = function(self) return self.x, self.y end } end
+C_Map.GetWorldPosFromMapPos = function(map, v)
+  local o = (STATE.mapOrigin or {})[map] or { 0, 0, 1 }
+  return o[3] or 1, CreateVector2D(o[1] + v.x * 10000, o[2] + v.y * 10000)
+end
+C_Map.GetMapChildrenInfo = function() return {} end
+-- Flight map: STATE.taxiNodes = { { nodeID, name, state, slotIndex, x, y } }
+function GetTaxiMapID() return 1414 end
+C_TaxiMap = { GetAllTaxiNodes = function()
+  local out = {}
+  for _, n in ipairs(STATE.taxiNodes or {}) do
+    out[#out + 1] = { nodeID = n[1], name = n[2], state = n[3], slotIndex = n[4], position = CreateVector2D(n[5], n[6]) }
+  end
+  return out
+end }
+HOOKS = {}
+function hooksecurefunc(name, fn) HOOKS[name] = fn end
+function TakeTaxiNode(slot) if HOOKS.TakeTaxiNode then HOOKS.TakeTaxiNode(slot) end end
+C_Container.GetItemCooldown = function(id) local cd = STATE.hearthCd; if cd then return cd[1], cd[2], 1 end return 0, 0, 1 end
+function GetItemCooldown(id) return C_Container.GetItemCooldown(id) end
 
 -- Serializer in the style the game writes SavedVariables.
 local function ser(v, ind)

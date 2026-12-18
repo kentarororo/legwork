@@ -9,8 +9,9 @@ import { QuestieDB } from './src/db.mjs';
 import { INSTRUCTIONS } from './src/instructions.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
+import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
 import { findGameDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
-import { loadDropRates, loadFactionFixes } from './src/extras.mjs';
+import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon } from './src/inbox.mjs';
 import { VERSION } from './src/version.mjs';
 
@@ -24,7 +25,7 @@ function ctx() {
   const p = paths(game);
   const db = new QuestieDB(p.toc);
   const zones = new Zones(p.questieDb);
-  const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb) };
+  const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb), rxpFlights: loadRxpFlightTimes(path.dirname(p.questieDb)) };
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
   state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0 };
@@ -124,6 +125,7 @@ server.registerTool('resolve_goal', {
   const { game } = ctx();
   const ch = loadCharacter(game, character);
   const r = resolve(goal, kind, ch);
+  appendLog(ctx().p, { e: 'resolve', goal: String(goal).slice(0, 120), kind, steps: r.steps.length, gaps: (r.dataGaps || []).slice(0, 10), travel: r.steps.filter(x => x.kind === 'travel').length });
   return summary(r, ch, keepDraft(r, ch, { goal, kind }));
 }));
 
@@ -150,11 +152,11 @@ server.registerTool('item_sources', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'level', 'skill', 'zone', 'near', 'manual', 'all']);
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'level', 'skill', 'zone', 'near', 'continent', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
-  for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r']) if (typeof t[k] === 'number') out[k] = t[k];
+  for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
   if (t.t === 'all') out.of = (t.of || []).slice(0, 8).map(cleanTest);
   return out;
@@ -166,6 +168,9 @@ function cleanStep(s, i) {
   if (s.leg) out.leg = String(s.leg).slice(0, 60);
   if (s.group) out.group = true;
   if (s.travel) out.travel = String(s.travel).slice(0, 60);
+  if (s.kind) out.kind = String(s.kind).slice(0, 12);
+  if (s.mode) out.mode = String(s.mode).slice(0, 12);
+  if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 4).map(n => n.slice(0, 60));
   if (typeof s.q === 'number') out.q = s.q;
   if (Array.isArray(s.pre) && s.pre.length) out.pre = s.pre.filter(n => typeof n === 'number').slice(0, 10);
   if (s.wp && s.wp.m && s.wp.x >= 0 && s.wp.x <= 1 && s.wp.y >= 0 && s.wp.y <= 1) out.wp = { m: Number(s.wp.m), x: Number(s.wp.x), y: Number(s.wp.y), title: s.wp.title ? String(s.wp.title).slice(0, 60) : undefined };
@@ -186,8 +191,9 @@ function storePlan(s, charKey, plan) {
 const StepSchema = z.object({
   id: z.string().optional(), text: z.string(), why: z.string().optional(), leg: z.string().optional(), group: z.boolean().optional(),
   done: z.object({ t: z.string(), id: z.number().optional(), n: z.number().optional(), name: z.string().optional(), map: z.number().optional(),
-    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), inst: z.string().optional(), of: z.array(z.any()).optional() }).optional(),
+    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), of: z.array(z.any()).optional() }).optional(),
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
+  kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
 });
 
@@ -209,6 +215,7 @@ server.registerTool('save_plan', {
   const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
   if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, edited: steps ? true : undefined };
   const r = storePlan(s, charKey, plan);
+  appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, draftSteps: d?.steps?.length, edited: !!steps });
   return {
     saved: plan.goal, character: charKey, steps: list.length, withArrows: list.filter(x => x.wp).length,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
@@ -234,6 +241,7 @@ server.registerTool('replan', {
   const plan = { id: old.id, goal: old.goal, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: old.src.goal, kind: old.src.kind } };
   const w = storePlan(s, ch.key, plan);
   const was = (old.steps || []).length;
+  appendLog(s.p, { e: 'replan', plan: plan.id, goal: plan.goal, steps: list.length, before: was });
   return {
     replanned: plan.goal, character: ch.key, where: [ch.zone, ch.subzone].filter(Boolean).join(' / '), snapshot: ago(ch.time),
     steps: list.length, before: was, firstSteps: list.slice(0, 5).map(x => x.text),
@@ -279,6 +287,26 @@ server.registerTool('archive_plan', {
   return `Removed ${plan_id}. Sync in game to update.`;
 }));
 
+server.registerTool('feedback_report', {
+  title: 'Make a feedback report',
+  description: 'Builds a report of how the player\'s recent plans went (which steps ticked themselves, were ticked by hand, skipped or noted with /lw note, time per step, flights flown, goals asked), without the character\'s name or realm. Saves it to WTF/Legwork-feedback.md and returns it with a link to share it as a GitHub issue. Use when the player says something was wrong, wants to send feedback, or asks for a report. Nothing is sent anywhere: the player decides whether to share it.',
+  inputSchema: { days: z.number().optional().describe('How many days back (default 7)'), character: z.string().optional() },
+}, wrap(({ days = 7, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const { inbox } = readInbox(s.p);
+  const plans = plansOf(inbox, ch.key);
+  const nodes = ch.taxiNodes ? Object.keys(ch.taxiNodes).length : 0;
+  const info = {
+    connector: VERSION, questie: s.db.version,
+    travel: (nodes ? `flight network recorded (${nodes} points, ${ch.taxiIds.length} known)` : 'flight network not recorded yet') +
+      `; ${Object.keys(ch.flightTimes || {}).length} own flight times` + (s.extras.rxpFlights ? '; RestedXP flight times available' : ''),
+  };
+  const text = buildReport({ ch, plans, log: readLog(s.p), info, days: Math.max(1, Math.min(60, days)) });
+  fs.writeFileSync(reportPath(s.p), text);
+  return { saved: reportPath(s.p), share: ISSUE_URL, howToShare: 'Open the link, paste the report into the form and submit. Nothing is sent unless the player does this.', report: text };
+}));
+
 server.registerTool('doctor', {
   title: 'Check the setup',
   description: 'Checks the WoW folder, Questie data, both Legwork addon folders, TomTom, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
@@ -292,6 +320,7 @@ server.registerTool('doctor', {
     const sample = s.db.quest(s.db.ids('Quest')[0]);
     if (!sample || typeof sample.name !== 'string') r.questieData = `PROBLEM: Questie's data format looks different (first quest reads as ${JSON.stringify(sample).slice(0, 80)}). Legwork may need an update.`;
     r.questieExtras = `${s.extras.drops.size} items with drop rates, ${s.extras.fixes.count} faction corrections`;
+    r.flightTimes = s.extras.rxpFlights ? `RestedXP installed: using its ${s.extras.rxpFlights.size} flight times, plus your own` : 'from your own flights (learned as you fly) and estimates';
     const toc = addonTocVersion(s.game);
     r.legworkAddon = toc ? `installed, version ${toc}` : 'MISSING: copy the Legwork folder into Interface/AddOns';
     const created = ensureInboxAddon(s.p);
@@ -314,6 +343,11 @@ server.registerPrompt('replan', {
   title: 'Replan my goal',
   description: 'Work out my active Legwork plan again from where my character is now.',
 }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Replan my active Legwork goal from where my character is now: call get_character, then replan, and tell me the first few steps.' } }] }));
+
+server.registerPrompt('feedback', {
+  title: 'Send feedback',
+  description: 'Make a report of how my recent Legwork plans went, to share with the developer.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Something in my Legwork plans could be better. Call feedback_report, show me the "Steps to look at" part, and give me the link to share the full report.' } }] }));
 
 server.registerPrompt('what_next', {
   title: 'What should I do next?',

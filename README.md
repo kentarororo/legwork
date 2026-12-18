@@ -107,7 +107,26 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - **Off track?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan". It works the plan out again from where you are now.
 - **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
 - `/lw check` says whether QuestieDB and TomTom were found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- In Claude desktop, the **Replan** and **What next** prompts do the asking for you.
+- In Claude desktop, the **Replan**, **What next** and **Send feedback** prompts do the asking for you.
+
+### Getting around: flights, Hearthstone, boats
+
+Legwork adds travel steps only where they beat going over land: **"Fly from Crossroads to Splintertree Post"**, **"Use your Hearthstone"**, or **"Travel to Kalimdor (boat or zeppelin)"**. The arrow points at the flight master you leave from, and the step ticks when you land.
+
+- **Open any flight map once** after installing (talk to a flight master), then Sync. That records every flight point and which ones you know. Until then, flights are estimated from Questie's flight masters where it can tell them apart.
+- **Flight times get real as you fly:** each flight you take is timed and used next time. If you have **RestedXP Guides** installed, Legwork also reads its flight times from your install.
+- It compares flying, riding (your Riding skill sets the speed) and your Hearthstone (only when it's off cooldown and lands near the next stop), and picks the quickest. Times are estimates.
+
+### Target button
+
+When a step has an NPC to talk to or mobs to kill, a small target icon appears next to the card. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them; mobs to kill also get a skull. Legwork also tells you in chat when one comes into view. Addons can't target on their own: the button works because you press it.
+
+### Help improve Legwork
+
+Legwork keeps a small play log on your computer: which steps ticked themselves, which you ticked by hand or skipped, and how long each took. Nothing is sent anywhere.
+
+- Something wrong with a step? Type **`/lw note <what went wrong>`** in game, e.g. `/lw note the NPC isn't here`.
+- When you want to send it, ask your AI for a **"Legwork feedback report"** (Claude desktop: the **Send feedback** prompt). It shows the steps worth a look, saves the report to `WTF/Legwork-feedback.md` and gives you a link to [open a feedback issue](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml). The report leaves out your character's name and realm; read it before you post it.
 
 ## How it works
 
@@ -145,7 +164,9 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 ## Known gaps
 
 - Bank items are only known after you open your bank once; flight points after you open a flight map once.
-- Until your first Sync with 0.3.0, zone order across zones is a guess (the world map geometry comes from the game at Sync).
+- Until your first Sync with 0.3.0 or later, zone order across zones is a guess (the world map geometry comes from the game at Sync).
+- Travel times are estimates until you've flown a route. Boats and zeppelins aren't routed: the step just says which continent to get to.
+- The route order is chosen by distance; flights are then added where they help. It doesn't yet reorder stops around flight paths.
 - Routes are a good order, not a provably shortest one.
 - Questie has no giver for a few quests; those show as an optional "look out for it" step.
 
@@ -155,6 +176,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.4.0** (18 Dec 2026): travel steps (fly between known flight points, Hearthstone, boat or zeppelin) chosen by real flight network, learned flight times (and RestedXP's, if installed), Riding speed and Hearthstone cooldown; target button with a bindable key and a heads-up when a target is in view; local play log, `/lw note`, and a shareable feedback report (`feedback_report` tool, Send feedback prompt, GitHub issue form).
 - **0.3.1** (18 Dec 2026): install by dragging the `.mcpb` onto Claude's Extensions page (double-click doesn't work on every Windows install); direct download links and the full Sync, ask, Sync loop in the README; a wrong game-folder setting no longer picks up another install next to it; README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
 - **0.3.0** (18 Dec 2026): plans start where you stand; "Come back at level N" leg for quests you can't take yet; finished quests on the way are added, the rest listed; "hand in my finished quests" goal; repeat quests, item-started quests and quests with no giver handled; drop rates, reputation gates and per-faction corrections from Questie; flight-point travel hints and real zone distances; objective counts and Sync on the card; dungeon entrance ticks itself; closer-step hint; Replan (button, tool and prompts); `/lw lfg`; snapshot refreshes after hand-ins, level-ups and zone changes; a new plan becomes active after Sync; the extension finds the game by itself, creates the inbox, keeps a plan backup and restores it; one version number with a mismatch check; real tests.
 - **0.2.0** (18 Dec 2026): tracker card redesign, arrow follows each step automatically and re-points after loading screens, map-pin fallback.

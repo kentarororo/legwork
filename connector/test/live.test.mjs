@@ -29,7 +29,7 @@ function sandbox() {
     ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 54, ["class"] = "HUNTER", ["classId"] = 3,
     ["race"] = "Windshaper Skyborne", ["raceId"] = 96, ["faction"] = "Horde", ["time"] = ${Math.floor(Date.now() / 1000)},
     ["map"] = 1449, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Un'Goro Crater", ["completed"] = "", ["money"] = 1000000,
-    ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "0.3.1",
+    ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "0.4.0",
     ["taxi"] = { "Valormok, Azshara", "Thunder Bluff, Mulgore" },
   } },
 }

@@ -16,7 +16,7 @@ local function boot(state, inbox, saved)
   LegworkDB = saved
   Legwork_Inbox = inbox
   local ns = {}
-  for _, f in ipairs({ "Compat.lua", "Snapshot.lua", "Plan.lua", "UI.lua", "Core.lua" }) do assert(loadfile(dir .. "/" .. f))("Legwork", ns) end
+  for _, f in ipairs({ "Compat.lua", "Snapshot.lua", "Journal.lua", "Plan.lua", "Target.lua", "UI.lua", "Core.lua" }) do assert(loadfile(dir .. "/" .. f))("Legwork", ns) end
   local ev
   for _, f in ipairs(FRAMES) do if f._scripts.OnEvent then ev = f end end
   ns.fire = function(e, ...) ev._scripts.OnEvent(ev, e, ...) end
@@ -40,7 +40,7 @@ do
   local ns = boot(char(), nil, nil)
   local snap = ns.Snapshot.Take()
   check("snapshot has completed quests", snap.completed == "100", snap.completed)
-  check("snapshot records addon version", snap.addonVersion == "0.3.1", snap.addonVersion)
+  check("snapshot records addon version", snap.addonVersion == "0.4.0", snap.addonVersion)
   check("snapshot has position", snap.map == 1447 and snap.x == 0.40)
   MOCK.completed = {}; MOCK.bags = {}; MOCK.money = 0
   snap = ns.Snapshot.Take()
@@ -189,6 +189,116 @@ do
   capture(); SlashCmdList.LEGWORK("check")
   check("/lw check lists both", has("QuestieDB installed") and has("TomTom loaded"))
   print = say
+end
+
+-- 11. Flight map: the whole network is recorded with world positions, only found points count as known,
+--     and a flight's real time is learned when you land.
+do
+  local st = char({ faction = "Horde", taxiNodes = {
+    { 10, "Here Camp, Zone A", 0, 1, 0.10, 0.20 }, { 11, "Far Post, Zone B", 1, 2, 0.80, 0.50 }, { 12, "Unfound, Zone C", 2, 3, 0.40, 0.40 } } })
+  st.gt = 1000
+  local ns = boot(st, nil, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.fire("TAXIMAP_OPENED")
+  local net = LegworkDB.taxiNodes and LegworkDB.taxiNodes.Horde or {}
+  check("all three points recorded", net[10] and net[11] and net[12], "")
+  check("world position kept", net[11] and net[11].x == 8000 and net[11].y == 5000 and net[11].c == 1, net[11] and net[11].x)
+  local ids = LegworkDB.chars[KEY].taxiIds or {}
+  check("known = here + reachable only", #ids == 2 and ids[1] == 10 and ids[2] == 11, #ids)
+  TakeTaxiNode(2)
+  MOCK.gt = 1000 + 143
+  ns.fire("PLAYER_CONTROL_GAINED")
+  local ft = LegworkDB.flightTimes and LegworkDB.flightTimes.Horde or {}
+  check("flight time learned", ft["10>11"] == 143, ft["10>11"])
+  local j = LegworkDB.journal[KEY]
+  check("flight in the play log", j[#j].e == "flight" and j[#j].secs == 143)
+  MOCK.gt = 2000; ns.fire("PLAYER_CONTROL_GAINED")
+  check("a stray control event records nothing", ft["10>11"] == 143)
+end
+
+-- 12. Hearthstone: where it goes is saved when you set it; the snapshot knows when it's ready.
+do
+  local st = char({ bags = { { 6948, 1 } }, now = 10000 })
+  st.gt = 500; st.hearthCd = { 400, 3600 } -- used 100 s ago
+  local ns = boot(st, nil, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.fire("HEARTHSTONE_BOUND")
+  local hp = LegworkDB.chars[KEY].hearthPos
+  check("hearth spot saved", hp and hp.m == 1447 and hp.c == 1, hp and hp.m)
+  local snap = ns.Snapshot.Take()
+  check("hearth ready time", snap.hearthReady == 10000 + 3500, snap.hearthReady)
+  check("hearth spot carried into new snapshots", snap.hearthPos and snap.hearthPos.m == 1447)
+  check("player world position in snapshot", snap.wc == 1 and snap.wx == 4000, snap.wx)
+end
+
+-- 13. Target button: targets the step's mobs (skull for kills), waits for combat to end, hides when there's nothing.
+do
+  local inbox = { plans = { [KEY] = { plan("hunt", 1000, {
+    { id = "kill", kind = "do", text = "Kill Withermaw", tg = { "Withermaw", "Withermaw Pup" }, done = { t = "manual" } },
+    { id = "talk", kind = "end", text = "Hand in", tg = { "Elder" }, done = { t = "manual" } },
+    { id = "walk", text = "Walk", done = { t = "manual" } },
+  }) } } }
+  local st = char({ bindings = { ["CLICK LegworkTargetButton:LeftButton"] = "T" }, units = { nameplate1 = "Withermaw" } })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local b = LegworkTargetButton
+  local mt = b:GetAttribute("macrotext") or ""
+  check("targets each name", mt:find("/targetexact Withermaw\n", 1, true) and mt:find("/targetexact Withermaw Pup", 1, true), mt)
+  check("skull on kill targets", mt:find("/tm !8", 1, true) ~= nil, mt)
+  check("button shown", b:IsShown())
+  local lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  print = say
+  check("heads-up when a target is in view", lines[1] and lines[1]:find("Withermaw is nearby. Press T", 1, true), lines[1])
+  MOCK.combat = true
+  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  check("no change in combat", (b:GetAttribute("macrotext") or ""):find("Withermaw", 1, true) ~= nil)
+  MOCK.combat = false
+  ns.fire("PLAYER_REGEN_ENABLED")
+  mt = b:GetAttribute("macrotext") or ""
+  check("changed after combat, no skull for an NPC", mt == "/cleartarget\n/targetexact Elder", mt)
+  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  check("hidden when the step has no target", not b:IsShown())
+end
+
+-- 14. Play log: steps done later are logged as auto / by hand / skipped; steps already done at load are not; notes attach to the step.
+do
+  local inbox = { plans = { [KEY] = { plan("log", 1000, {
+    { id = "old", text = "Already done", done = { t = "quest_done", id = 100 } },
+    { id = "auto", text = "Pick up", done = { t = "quest_accepted", id = 7 } },
+    { id = "hand", text = "By hand", done = { t = "manual" } },
+    { id = "skip", text = "Skip me", done = { t = "manual" } },
+  }) } } }
+  local st = char({ now = 5000 })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local j = LegworkDB.journal[KEY]
+  local function last(e) for i = #j, 1, -1 do if j[i].e == e then return j[i] end end end
+  check("plan start logged", last("plan") and last("plan").done == 1)
+  check("pre-done step not logged", last("step") == nil)
+  MOCK.now = 5060
+  MOCK.log = { { id = 7, title = "Pick up", complete = false } }
+  ns.UI.Refresh()
+  check("auto tick logged with time", last("step") and last("step").step == "auto" and last("step").how == "auto" and last("step").secs == 60, last("step") and last("step").secs)
+  SlashCmdList.LEGWORK("note the NPC isn't here")
+  check("note tied to the current step", last("note") and last("note").step == "hand" and last("note").text == "the NPC isn't here", last("note") and last("note").step)
+  ns.Plan.ToggleManual(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  check("hand tick logged", last("step").step == "hand" and last("step").how == "manual")
+  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  check("skip logged", last("step").step == "skip" and last("step").how == "skip")
+end
+
+-- 15. "Travel to Kalimdor" ticks when you arrive on that continent.
+do
+  local inbox = { plans = { [KEY] = { plan("boat", 1000, { { id = "cross", kind = "travel", text = "Travel to Kalimdor", done = { t = "continent", c = 1 } } }) } } }
+  local st = char({ mapOrigin = { [1447] = { 0, 0, 0 } } })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("not there yet", LegworkBar.count:GetText() == "0 / 1")
+  MOCK.mapOrigin = { [1447] = { 0, 0, 1 } }
+  ns.UI.Refresh()
+  check("arrived", LegworkBar.count:GetText() == "1 / 1")
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

@@ -58,3 +58,30 @@ export function loadFactionFixes(questieDbDir) {
   out.count = count;
   return out;
 }
+
+// Lua tables with keys 1..n come back as arrays.
+function luaEntries(v) { return Array.isArray(v) ? v.map((x, i) => [String(i + 1), x]) : Object.entries(v || {}); }
+
+// RestedXP Guides keeps a table of flight times for Forever. If the player has it installed, read it
+// from their own install (nothing of it is copied into Legwork). Returns { Horde: { "from>to": secs }, Alliance: {...} }.
+export function loadRxpFlightTimes(addonsDir) {
+  const file = path.join(addonsDir, 'RXPGuides', 'DB', 'forever', 'flightData.lua');
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  const at = text.indexOf('addon.FPDB');
+  if (at < 0) return null;
+  let parsed;
+  try { parsed = parseAssignments(text.slice(at).replace('addon.FPDB', 'FPDB')).FPDB; } catch { return null; }
+  const out = {};
+  let n = 0;
+  for (const fac of ['Horde', 'Alliance']) {
+    out[fac] = {};
+    for (const [src, dests] of luaEntries(parsed?.[fac])) {
+      for (const [dst, secs] of luaEntries(dests)) {
+        if (dst === 'name' || typeof secs !== 'number') continue;
+        out[fac][`${src}>${dst}`] = secs; n++;
+      }
+    }
+  }
+  return n ? Object.assign(out, { size: n }) : null;
+}

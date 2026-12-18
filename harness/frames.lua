@@ -13,6 +13,10 @@ local function mock(kind)
     if k == "IsShown" then return function(self) return self._shown end end
     if k == "SetShown" then return function(self, v) self._shown = not not v end end
     if k == "GetStringHeight" then return function(self) local _, n = tostring(self._text or ""):gsub("\n", ""); return 12 * (n + 1) end end
+    if k == "SetAttribute" then return function(self, a, v) local at = rawget(self, "_attr") or {}; rawset(self, "_attr", at); at[a] = v end end
+    if k == "GetAttribute" then return function(self, a) local at = rawget(self, "_attr") or {}; return at[a] end end
+    if k == "GetRight" then return function() return 600 end end
+    if k == "GetTop" then return function() return 700 end end
     if k == "GetPoint" then return function() return "TOP", nil, "TOP", 0, -120 end end
     if k:match("^Create") then return function(self, ...) return mock(k) end end
     if k:match("^Get") or k:match("^Is") then return function() return nil end end
@@ -28,7 +32,7 @@ function RaidNotice_AddMessage() end
 SlashCmdList = {}
 RELOADS = 0
 function ReloadUI() RELOADS = RELOADS + 1 end
-function GetTime() return os.time() end
+function GetTime() return MOCK and MOCK.gt or os.time() end
 SHIFT = false
 function IsShiftKeyDown() return SHIFT end
 CHAT = nil

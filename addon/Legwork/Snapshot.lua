@@ -19,6 +19,7 @@ function S.Take()
   local _, classFile, classId = UnitClass("player")
   local raceName, raceFile, raceId = UnitRace("player")
   local map, x, y = C.Position()
+  local wc, wx, wy = C.PlayerWorld()
 
   local log, logList = C.QuestLog(), {}
   for _, q in pairs(log) do logList[#logList + 1] = q end
@@ -36,14 +37,17 @@ function S.Take()
     xp = UnitXP("player"), xpMax = UnitXPMax("player"),
     money = GetMoney(),
     map = map, x = x, y = y,
+    wc = wc, wx = wx, wy = wy,
     zone = GetRealZoneText and GetRealZoneText() or nil,
     subzone = GetSubZoneText and GetSubZoneText() or nil,
     hearth = GetBindLocation and GetBindLocation() or nil,
+    hearthReady = C.HearthReadyAt(),
+    hearthPos = old.hearthPos,
     completed = table.concat(C.CompletedQuests(), ","),
     log = logList,
     bags = C.ScanBags(C.CarriedBags()),
     bank = old.bank, bankTime = old.bankTime,
-    taxi = old.taxi,
+    taxi = old.taxi, taxiIds = old.taxiIds,
     addonVersion = C.AddonVersion(),
     reps = C.Reputations(),
     skills = C.Skills(),
@@ -70,21 +74,76 @@ function S.TakeWorld()
   if next(rects) then d.world, d.worldVersion = rects, v end
 end
 
--- Called while the flight map is open.
+-- Called while the flight map is open. Records the flight points this character knows and,
+-- account-wide per faction, where every flight point is (the connector plans flights with it).
+local slotToId, hereNode = {}, nil
 function S.TakeTaxi()
-  local nodes = C.KnownTaxi()
-  if #nodes == 0 then return end
   local d = db()
   local key = C.CharKey()
   d.chars[key] = d.chars[key] or {}
+  local ch = d.chars[key]
+  local names = C.KnownTaxi()
+  local map = C.TaxiMapNodes()
+  if map then
+    local fac = UnitFactionGroup("player") or "?"
+    d.taxiNodes = d.taxiNodes or {}
+    d.taxiNodes[fac] = d.taxiNodes[fac] or {}
+    local ids = {}
+    for _, id in ipairs(ch.taxiIds or {}) do ids[id] = true end
+    wipe(slotToId); hereNode = nil
+    for _, n in ipairs(map) do
+      if n.c and n.wx then d.taxiNodes[fac][n.id] = { n = n.name, c = n.c, x = math.floor(n.wx + 0.5), y = math.floor(n.wy + 0.5) } end
+      if n.slot then slotToId[n.slot] = n.id end
+      if n.state == 0 then hereNode = n.id end
+      if n.state == 0 or n.state == 1 then
+        ids[n.id] = true
+        names[#names + 1] = n.name
+      end
+    end
+    local list = {}
+    for id in pairs(ids) do list[#list + 1] = id end
+    table.sort(list)
+    ch.taxiIds = list
+  end
+  if #names == 0 then return end
   local known, list = {}, {}
-  for _, n in ipairs(d.chars[key].taxi or {}) do if not known[n] then known[n] = true; list[#list + 1] = n end end
-  for _, n in ipairs(nodes) do if not known[n] then known[n] = true; list[#list + 1] = n end end
-  d.chars[key].taxi = list
+  for _, n in ipairs(ch.taxi or {}) do if not known[n] then known[n] = true; list[#list + 1] = n end end
+  for _, n in ipairs(names) do if not known[n] then known[n] = true; list[#list + 1] = n end end
+  ch.taxi = list
+end
+
+-- Real flight times, learned from your own flights: { ["from>to"] = seconds } per faction.
+local flying
+function S.FlightStart(slot)
+  local to = slotToId[slot]
+  if hereNode and to and hereNode ~= to then flying = { from = hereNode, to = to, t = GetTime() } end
+end
+function S.FlightEnd()
+  if not flying then return end
+  local f = flying; flying = nil
+  local secs = math.floor(GetTime() - f.t + 0.5)
+  if secs < 10 or secs > 1800 then return end
+  local d = db()
+  local fac = UnitFactionGroup("player") or "?"
+  d.flightTimes = d.flightTimes or {}
+  d.flightTimes[fac] = d.flightTimes[fac] or {}
+  d.flightTimes[fac][f.from .. ">" .. f.to] = secs
+  if ns.Journal then ns.Journal.Add("flight", { from = f.from, to = f.to, secs = secs }) end
+end
+function S.IsFlying() return flying ~= nil end
+
+-- Where your Hearthstone takes you, saved when you set it at an innkeeper.
+function S.TakeHearth()
+  local d = db()
+  local key = C.CharKey()
+  d.chars[key] = d.chars[key] or {}
+  local m, x, y = C.Position()
+  local c, wx, wy = C.PlayerWorld()
+  d.chars[key].hearthPos = { name = GetBindLocation and GetBindLocation() or nil, m = m, x = x, y = y, c = c, wx = wx, wy = wy }
 end
 
 -- Save again a little after something worth knowing happened (hand-in, level-up, new zone).
--- The game writes it to disk at the next reload or logout, so Claude never plans from stale data.
+-- The game writes it to disk at the next reload or logout, so the AI never plans from stale data.
 local lastTake, queued = 0, false
 function S.TakeSoon()
   if queued then return end

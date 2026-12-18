@@ -89,8 +89,10 @@ function UI.Build()
     self:StopMovingOrSizing()
     local point, _, _, x, y = self:GetPoint()
     st.point, st.x, st.y = point, x, y
+    if ns.Target then ns.Target.Apply() end
   end)
   skin(card, true)
+  if ns.Target then ns.Target.Build(card) end
 
   card.icon = card:CreateTexture(nil, "ARTWORK")
   card.icon:SetSize(16, 16); card.icon:SetPoint("TOPLEFT", PAD + 2, -7)
@@ -98,14 +100,14 @@ function UI.Build()
   card.goal = font(card, "GameFontNormal", GOLD)
   card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0); card.goal:SetPoint("RIGHT", card, "RIGHT", -60, 0)
   card.goal:SetWordWrap(false)
-  -- Sync lives on the card: one click saves your character for Claude and loads new plans.
+  -- Sync lives on the card: one click saves your character for your AI and loads new plans.
   card.sync = CreateFrame("Button", nil, card)
   card.sync:SetSize(14, 14); card.sync:SetPoint("TOPRIGHT", -PAD + 2, -7)
   card.sync:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
   local shl = card.sync:CreateTexture(nil, "HIGHLIGHT"); shl:SetAllPoints(); shl:SetColorTexture(1, 0.82, 0.3, 0.25)
   card.sync:SetScript("OnClick", function() ns.Sync() end)
   card.sync:SetScript("OnEnter", function(self)
-    tip(self, { "Sync", { "Saves your character for Claude and loads your newest plan (one short loading screen).", 1, 1, 1 },
+    tip(self, { "Sync", { "Saves your character for your AI and loads your newest plan (one short loading screen).", 1, 1, 1 },
                 { "Last sync: " .. ago(LegworkDB.lastSync), 0.6, 0.6, 0.6 } })
   end)
   card.sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -145,7 +147,7 @@ function UI.Build()
       lines[#lines + 1] = { s.text, 1, 1, 1 }
       if s.why then lines[#lines + 1] = { s.why, 0.8, 0.8, 0.8 } end
     else
-      lines[#lines + 1] = { "No plan yet. Ask Claude, then press Sync.", 1, 1, 1 }
+      lines[#lines + 1] = { "No plan yet. Ask your AI, then press Sync.", 1, 1, 1 }
     end
     if s and s.travel then lines[#lines + 1] = { s.travel, unpack(GOLD) } end
     lines[#lines + 1] = { "Click: full list   Right-click: skip ahead   Drag: move", 0.5, 0.5, 0.5 }
@@ -180,7 +182,7 @@ function UI.Build()
   panel.title = font(panel, "GameFontNormalSmall", GOLD)
   panel.title:SetPoint("TOPLEFT", PAD, -9)
   panel.sync = smallButton(panel, "Sync", function() ns.Sync() end,
-    "Saves your character for Claude and loads your newest plan (one short loading screen).")
+    "Saves your character for your AI and loads your newest plan (one short loading screen).")
   panel.sync:SetPoint("TOPRIGHT", -6, -6)
   panel.synced = font(panel, "GameFontDisableSmall", GREY, "RIGHT")
   panel.synced:SetPoint("RIGHT", panel.sync, "LEFT", -4, 0)
@@ -188,7 +190,7 @@ function UI.Build()
     "Switch to your next saved plan.")
   panel.nextPlan:SetWidth(50); panel.nextPlan:SetPoint("RIGHT", panel.synced, "LEFT", -6, 0)
   panel.replan = smallButton(panel, "Replan", function() ns.Replan() end,
-    "Off track? Saves where you are now and asks Claude to work this plan out again. Then tell Claude \"replan\".")
+    "Off track? Saves where you are now and asks your AI to work this plan out again. Then tell it \"replan\".")
   panel.replan:SetPoint("TOPLEFT", panel.title, "TOPRIGHT", 8, 3)
   local rule = panel:CreateTexture(nil, "ARTWORK")
   rule:SetColorTexture(unpack(EDGE)); rule:SetHeight(1)
@@ -284,10 +286,10 @@ local function drawCard(plan, done, total, cur)
 
   if not plan then
     card.leg:SetText("NO PLAN YET")
-    card.step:SetText("Ask Claude for a goal, like \"get me ready for Blackmaw Hold\", then press Sync.")
+    card.step:SetText("Ask your AI for a goal, like \"get me ready for Blackmaw Hold\", then press Sync.")
   elseif not cur then
     card.leg:SetText("FINISHED")
-    card.step:SetText("All done. Ask Claude for your next goal.")
+    card.step:SetText("All done. Ask your AI for your next goal.")
   else
     local leg = (cur.leg or "Next step"):upper()
     if cur.travel then leg = leg .. "  ·  " .. cur.travel:upper() end
@@ -317,7 +319,7 @@ local function drawCard(plan, done, total, cur)
   end
   local line
   if P.ReplanPending() then
-    line = "|cffffd14dReplan asked:|r tell Claude \"replan\", then Sync."
+    line = "|cffffd14dReplan asked:|r tell your AI \"replan\", then Sync."
   elseif closer then
     line = "|cffffd14dCloser:|r " .. (closer.text or "") .. "  |cff888888(shift-right-click)|r"
   else
@@ -352,7 +354,7 @@ local function drawPanel(plan, cur)
   panel.nextPlan:SetShown(#P.Plans() > 1)
   panel.replan:SetShown(plan and plan.src ~= nil)
 
-  local list = plan and lines(plan) or { { kind = "leg", text = "Ask Claude: \"What do I need for ...?\"" } }
+  local list = plan and lines(plan) or { { kind = "leg", text = "Ask your AI: \"What do I need for ...?\"" } }
   offset = math.min(offset, math.max(0, #list - ROWS))
   local shown = 0
   for i = 1, ROWS do
@@ -387,6 +389,7 @@ function UI.Refresh(repoint)
   local cur = UI.CurrentStep()
   closer = P.Closer(plan, cur)
   drawCard(plan, done or 0, total or 0, cur)
+  if ns.Target then ns.Target.Set(cur) end
   -- The arrow follows the plan: every time the current step changes, it moves to the new target.
   if cur and (repoint or cur.id ~= lastStepId) then P.PointAt(cur) end
   if not cur then P.ClearWaypoint() end

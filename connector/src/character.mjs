@@ -112,6 +112,16 @@ export function normalize(s, key, r = {}) {
     reps: asList(s.reps), skills: asList(s.skills), time: s.time,
     taxi: asList(s.taxi), addonVersion: s.addonVersion,
     world: r.db?.world || null,
+    // Travel: where the player stands in world yards, the flight network (per faction, from the
+    // flight map), the flight points this character knows, flight times from their own flights,
+    // and the Hearthstone (where it goes, when it's ready).
+    pos: s.wc != null && s.wx != null ? { c: Number(s.wc), x: Number(s.wx), y: Number(s.wy) } : null,
+    taxiNodes: r.db?.taxiNodes?.[s.faction] || null,
+    taxiIds: asList(s.taxiIds).map(Number),
+    flightTimes: r.db?.flightTimes?.[s.faction] || {},
+    hearthReady: s.hearthReady ?? null,
+    hearthPos: s.hearthPos || null,
+    journal: asList(r.db?.journal?.[key]),
     replan: r.db?.replan?.[key] || null,
     activePlan: r.db?.active?.[key] || null,
     others: r.db ? Object.keys(r.db.chars || {}) : [],

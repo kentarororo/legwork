@@ -1,0 +1,30 @@
+name: Plan feedback
+description: Something in a Legwork plan was wrong or could be better. Paste your feedback report.
+title: "Plan feedback: "
+labels: ["plan feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Ask your AI for a **Legwork feedback report** (or run the "Send feedback" prompt in Claude desktop), then paste it below.
+        The report leaves out your character's name and realm. Check it before you submit.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: One or two lines in your own words, e.g. "it told me to ride across two zones instead of flying".
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Feedback report
+      description: Paste the whole report here.
+      render: markdown
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which AI app?
+      placeholder: Claude desktop, ChatGPT, Codex...

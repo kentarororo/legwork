@@ -131,11 +131,11 @@ test('steps carry their prerequisites for the in-game closer-step hint', () => {
   assert.deepEqual(kill.pre, [15]);
 });
 
-test('travel hints use the flight points this character knows', () => {
+test('without a recorded flight network, travel hints fall back to known flight point names', () => {
   const r = brief({ taxi: ['Bear Post, Greenvale'] });
   const first = r.steps.find(s => s.zone === 'Greenvale');
   assert.equal(first.travel, 'Fly to Bear Post, Greenvale');
-  assert.match(first.why, /^Travel: fly to Bear Post/);
+  assert.match(first.why, /^Travel: you know the Bear Post, Greenvale flight point/);
   assert.ok(!r.steps.some(s => s.zone === 'Redrock' && s.travel), 'no hint where you already are');
 });
 

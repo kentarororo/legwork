@@ -17,6 +17,8 @@ export const standingName = v => STANDING.find(([min]) => v >= min)[1];
 // Questie tables come back as arrays when keys are 1..n and objects otherwise.
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
 const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
+import { addTravel, toWorld as worldOf } from './travel.mjs';
+
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const NEAR_YARDS = 60;
 
@@ -78,6 +80,41 @@ export class Planner {
       if (b && b.name === q.name && same(b.startedBy, q.startedBy) && same(b.objectives, q.objectives)) return b.id;
     }
     return null;
+  }
+
+  // ---------- travel ----------
+  // Questie's flight masters, used as flight points until the addon has recorded the real network.
+  flightMasters() {
+    if (this._fms) return this._fms;
+    const out = [];
+    for (const id of this.db.ids('Npc')) {
+      const n = this.db.npc(id);
+      if (!n || !(Number(n.npcFlags) & 8) || !/master|handler|flight/i.test(n.subName || '')) continue;
+      const l = this.where('npc', id);
+      if (l?.x == null) continue;
+      out.push({ id: `npc${id}`, name: n.name, fac: String(n.friendlyToFaction || ''), zoneName: l.zoneName, wp: this.wp(l) });
+    }
+    return (this._fms = out);
+  }
+  // Known flight points matched to a flight master: "Crossroads, The Barrens" -> the one Horde flight master in The Barrens.
+  fallbackNodes(ch) {
+    if (!ch?.world || !(ch.taxi || []).length) return [];
+    const fac = ch.faction === 'Alliance' ? 'A' : 'H';
+    const fms = this.flightMasters().filter(f => f.fac.includes(fac));
+    const out = [];
+    for (const name of ch.taxi) {
+      const zone = String(name).split(',').pop().trim();
+      const hits = fms.filter(f => f.zoneName === zone || (f.zoneName === String(name).split(',')[0].trim()));
+      if (hits.length !== 1) continue;
+      const w = worldOf(hits[0].wp, ch.world);
+      if (w) out.push({ id: hits[0].id, n: String(name), ...w });
+    }
+    return out;
+  }
+  travelCtx(ch) {
+    if (!ch) return null;
+    if (this.cx.travelFor !== ch) { this.cx.travelFor = ch; this.cx.travelOpts = { fallbackNodes: (ch.taxiNodes ? [] : this.fallbackNodes(ch)), rxpTimes: this.x.rxpFlights?.[ch.faction] || null, notes: this.cx.notes }; }
+    return this.cx.travelOpts;
   }
 
   // ---------- locations ----------
@@ -217,18 +254,18 @@ export class Planner {
       } else {
         const giver = sNpc.length ? this.where('npc', sNpc[0]) : sObj.length ? this.where('object', sObj[0]) : null;
         if (!giver) this.cx.gaps.push(`"${q.name}" has no quest giver in Questie's data`);
-        steps.push({ ...base, kind: 'start', id: `q${q.id}-start`, npc: giver?.name, ...this.at(giver), text: `Pick up "${q.name}" from ${giver?.name || 'the quest giver'}${this.placeText(giver)}`, done: { t: 'quest_accepted', id: q.id }, wp: this.wp(giver, giver?.name) });
+        steps.push({ ...base, kind: 'start', id: `q${q.id}-start`, npc: giver?.name, ...this.at(giver), text: `Pick up "${q.name}" from ${giver?.name || 'the quest giver'}${this.placeText(giver)}`, done: { t: 'quest_accepted', id: q.id }, wp: this.wp(giver, giver?.name), tg: sNpc.length && giver?.name ? [giver.name] : undefined });
       }
     }
     // 2. Objectives
     const obj = q.objectives;
-    const parts = []; let firstLoc = null; let needsGroup = false;
+    const parts = []; const tg = []; let firstLoc = null; let needsGroup = false;
     if (obj && st !== 'done' && st !== 'ready') {
       for (const k of [1, 2, 3, 5]) {
         for (const o of list(at(obj, k))) {
           const oid = Array.isArray(o) ? o[0] : o; const label = Array.isArray(o) ? o[1] : null;
           if (!oid) continue;
-          if (k === 1 || k === 5) { const l = this.where('npc', oid); parts.push(`kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true; }
+          if (k === 1 || k === 5) { const l = this.where('npc', oid); if (l?.name) tg.push(l.name); parts.push(`kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true; }
           else if (k === 2) { const l = this.where('object', oid); parts.push(`use ${label || l?.name}${this.placeText(l)}`); firstLoc ??= l; }
           else if (k === 3) {
             // The item that starts the quest is often also what you hand in: you already have it.
@@ -237,17 +274,18 @@ export class Planner {
             const src = this.itemSources(oid, 1); const s = src.sources[0];
             parts.push(`get ${src.name}${have ? ` (you have ${have})` : ''}${s ? `, ${this.sourceText(s)}` : ''}`);
             firstLoc ??= s; if (s?.instance || s?.rank === 'boss') needsGroup = true;
+            if (s?.kind === 'drop' && s.name) tg.push(s.name);
           }
         }
       }
       if (parts.length) {
-        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.', done: { t: 'quest_ready', id: q.id }, wp: this.wp(firstLoc), group: needsGroup || group });
+        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: cap(parts[0]) + (parts.length > 1 ? ` (+${parts.length - 1} more)` : ''), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.', done: { t: 'quest_ready', id: q.id }, wp: this.wp(firstLoc), group: needsGroup || group, tg: tg.length ? [...new Set(tg)].slice(0, 4) : undefined });
       }
     }
     // 3. Hand in
     const ender = fNpc.length ? this.where('npc', fNpc[0]) : fObj.length ? this.where('object', fObj[0]) : null;
     if (!ender) this.cx.gaps.push(`"${q.name}" has no quest ender in Questie's data`);
-    steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined });
+    steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined, tg: fNpc.length && ender?.name ? [ender.name] : undefined });
     for (const s of steps) s.leg = legName(s);
     return { steps, status: st, blocked };
   }
@@ -288,7 +326,7 @@ export class Planner {
     let steps = schedule([...out, ...on], deps, startOf(ch), ch.world);
     steps = dropRepeatedGates(steps);
     steps = mergeSteps(steps);
-    annotate(steps, deps, ch);
+    annotate(steps, deps, ch, this.travelCtx(ch));
     return {
       goal: goal.name, goalQuest: goal.id,
       already: ch.completed.has(goal.id) ? 'You already finished this.' : undefined,
@@ -309,9 +347,9 @@ export class Planner {
     if (fit) { const r = this.resolveQuest(fit.id, ch); r.goal = it.name; r.via = `reward from "${fit.name}"`; r.have = have || undefined; return r; }
     const src = this.itemSources(itemId, 6);
     const steps = []; const s = src.sources[0];
-    if (s) steps.push({ kind: 'item', id: `i${itemId}`, ...this.at(s), text: `Get ${it.name}: ${this.sourceText(s)}`, why: src.sources.slice(1).map(x => this.sourceText(x)).filter(Boolean).join('; ') || undefined, done: { t: 'item', id: itemId, n: 1 }, wp: this.wp(s), group: s.instance ? true : undefined });
+    if (s) steps.push({ kind: 'item', id: `i${itemId}`, ...this.at(s), text: `Get ${it.name}: ${this.sourceText(s)}`, why: src.sources.slice(1).map(x => this.sourceText(x)).filter(Boolean).join('; ') || undefined, done: { t: 'item', id: itemId, n: 1 }, wp: this.wp(s), group: s.instance ? true : undefined, tg: s.kind === 'drop' && s.name ? [s.name] : undefined });
     for (const st of steps) st.leg = legName(st);
-    annotate(steps, new Map(), ch);
+    annotate(steps, new Map(), ch, this.travelCtx(ch));
     return { goal: it.name, have: have || undefined, sources: src.sources, steps, notes: rewards.length && !fit ? ['The quests that reward it are not available to this character.'] : [] };
   }
 
@@ -320,7 +358,7 @@ export class Planner {
     this.use(ch);
     const ready = this.readyHandIns(ch);
     const steps = mergeSteps(schedule(ready, new Map(), startOf(ch), ch.world));
-    annotate(steps, new Map(), ch);
+    annotate(steps, new Map(), ch, this.travelCtx(ch));
     return { goal: 'Hand in finished quests', quests: ready.map(s => s.qn), steps,
       notes: ready.length ? [] : ['No finished quests in the log as of the last Sync.'] };
   }
@@ -404,7 +442,7 @@ export class Planner {
       lockedSteps.push({ kind: 'level', id: `lvl${lvl}`, leg, text: `Reach level ${lvl}`, why: `These quests unlock at ${lvl}; you're ${ch.level}.`, done: { t: 'level', n: lvl } }, ...ls);
     }
     const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...lockedSteps];
-    annotate(steps, allDeps, ch);
+    annotate(steps, allDeps, ch, this.travelCtx(ch));
     return {
       goal: `${d.name} prep`, dungeon: d.name, entrance: ent ? `${this.z.name(ent.zone)} (${ent.x}, ${ent.y})` : undefined,
       quests: quick.map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined })),
@@ -542,11 +580,18 @@ export function mergeSteps(steps) {
 function actOf(s) { return (s.kind === 'end' ? 'hand in ' : 'pick up ') + `"${s.qn}"`; }
 
 // Final touches on a finished list: which quests must be done first (for the in-game "closer step"
-// hint) and travel hints from the flight points this character knows.
-function annotate(steps, deps, ch) {
+// hint), and travel steps (fly / Hearthstone / boat) where they beat going over land.
+function annotate(steps, deps, ch, travel) {
   for (const s of steps) {
     if (s.q != null && !s.qs) { const pre = deps.get(s.q); if (pre?.length) s.pre = [...new Set(pre)]; }
   }
+  const res = travel ? addTravel(steps, ch, travel) : { mode: 'none', added: 0 };
+  if (travel?.notes) {
+    if (res.mode === 'none' && ch?.world) travel.notes.push('Flights: Legwork doesn\'t know your flight points yet. Open any flight map once (talk to a flight master), then Sync, so plans can include flights.');
+    else if (res.mode === 'questie') travel.notes.push('Flights are estimated from Questie\'s flight masters. Open any flight map once, then Sync, for exact flight points; real flight times are learned as you fly.');
+  }
+  if (res.mode !== 'none') return;
+  // No flight network yet: the old hint, by name only.
   const taxi = (ch?.taxi || []).map(String);
   let zone = ch?.zone;
   for (const s of steps) {
@@ -554,7 +599,7 @@ function annotate(steps, deps, ch) {
     if (s.zone !== zone && taxi.length) {
       const z = s.zone.toLowerCase();
       const node = taxi.find(n => n.toLowerCase().split(',').map(x => x.trim()).includes(z)) || taxi.find(n => n.toLowerCase().includes(z));
-      if (node) { s.travel = `Fly to ${node}`; s.why = `Travel: fly to ${node}.` + (s.why ? ' ' + s.why : ''); }
+      if (node) { s.travel = `Fly to ${node}`; s.why = `Travel: you know the ${node} flight point; flying there may be quicker.` + (s.why ? ' ' + s.why : ''); }
     }
     zone = s.zone;
   }

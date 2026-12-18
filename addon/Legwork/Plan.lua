@@ -72,6 +72,7 @@ local function test(t)
   elseif kind == "level" then return (UnitLevel("player") or 0) >= (t.n or 0)
   elseif kind == "skill" then return C.SkillRank(t.name) >= (t.n or 0)
   elseif kind == "zone" then local m = C.Position(); return m == t.map
+  elseif kind == "continent" then local c = C.PlayerWorld(); return c ~= nil and c == t.c
   elseif kind == "near" then
     if t.inst and C.InstanceName() == t.inst then return true end
     local m, x, y = C.Position()
@@ -89,7 +90,7 @@ function P.IsDone(plan, step)
   if pr.manual[step.id] or pr.skipped[step.id] then return true end
   local ok = test(step.done)
   -- "Be somewhere" steps stay ticked once you've been there.
-  if ok and step.done and step.done.t == "near" then pr.manual[step.id] = true end
+  if ok and step.done and (step.done.t == "near" or step.done.t == "continent") then pr.manual[step.id] = true end
   return ok
 end
 
@@ -139,6 +140,12 @@ function P.Closer(plan, cur)
   return best
 end
 
+-- The step the card shows, for notes and the target button.
+function P.CurrentStepId(plan)
+  local pr = plan and progress(plan)
+  return pr and pr.cur
+end
+
 -- Replan: a flag the connector sees in the snapshot ("the player asked to replan this plan").
 function P.RequestReplan()
   local plan = P.Active()
@@ -146,6 +153,7 @@ function P.RequestReplan()
   local d = db()
   d.replan = d.replan or {}
   d.replan[C.CharKey()] = { plan = plan.id, t = time() }
+  if ns.Journal then ns.Journal.Add("replan", { plan = plan.id, step = P.CurrentStepId(plan) }) end
   return true
 end
 
@@ -165,16 +173,38 @@ function P.Evaluate()
   if not plan then return nil, 0, 0 end
   log = C.QuestLog()
   local done, first = 0, nil
+  local pr = progress(plan)
+  pr.doneAt = pr.doneAt or {}
+  local starting = not pr.started
   for i, step in ipairs(plan.steps or {}) do
     step._done = P.IsDone(plan, step)
-    if step._done then done = done + 1 elseif not first then first = i end
+    if step._done then
+      done = done + 1
+      if not pr.doneAt[step.id] then
+        pr.doneAt[step.id] = time()
+        if not starting and ns.Journal then
+          local how = pr.skipped[step.id] and "skip" or pr.manual[step.id] and step.done and step.done.t ~= "near" and step.done.t ~= "continent" and "manual" or "auto"
+          ns.Journal.Add("step", { plan = plan.id, step = step.id, how = how, secs = pr.curSince and (time() - pr.curSince) or nil })
+        end
+      end
+    elseif not first then first = i end
   end
+  if starting then
+    pr.started = time()
+    if ns.Journal then ns.Journal.Add("plan", { plan = plan.id, goal = plan.goal, steps = #(plan.steps or {}), done = done }) end
+  end
+  local curId = first and plan.steps[first].id
+  if curId ~= pr.cur then pr.cur, pr.curSince = curId, time() end
   return plan, done, #(plan.steps or {}), first
 end
 
 function P.ToggleManual(plan, step)
   local pr = progress(plan)
   pr.manual[step.id] = not pr.manual[step.id] or nil
+  if not pr.manual[step.id] then
+    pr.doneAt = pr.doneAt or {}; pr.doneAt[step.id] = nil
+    if ns.Journal then ns.Journal.Add("untick", { plan = plan.id, step = step.id }) end
+  end
 end
 
 function P.Skip(plan, step)

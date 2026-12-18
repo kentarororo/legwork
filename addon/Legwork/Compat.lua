@@ -209,6 +209,51 @@ function C.KnownTaxi()
   return out
 end
 
+-- A point on a map in world yards: instance (0 Eastern Kingdoms, 1 Kalimdor...), x, y.
+function C.WorldPos(map, x, y)
+  if not (map and x and y and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
+  local ok, c, p = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+  if ok and c and p then local wx, wy = p:GetXY(); return c, wx, wy end
+end
+
+function C.PlayerWorld()
+  local m, x, y = C.Position()
+  if m and x then return C.WorldPos(m, x, y) end
+end
+
+-- Every flight point on the open flight map, known or not, with where it is.
+-- state: 0 = you're here, 1 = you can fly there, 2 = you haven't found it yet.
+function C.TaxiMapNodes()
+  if not (C_TaxiMap and C_TaxiMap.GetAllTaxiNodes) then return nil end
+  local mapID = (GetTaxiMapID and GetTaxiMapID()) or (C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
+  if not mapID then return nil end
+  local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, mapID)
+  if not ok or type(nodes) ~= "table" then return nil end
+  local out = {}
+  for _, n in ipairs(nodes) do
+    local e = { id = n.nodeID, name = n.name, state = n.state, slot = n.slotIndex }
+    local pos = n.position
+    if type(pos) == "table" then
+      local px, py
+      if pos.GetXY then px, py = pos:GetXY() else px, py = pos.x, pos.y end
+      e.c, e.wx, e.wy = C.WorldPos(mapID, px, py)
+    end
+    if e.id and e.name then out[#out + 1] = e end
+  end
+  return out
+end
+
+-- When the Hearthstone can be used again (a time() value), or nil if there's no Hearthstone.
+function C.HearthReadyAt()
+  if C.ItemCount(6948) == 0 then return nil end
+  local get = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  if not get then return nil end
+  local ok, start, dur = pcall(get, 6948)
+  if not ok or not start then return nil end
+  if start == 0 or (dur or 0) == 0 then return time() end
+  return time() + math.max(0, math.floor(start + dur - GetTime()))
+end
+
 -- World corners of every zone map, so the connector can tell how far apart two places are.
 -- { [uiMapID] = { c = continent, ax, ay, bx, by } }
 function C.WorldRects()

@@ -104,6 +104,9 @@ Press **Sync** again. The plan appears on the card:
 - Steps tick themselves as you pick up, finish and hand in quests.
 - **Off route?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan".
 - `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
+- **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
+- **Target button:** the small icon next to the card targets the step's NPC or mobs. Bind a key in **Options > Keybindings > AddOns > Legwork**.
+- **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
 
 ## If something's off
 
@@ -114,6 +117,8 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 | Double-clicking `legwork.mcpb` does nothing, or Windows asks which app to open it with | Drag it onto Claude's **Extensions** page instead (step 3). If your browser saved it as `legwork.zip` or `legwork.mcpb.zip`, rename it back to `legwork.mcpb` first. |
 | "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
 | In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
+| The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
+| The target icon doesn't appear | The current step has no NPC or mob to target (travel and "reach level" steps don't). It also can't change during combat; it updates when combat ends. |
 | No arrow, only a map pin | TomTom isn't installed or is switched off. It's optional; install it for the arrow. `/lw check` shows what Legwork found. |
 | No card in game | Restart the game fully, and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |

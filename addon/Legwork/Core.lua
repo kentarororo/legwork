@@ -6,14 +6,24 @@ function ns.Sync()
   if InCombatLockdown() then print("|cffffd14dLegwork:|r can't sync in combat."); return end
   S.Take()
   LegworkDB.lastSync = time()
+  if ns.Journal then ns.Journal.Add("sync") end
   ReloadUI()
 end
 
--- Ask Claude to work the active plan out again from where you are now.
+-- Ask the AI to work the active plan out again from where you are now.
 function ns.Replan()
   if not P.RequestReplan() then print("|cffffd14dLegwork:|r no plan to replan yet."); return end
-  print("|cffffd14dLegwork:|r saved. Now tell Claude \"replan\", then press Sync.")
+  print("|cffffd14dLegwork:|r saved. Now tell your AI \"replan\", then press Sync.")
   ns.Sync()
+end
+
+-- A note for the feedback report, tied to the step you're on ("this NPC isn't here", "fly instead").
+function ns.Note(text)
+  text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "" then print("|cffffd14dLegwork:|r type what went wrong after /lw note, e.g. /lw note the NPC isn't here"); return end
+  local plan = P.Active()
+  ns.Journal.Add("note", { plan = plan and plan.id, step = plan and P.CurrentStepId(plan), text = text:sub(1, 300) })
+  print("|cffffd14dLegwork:|r noted. Ask your AI for a \"Legwork feedback report\" when you want to send it.")
 end
 
 -- Put a group-finder line in the chat box (not sent: you pick the channel).
@@ -83,6 +93,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     UI.Refresh(true)
     -- Quest, money and bag data can lag behind PLAYER_LOGIN, so wait a moment.
     C_Timer.After(5, function() S.Take() end)
+    -- Learn real flight times from your own flights.
+    if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false) end)
     -- TomTom finishes setting up after login; point the arrow again once it's ready.
@@ -90,7 +102,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                          "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "SKILL_LINES_CHANGED",
                          "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BANKFRAME_OPENED",
-                         "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED" }) do
+                         "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED",
+                         "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED" }) do
       pcall(self.RegisterEvent, self, e)
     end
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -99,8 +112,15 @@ f:SetScript("OnEvent", function(self, event, ...)
     S.TakeBank()
   elseif event == "TAXIMAP_OPENED" then
     S.TakeTaxi()
+  elseif event == "PLAYER_CONTROL_GAINED" then
+    S.FlightEnd()
+  elseif event == "HEARTHSTONE_BOUND" then
+    S.TakeHearth(); S.TakeSoon()
+  elseif event == "NAME_PLATE_UNIT_ADDED" then
+    if ns.Target then ns.Target.OnNameplate(...) end
   else
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
+    if event == "PLAYER_REGEN_ENABLED" and ns.Target and ns.Target.pending then ns.Target.Apply() end
     refreshSoon()
   end
 end)
@@ -123,9 +143,10 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "replan" then ns.Replan()
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true)
+  elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r position reset after next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (open), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw lfg, /lw check")
+    print("|cffffd14dLegwork:|r /lw (open), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw lfg, /lw check, /lw note <what went wrong>")
   end
 end
