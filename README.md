@@ -29,7 +29,7 @@ Built with Claude (Dec 2026). Zero hand-written code.
 
 | App | Setup |
 | --- | --- |
-| Claude desktop | Double-click `legwork.mcpb`. Nothing else to set. |
+| Claude desktop (Mac and Windows) | Drag `legwork.mcpb` onto Claude's **Extensions** page, then Install. Nothing else to set. |
 | ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio, any MCP app | Add it as a local MCP server: `node /path/to/legwork/server.mjs` ([how](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app)) |
 
 **Step-by-step setup with pictures: [docs/GUIDE.md](docs/GUIDE.md).**
@@ -43,7 +43,7 @@ Download the two files: [**Legwork-addon.zip**](https://github.com/kentarororo/l
 1. **Addon.** Unzip `Legwork-addon.zip` and put the `Legwork` folder in your Forever AddOns folder, next to Questie:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
-2. **Connector.** Claude desktop: open `legwork.mcpb` (Settings > Extensions). It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else. **Any other AI app:** see [Use it with ChatGPT, Codex, Gemini or any MCP app](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) just below.
+2. **Connector.** Claude desktop: open **Settings > Extensions** (or **Settings > Desktop app > Manage** next to Extensions), drag `legwork.mcpb` onto that page, then **Install**. Double-clicking the file works on some computers but not all, especially Windows; dragging always works. It finds the game by itself in the usual install folder; only set the World of Warcraft folder if you installed it somewhere else. **Any other AI app:** see [Use it with ChatGPT, Codex, Gemini or any MCP app](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) just below.
 3. **Restart the game once** (WoW only finds new addon folders at startup), then enable Legwork.
 4. **Sync.** Click the refresh icon on the Legwork card, or type `/lw sync`. This saves your character for the AI.
 5. **Ask** your AI app: "Use Legwork. My character wants to run Blackmaw Hold. What do I need first?" It answers and saves the plan.
@@ -143,7 +143,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
-- **0.3.1** (18 Dec 2026): direct download links and the full Sync, ask, Sync loop in the README; a wrong game-folder setting no longer picks up another install next to it; README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
+- **0.3.1** (18 Dec 2026): install by dragging the `.mcpb` onto Claude's Extensions page (double-click doesn't work on every Windows install); direct download links and the full Sync, ask, Sync loop in the README; a wrong game-folder setting no longer picks up another install next to it; README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
 - **0.3.0** (18 Dec 2026): plans start where you stand; "Come back at level N" leg for quests you can't take yet; finished quests on the way are added, the rest listed; "hand in my finished quests" goal; repeat quests, item-started quests and quests with no giver handled; drop rates, reputation gates and per-faction corrections from Questie; flight-point travel hints and real zone distances; objective counts and Sync on the card; dungeon entrance ticks itself; closer-step hint; Replan (button, tool and prompts); `/lw lfg`; snapshot refreshes after hand-ins, level-ups and zone changes; a new plan becomes active after Sync; the extension finds the game by itself, creates the inbox, keeps a plan backup and restores it; one version number with a mismatch check; real tests.
 - **0.2.0** (18 Dec 2026): tracker card redesign, arrow follows each step automatically and re-points after loading screens, map-pin fallback.
 - **0.1.1**: fixed an empty snapshot written during reload.

@@ -35,8 +35,10 @@ Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server,
 
 ### Claude desktop (easiest)
 
-1. Open Claude desktop, go to **Settings > Extensions** (or **Settings > Desktop app > Extensions**).
-2. Drag in `legwork.mcpb`, or choose **Install extension** and pick it.
+Works the same on Mac and Windows.
+
+1. Open Claude desktop, go to **Settings > Extensions**. If there's no Extensions row, go to **Settings > Desktop app** and select **Manage** next to **Extensions**.
+2. **Drag `legwork.mcpb` onto that page**, then select **Install** and confirm. (Or **Advanced settings > Install Extension…** and pick the file.) Double-clicking the file works on some computers but often not on Windows, so drag it instead.
 3. That's it. It finds the game in the usual install folder. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
 
 ### Any other app (ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio...)
@@ -109,6 +111,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 
 | Problem | Fix |
 | --- | --- |
+| Double-clicking `legwork.mcpb` does nothing, or Windows asks which app to open it with | Drag it onto Claude's **Extensions** page instead (step 3). If your browser saved it as `legwork.zip` or `legwork.mcpb.zip`, rename it back to `legwork.mcpb` first. |
 | "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
 | In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
 | No arrow, only a map pin | TomTom isn't installed or is switched off. It's optional; install it for the arrow. `/lw check` shows what Legwork found. |
