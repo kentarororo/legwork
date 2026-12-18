@@ -434,5 +434,48 @@ do
   check("minimap button hides", not LegworkMinimapButton:IsShown())
 end
 
+-- 23. Versions: a mismatch with the connector and a newer Legwork on GitHub are both said in game.
+do
+  local inbox = { plans = {}, legwork = { connector = "0.6.0", latest = "0.7.0" } }
+  local st = char({ version = "0.5.0" })
+  local ns = boot(st, inbox, {})
+  local lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  print = say
+  local all = table.concat(lines, "\n")
+  check("mismatch said at login", all:find("addon is 0.5.0 but the connector", 1, true) ~= nil)
+  check("update said at login", all:find("Legwork 0.7.0 is out", 1, true) ~= nil)
+  local again = {}
+  print = function(m) again[#again + 1] = tostring(m) end
+  ns.CheckVersions(false)
+  print = say
+  check("update tip once a day", not table.concat(again, "\n"):find("0.7.0 is out", 1, true))
+  LegworkDB.settings = { updates = false }
+  check("update note off with the switch", ns.VersionNotes().update == nil)
+  ns.Window.Show("plans")
+  check("window shows the mismatch", (LegworkWindow.who:GetText() or ""):find("versions differ", 1, true) ~= nil)
+end
+
+-- 24. Combat logging turns on inside a dungeon and off when you leave (only if Legwork turned it on).
+do
+  LOGGING = false
+  local ns = boot(char({ instance = "Scarlet Monastery" }), nil, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.fire("PLAYER_ENTERING_WORLD")
+  check("logging on in a dungeon", LOGGING == true)
+  MOCK.instance = nil
+  ns.fire("ZONE_CHANGED_NEW_AREA"); RUN_TIMERS()
+  check("logging off outside", LOGGING == false)
+  LOGGING = true
+  ns.fire("ZONE_CHANGED_NEW_AREA")
+  check("player's own /combatlog left alone", LOGGING == true)
+  LOGGING = false
+  LegworkDB.settings = { combatlog = false }
+  MOCK.instance = "Scarlet Monastery"
+  ns.fire("PLAYER_ENTERING_WORLD")
+  check("switch keeps it off", LOGGING == false)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

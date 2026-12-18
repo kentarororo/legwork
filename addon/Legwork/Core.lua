@@ -102,6 +102,57 @@ function ns.WatchBosses(frame)
   else pcall(frame.UnregisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED") end
 end
 
+-- Versions: the connector writes its own version (and the newest on GitHub, when it checked) into
+-- the inbox. Say so when the addon and connector differ, and when a newer Legwork is out.
+local function newer(a, b)
+  local pa, pb = {}, {}
+  for n in tostring(a or ""):gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+  for n in tostring(b or ""):gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+  for i = 1, 3 do if (pa[i] or 0) ~= (pb[i] or 0) then return (pa[i] or 0) > (pb[i] or 0) end end
+  return false
+end
+function ns.VersionNotes()
+  local mine = C.AddonVersion()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  local out = {}
+  if lw and lw.connector and mine and lw.connector ~= mine then
+    out.mismatch = ("Your Legwork addon is %s but the connector (in your AI app) is %s. Install both from the same download, then restart the game."):format(mine, lw.connector)
+  end
+  if lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
+    out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork"):format(lw.latest, mine or "?")
+  end
+  return out
+end
+function ns.CheckVersions(always)
+  local v = ns.VersionNotes()
+  if v.mismatch then print(L .. "|cffff6060" .. v.mismatch .. "|r") end
+  local today = date and date("%Y-%m-%d") or ""
+  if v.update and (always or LegworkDB.updateTip ~= today) then
+    LegworkDB.updateTip = today
+    print(L .. v.update); if not always then UI.Toast("Legwork " .. _G.Legwork_Inbox.legwork.latest .. " is out. /lw check") end
+  elseif always and not v.mismatch then
+    print(L .. "Legwork " .. (C.AddonVersion() or "?") .. (Set.On("updates") and ", up to date as of your connector's last check." or ". Update check is off (Settings)."))
+  end
+  return v
+end
+
+-- Combat log file inside dungeons and raids, for rotation reviews. Turned off again on the way out
+-- only if Legwork turned it on.
+local weLogged = false
+function ns.AutoLog()
+  if not LoggingCombat then return end
+  local inside, kind = false, nil
+  if IsInInstance then inside, kind = IsInInstance() end
+  local want = inside and (kind == "party" or kind == "raid") and Set.On("combatlog")
+  local ok, on = pcall(LoggingCombat)
+  if want and ok and not on then
+    pcall(LoggingCombat, true); weLogged = true
+    print(L .. "combat log on for this run, so your AI can review your rotation after (Settings to turn off).")
+  elseif not want and weLogged then
+    pcall(LoggingCombat, false); weLogged = false
+  end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(self, event, ...)
@@ -124,7 +175,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Learn real flight times from your own flights.
     if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
-    C_Timer.After(6, function() ns.CheckDeps(false) end)
+    C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
     -- Look up stats for the items your AI asked about (gear upgrades).
     C_Timer.After(8, function() R.Lookup() end)
     -- TomTom finishes setting up after login; point the arrow again once it's ready.
@@ -140,7 +191,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     end
   elseif event == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(1, function() UI.Refresh(true) end)
-    ns.WatchBosses(self)
+    ns.WatchBosses(self); ns.AutoLog()
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
@@ -169,7 +220,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     if ns.Target then ns.Target.OnNameplate(...) end
   else
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
-    if event == "ZONE_CHANGED_NEW_AREA" then ns.WatchBosses(self) end
+    if event == "ZONE_CHANGED_NEW_AREA" then ns.WatchBosses(self); ns.AutoLog() end
     if event == "PLAYER_REGEN_ENABLED" and ns.Target and ns.Target.pending then ns.Target.Apply() end
     refreshSoon()
   end
@@ -192,7 +243,7 @@ SlashCmdList.LEGWORK = function(msg)
     print("|cffffd14dLegwork:|r no plan matching '" .. rest .. "'.")
   elseif cmd == "replan" then ns.Replan()
   elseif cmd == "lfg" then ns.LFG()
-  elseif cmd == "check" then ns.CheckDeps(true)
+  elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
   elseif cmd == "gear" or cmd == "gold" or cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
   elseif cmd == "dungeon" then

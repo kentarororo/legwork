@@ -12,7 +12,9 @@ import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
 import { findGameDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
-import { readInbox, writeInbox, plansOf, ensureInboxAddon } from './src/inbox.mjs';
+import { readInbox, writeInbox, plansOf, ensureInboxAddon, meta as inboxMeta } from './src/inbox.mjs';
+import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
+import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
@@ -32,7 +34,20 @@ function ctx() {
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
   state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0, addonsDir: path.dirname(p.tomtom) };
+  state.update = updateCheck(state);
   return state;
+}
+// Daily check for a newer Legwork; when there is one, the game hears about it through the inbox.
+function updateCheck(s, force = false) {
+  let enabled = true;
+  try { enabled = readLegworkDB(s.game)?.db?.settings?.updates !== false; } catch {}
+  return checkUpdate(s.p, { force, enabled }).then(u => {
+    if (u.available) {
+      inboxMeta.latest = u.latest; inboxMeta.url = DOWNLOAD_URL;
+      try { const { inbox } = readInbox(s.p); if (inbox.legwork?.latest !== u.latest) writeInbox(s.p, inbox); } catch {}
+    }
+    return u;
+  });
 }
 // Polestar's item stats, read once from the player's own install (null when it isn't installed).
 function pole(s) {
@@ -75,10 +90,12 @@ server.registerTool('get_character', {
   title: 'Get character',
   description: "The player's character as of their last Sync: level, race/class, zone, quests in log, completed count, professions, money, bags. Defaults to the last character they played.",
   inputSchema: { character: z.string().optional().describe('Name or Name-Realm; defaults to the last one played') },
-}, wrap(({ character }) => {
+}, wrap(async ({ character }) => {
   const { game, db } = ctx();
   const ch = loadCharacter(game, character);
+  const up = await ctx().update;
   return {
+    updateAvailable: up.available ? up.text : undefined,
     character: ch.key, level: ch.level, race: ch.race, class: ch.classFile, faction: ch.faction,
     zone: [ch.zone, ch.subzone].filter(Boolean).join(' / '), hearth: ch.hearth,
     gold: +(ch.money / 10000).toFixed(2), snapshot: ago(ch.time),
@@ -306,6 +323,18 @@ server.registerTool('dungeon_brief', {
   return { ...summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' })), shownInGame: 'Dungeon tab of the Legwork window after the next Sync.' };
 }));
 
+server.registerTool('combat_review', {
+  title: 'Review my rotation',
+  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
+  inputSchema: { fight: z.union([z.string(), z.number()]).optional().describe('"last" (default), a number from the fights list, or a boss or mob name'), character: z.string().optional() },
+}, wrap(({ fight, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const r = combatReview(s.game, ch, { fight });
+  appendLog(s.p, { e: 'combat', fight: r.review?.name, fights: r.fights?.length || 0 });
+  return { character: `${ch.key}, level ${ch.level} ${ch.classFile || ''}`.trim(), talents: ch.raw?.talents, ...r };
+}));
+
 // ---------- plans: the inbox file the addon loads ----------
 const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'manual', 'all']);
 function cleanTest(t) {
@@ -467,7 +496,7 @@ server.registerTool('doctor', {
   title: 'Check the setup',
   description: 'Checks the WoW folder, Questie data, both Legwork addon folders, TomTom, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
   inputSchema: {},
-}, wrap(() => {
+}, wrap(async () => {
   const r = { connector: VERSION, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
   try {
     const s = ctx();
@@ -494,6 +523,8 @@ server.registerTool('doctor', {
     r.snapshots = lw ? Object.fromEntries(Object.entries(lw.db.chars || {}).map(([k, c]) => [k, `level ${c.level}, ${ago(c.time)}, addon ${c.addonVersion || 'before 0.3.0'}`])) : 'none yet: log in and press Sync once';
     const synced = lw ? Object.values(lw.db.chars || {}).map(c => c.addonVersion).filter(Boolean) : [];
     const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last sync came from addon ${v}`))].filter(Boolean);
+    const up = await updateCheck(s);
+    r.updates = up.off ? 'update check switched off' : up.error ? up.error : up.text || 'not checked yet';
     r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. Install the matching Legwork-addon.zip (replace the Legwork folder) and restart the game.` : `all ${VERSION}`;
     const ib = readInbox(s.p);
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
@@ -522,6 +553,11 @@ server.registerPrompt('check', {
   title: 'Check Legwork',
   description: 'Answer what I asked with the Ask buttons in the Legwork window.',
 }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I pressed Ask in the Legwork window. Call get_character and answer everything under askedInGame with the tool it names, save plans where it makes sense, then tell me to Sync.' } }] }));
+
+server.registerPrompt('rotation', {
+  title: 'Review my rotation',
+  description: 'Review my last fight from the combat log and tell me what to change.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Review my rotation in my last fight: call combat_review, then give me the three changes that would help most, each tied to a number from the review, and one thing I did well.' } }] }));
 
 server.registerPrompt('gear', {
   title: 'Find my gear upgrades',

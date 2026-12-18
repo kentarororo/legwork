@@ -25,7 +25,7 @@ C_AddOns = {
   GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.4.0" end end,
 }
 function date(fmt) return os.date(fmt, STATE.now or os.time()) end
-function IsInInstance() return STATE.instance ~= nil end
+function IsInInstance() return STATE.instance ~= nil, STATE.instance and (STATE.instanceType or "party") or "none" end
 function GetInstanceInfo() return STATE.instance end
 C_Map = {
   GetBestMapForUnit = function() return STATE.map or 1454 end,
@@ -126,3 +126,5 @@ function GetTradeSkillNumReagents(i) return #(STATE.trade.recipes[i].reagents or
 function GetTradeSkillReagentItemLink(i, j) return "|Hitem:" .. STATE.trade.recipes[i].reagents[j][1] .. "::|h[x]|h" end
 function GetTradeSkillReagentInfo(i, j) return "Reagent", "tex", STATE.trade.recipes[i].reagents[j][2], 0 end
 function CombatLogGetCurrentEventInfo() return unpack(STATE.cleu or {}) end
+LOGGING = false
+function LoggingCombat(on) if on ~= nil then LOGGING = on end return LOGGING end

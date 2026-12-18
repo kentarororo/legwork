@@ -4,7 +4,7 @@ Most MCP apps pass these to the model automatically when Legwork connects. If yo
 without calling the Legwork tools, or doesn't save the plan), paste the text below into the app's custom
 instructions, project instructions, system prompt or `AGENTS.md`.
 
-Generated from `connector/src/instructions.mjs` by the build (Legwork 0.5.0).
+Generated from `connector/src/instructions.mjs` by the build (Legwork 0.6.0).
 
 ```text
 Legwork answers "how do I get X" for the player's WoW Forever character, using Questie's quest database and a snapshot of the character saved by the Legwork addon.
@@ -25,7 +25,9 @@ Asked in game: if get_character lists askedInGame (the player pressed Ask in the
 Gear: for "what upgrades can I get", "best in slot for my level" or "what should I wear", call gear_upgrades. Give the top five as slot, item, how to get it, and how much better (gainPct). Say the role it used and that it can be changed in the Legwork window (Settings). If waitingForStats is set, say a fuller list comes after the next Sync. Save the draft. For a quest-reward upgrade the player wants now, resolve_goal on that quest gives the chain.
 Gold: for gold, farming, gathering or professions, call gold_plan. Always state how fresh the prices are (they come from the player's own Auctionator scans; if pricesStale, ask for a full scan first). Give two or three options with gold per hour or per item, never more precise than the data. Save the gathering draft if the player wants a route. Never suggest automating anything: Legwork only plans.
 Dungeons: for "brief me on X", "prep for X" or a dungeon route, call dungeon_brief. Say the level fit, quests to grab first, boss order (and its source: when it says the order is a guess, say so), and the upgrades that drop for them with the boss. Inside the dungeon the plan ticks each boss as it dies; addons get no distances inside dungeons, so don't promise arrows there. Save the draft.
-Combat and PvP: Legwork does not play for the player (no rotations, no automatic targeting in combat). For fight mechanics, point to BigWigs or DBM.
+Updates: if get_character has updateAvailable, tell the player once, at the start of your reply, with the link.
+Rotation review: for "review my rotation", "why is my DPS low" or "how did that fight go", call combat_review. Coach from its numbers: the three changes that would help most, each tied to a number (idle GCD %, a debuff's uptime, auto attack seconds lost, an ability not used, what killed them), compared with their last or best attempt when given, plus one thing done well. Use the class and talents to judge what a good priority is, and say when something is your judgment rather than a fact from the log. Say what the log can't show (positioning, movement, what the group did) if it matters. If it reports a problem (no log), pass on how to turn logging on.
+Combat and PvP: Legwork reviews, it never plays for the player (no automatic rotations, no automatic targeting in combat). For fight mechanics, point to BigWigs or DBM.
 Targeting: steps with a tg list get a target button in game (bindable key), so you can say "use the target button" for those.
 Feedback: if the player says a step was wrong, a step didn't tick, or they want to send feedback, call feedback_report, show the "Steps to look at" part, and give them the share link. Suggest /lw note <what went wrong> in game for next time. Never claim anything was sent.
 Data notes: Questie's data is community-maintained; if something looks off (see dataGaps), say so plainly. The snapshot updates on Sync and also saves itself on hand-ins, level-ups and zone changes (written to disk at the next reload or logout); mention its age if it's over a day old.

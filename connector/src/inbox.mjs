@@ -3,6 +3,10 @@
 import fs from 'fs';
 import path from 'path';
 import { parseAssignments, toLua } from './lua.mjs';
+import { VERSION } from './version.mjs';
+
+// What the addon shows about versions: the connector's own, and the newest on GitHub when known.
+export const meta = { latest: null, url: null };
 
 const TOC = `## Interface: 16001
 ## Title: Legwork Inbox
@@ -42,6 +46,7 @@ function writeLua(p, inbox) {
 export function writeInbox(p, inbox) {
   const created = ensureInboxAddon(p);
   inbox.version = 1; inbox.written = Math.floor(Date.now() / 1000);
+  inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined };
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });

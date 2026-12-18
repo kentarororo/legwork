@@ -4,7 +4,7 @@
 
 A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and a TomTom arrow to the next stop.
 
-It also answers "what gear should I chase?", "brief me on Scarlet Monastery" and "how do I make gold?" from your real gear, quests and your own auction prices, and shows the answers in the **Legwork window** in game.
+It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, and shows the answers in the **Legwork window** in game.
 
 Built with Claude (Dec 2026). Zero hand-written code.
 
@@ -116,7 +116,7 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
 - **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Plans** (switch plans, What next?), **Gear**, **Dungeon**, **Gold** and **Settings**.
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- In Claude desktop, the **Replan**, **What next**, **Check Legwork**, **Gear**, **Gold**, **Dungeon** and **Send feedback** prompts do the asking for you.
+- In Claude desktop, the **Replan**, **What next**, **Check Legwork**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
 
 ### Gear upgrades
 
@@ -146,11 +146,31 @@ Ask "how should I make gold?" (or the Gold tab). From your own **Auctionator** p
 - **Farm:** the mobs you've killed that paid best per kill (Legwork records loot as you play);
 - **Craft:** recipes that make a profit after the 5% auction cut, and the cheapest skill-ups (Legwork reads your recipes when you open a profession window).
 
-**How prices stay up to date:** Legwork never goes online, so prices are exactly as fresh as your last Auctionator scan. Every answer says when that was, and anything older than three days gets a "do a Full Scan" warning. Do a Full Scan at the auction house now and then (it takes a minute), then Sync. Quest and item data update when you update Questie and Polestar through CurseForge; your recipes update each time you open a profession window; your gathering and farming pace is learned from your own play.
+**How prices stay up to date:** Legwork doesn't fetch prices from anywhere, so they're exactly as fresh as your last Auctionator scan. Every answer says when that was, and anything older than three days gets a "do a Full Scan" warning. Do a Full Scan at the auction house now and then (it takes a minute), then Sync. Quest and item data update when you update Questie and Polestar through CurseForge; your recipes update each time you open a profession window; your gathering and farming pace is learned from your own play.
+
+### Rotation review
+
+After a fight, ask "review my rotation" (Claude desktop: the **Review my rotation** prompt). Legwork reads the game's combat log file and measures, for that fight:
+
+- how often you used each ability, and how much of the fight your global cooldown sat idle;
+- auto attack gaps (for hunters, Auto Shot clipping) and the seconds they cost;
+- uptime of your debuffs on the main target, and buffs on you that dropped;
+- your damage by ability, your pet's share, what hit you hardest and, if you died, what hit you in the last five seconds;
+- what changed since your last attempt at the same fight, and against your best one.
+
+Your AI turns that into the few changes that would help most, each tied to a number. It's a review: Legwork never plays for you. The log can't show where you stood or what your group did, so the review says when that matters.
+
+Legwork turns combat logging on by itself inside dungeons and raids (and off when you leave), so there's a log to read. Elsewhere, type `/combatlog` before a fight. **Settings > Combat log in dungeons and raids** switches this off.
+
+### Updates and missing addons
+
+- **Missing addons:** at login Legwork warns in chat if QuestieDB is missing; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
+- **Updates:** once a day the connector reads Legwork's version number on GitHub. When a newer one is out, the card's login message, the Legwork window and your AI tell you, with the download link.
+- **Mismatched versions:** if the addon and the connector come from different downloads, Legwork says so in game and in the doctor. Install both from the same download.
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -180,7 +200,7 @@ Addons can't use the internet or read files while the game runs, so Legwork uses
 
 The planner follows prerequisite chains, starts the route where you stand and keeps each zone together, uses the flight points you know, puts quests you can't take yet in a "Come back at level N" leg, folds finished quests whose hand-in is on the way into the route, uses Questie's drop rates and its per-faction corrections, and leaves out quests your reputation still blocks.
 
-Everything stays on your computer. The extension never goes online.
+Everything stays on your computer. The only thing the extension fetches is Legwork's own version number from GitHub, once a day, to tell you about updates; nothing about you is sent, and **Settings > Check for Legwork updates** (or `LEGWORK_NO_UPDATE_CHECK=1`) turns it off.
 
 ## What's here
 
@@ -215,6 +235,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - Questie has no giver for a few quests; those show as an optional "look out for it" step.
 - Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
 - Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
+- Rotation review counts every second without a cast as idle, so moving and waiting for energy or mana count too. It hasn't been checked against a real Forever combat log yet.
 - Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
@@ -223,6 +244,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.6.0** (18 Dec 2026): rotation review from the combat log (`combat_review`, Review my rotation prompt): casts per minute, idle global cooldown, auto attack gaps, debuff and buff uptime, damage by ability, deaths, compared with your last and best attempt; combat logging turns itself on in dungeons and raids; daily update check (Legwork's version number on GitHub) shown in game, in the window and by your AI; in-game warning when the addon and connector versions differ.
 - **0.5.0** (18 Dec 2026): the Legwork window (Menu button on the card, minimap button, `/lw menu`, key binding) with Plans, Gear, Dungeon, Gold and Settings tabs and Ask buttons; gear upgrades for your role from your real gear (`gear_upgrades`); dungeon brief with boss order, quests slotted after the boss they need, loot for you and bosses that tick when they die (`dungeon_brief`); gold plans from your own Auctionator prices: sell, gather, farm, craft and skill-ups (`gold_plan`), with price age on every answer; switches for every feature; Legwork now builds on Auctionator, Polestar and RestedXP when they're installed (read from your install, never copied).
 - **0.4.0** (18 Dec 2026): travel steps (fly between known flight points, Hearthstone, boat or zeppelin) chosen by real flight network, learned flight times (and RestedXP's, if installed), Riding speed and Hearthstone cooldown; target button with a bindable key and a heads-up when a target is in view; local play log, `/lw note`, and a shareable feedback report (`feedback_report` tool, Send feedback prompt, GitHub issue form).
 - **0.3.1** (18 Dec 2026): install by dragging the `.mcpb` onto Claude's Extensions page (double-click doesn't work on every Windows install); direct download links and the full Sync, ask, Sync loop in the README; a wrong game-folder setting no longer picks up another install next to it; README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.

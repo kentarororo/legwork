@@ -255,7 +255,9 @@ end
 function Win.Refresh()
   if not frame or not frame:IsShown() then return end
   frame.ver:SetText("v" .. (C.AddonVersion() or "?"))
-  frame.who:SetText(("%s  ·  synced %s"):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)))
+  local v = ns.VersionNotes and ns.VersionNotes() or {}
+  local note = v.mismatch and "|cffff6060Addon and connector versions differ: /lw check|r" or v.update and ("|cffffd14dLegwork " .. _G.Legwork_Inbox.legwork.latest .. " is out: /lw check|r")
+  frame.who:SetText(("%s  ·  synced %s"):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  ·  " .. note) or ""))
   frame.sync:SetEnabled(not (InCombatLockdown and InCombatLockdown()))
   for _, b in ipairs(tabs) do
     local on = b.id == frame.tab
