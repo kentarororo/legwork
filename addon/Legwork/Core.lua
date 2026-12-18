@@ -1,6 +1,6 @@
 -- Legwork: events, slash commands and Sync.
 local ADDON, ns = ...
-local P, S, UI, C = ns.Plan, ns.Snapshot, ns.UI, ns.C
+local P, S, UI, C, R, Set = ns.Plan, ns.Snapshot, ns.UI, ns.C, ns.Records, ns.Settings
 
 function ns.Sync()
   if InCombatLockdown() then print("|cffffd14dLegwork:|r can't sync in combat."); return end
@@ -53,10 +53,19 @@ end
 -- What Legwork needs from other addons. QuestieDB is required: the connector reads its quest
 -- data from the AddOns folder (it can stay switched off in game). TomTom is optional: it draws the arrow.
 local L = "|cffffd14dLegwork:|r "
+-- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
+local OPTIONAL = {
+  { "Auctionator", "Auctionator", "auction prices for gold, farming and profession plans (do a Full Scan now and then)" },
+  { "Polestar_ItemDB", "Polestar", "item stats, so gear upgrades are complete without a second Sync" },
+  { "RXPGuides", "RestedXP", "real flight times for travel steps" },
+}
+local FIGHT = { "BigWigs", "DBM-Core" }
 function ns.CheckDeps(always)
   local db, tt = C.AddonState("QuestieDB"), C.AddonState("TomTom")
   local out = {}
-  if db == "missing" then
+  if not always and Set and not Set.On("deps") then db = db == "missing" and "skip" or db end
+  if db == "skip" then
+  elseif db == "missing" then
     out[#out + 1] = "|cffff6060QuestieDB is missing.|r Plans can't be made without it: the AI reads its quest data. " ..
       "Install Questie from CurseForge (QuestieDB comes with it), then restart the game. It can stay switched off in game."
     UI.Toast("Legwork needs QuestieDB. Install Questie (QuestieDB comes with it).")
@@ -64,15 +73,33 @@ function ns.CheckDeps(always)
     out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
   end
   local today = date and date("%Y-%m-%d") or ""
-  if tt ~= "loaded" and (always or LegworkDB.tomtomTip ~= today) then
+  if tt ~= "loaded" and (always or (LegworkDB.tomtomTip ~= today and (not Set or Set.On("tomtomTip")))) then
     LegworkDB.tomtomTip = today
     out[#out + 1] = (tt == "installed" and "TomTom is switched off" or "TomTom isn't installed") ..
       ", so steps show as a map pin instead of an arrow. Optional, but the arrow is nicer: get TomTom from CurseForge."
   elseif always and tt == "loaded" then
     out[#out + 1] = "TomTom loaded. The arrow points to each step."
   end
+  if always then
+    for _, o in ipairs(OPTIONAL) do
+      local st = C.AddonState(o[1])
+      out[#out + 1] = ("%s: %s. Adds %s."):format(o[2], st == "missing" and "not installed (optional)" or "installed", o[3])
+    end
+    local fight = false
+    for _, n in ipairs(FIGHT) do if C.AddonState(n) ~= "missing" then fight = true end end
+    if not fight then out[#out + 1] = "For boss fights, BigWigs or DBM (with their Forever packs) warn you about mechanics. Legwork plans the route, not the fight." end
+  end
   for _, line in ipairs(out) do print(L .. line) end
   return db, tt
+end
+
+-- The combat log is only read inside an instance, and only while the plan waits for a boss
+-- (ENCOUNTER_END covers most bosses; this catches the ones without an encounter).
+function ns.WatchBosses(frame)
+  local inside = IsInInstance and IsInInstance()
+  local want = inside and Set.On("bosses") and next(R.WantedBosses()) ~= nil
+  if want then pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED")
+  else pcall(frame.UnregisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED") end
 end
 
 local f = CreateFrame("Frame")
@@ -81,6 +108,7 @@ f:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGIN" then
     LegworkDB = LegworkDB or {}
     UI.Build()
+    if ns.Window then ns.Window.BuildMinimap() end
     -- A plan that arrived since last time becomes the active one.
     local newest = P.Plans()[1]
     if newest and P.IsNew(newest) then P.SetActive(newest.id) end
@@ -97,17 +125,38 @@ f:SetScript("OnEvent", function(self, event, ...)
     if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false) end)
+    -- Look up stats for the items your AI asked about (gear upgrades).
+    C_Timer.After(8, function() R.Lookup() end)
     -- TomTom finishes setting up after login; point the arrow again once it's ready.
     C_Timer.After(3, function() UI.Refresh(true) end)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                          "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "SKILL_LINES_CHANGED",
                          "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BANKFRAME_OPENED",
                          "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED",
-                         "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED" }) do
+                         "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED",
+                         "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
+                         "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED" }) do
       pcall(self.RegisterEvent, self, e)
     end
   elseif event == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(1, function() UI.Refresh(true) end)
+    ns.WatchBosses(self)
+  elseif event == "LOOT_OPENED" then
+    R.OnLoot()
+  elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
+    R.OnTradeSkill()
+  elseif event == "ENCOUNTER_END" then
+    local _, name, _, _, success = ...
+    if success == 1 or success == true then R.BossDied(name); refreshSoon() end
+  elseif event == "BOSS_KILL" then
+    local _, name = ...
+    R.BossDied(name); refreshSoon()
+  elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+    if R.OnCombatLog() then refreshSoon() end
+  elseif event == "GET_ITEM_INFO_RECEIVED" then
+    R.OnItemInfo(...)
+  elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+    S.TakeSoon()
   elseif event == "BANKFRAME_OPENED" then
     S.TakeBank()
   elseif event == "TAXIMAP_OPENED" then
@@ -120,6 +169,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     if ns.Target then ns.Target.OnNameplate(...) end
   else
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
+    if event == "ZONE_CHANGED_NEW_AREA" then ns.WatchBosses(self) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Target and ns.Target.pending then ns.Target.Apply() end
     refreshSoon()
   end
@@ -143,10 +193,15 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "replan" then ns.Replan()
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true)
+  elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
+  elseif cmd == "gear" or cmd == "gold" or cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
+  elseif cmd == "dungeon" then
+    ns.Window.Show("dungeon")
+    if rest ~= "" then ns.Window.Ask("dungeon", rest) end
   elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r position reset after next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (open), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw lfg, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw (steps), /lw menu (window), /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
   end
 end

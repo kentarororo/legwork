@@ -58,17 +58,22 @@ end
 
 -- Evaluate one step's completion test against live game state.
 local log
-local function test(t)
+local function test(t, plan)
   t = t or {}
   local kind, id = t.t, t.id
   if kind == "all" then
-    for _, sub in ipairs(t.of or {}) do if not test(sub) then return false end end
+    for _, sub in ipairs(t.of or {}) do if not test(sub, plan) then return false end end
     return #(t.of or {}) > 0
   end
   if kind == "quest_done" then return C.IsQuestDone(id)
   elseif kind == "quest_accepted" then return C.IsQuestDone(id) or (log[id] ~= nil)
   elseif kind == "quest_ready" then return C.IsQuestDone(id) or (log[id] and log[id].complete) or false
   elseif kind == "item" then return C.ItemCount(id) >= (t.n or 1)
+  elseif kind == "gear" then return (IsEquippedItem and IsEquippedItem(id)) or C.ItemCount(id) >= 1
+  elseif kind == "boss" then
+    -- Killed since this plan was saved (an older kill was another run).
+    local at = ns.Records and ns.Records.KilledAt(t.name)
+    return at ~= nil and at >= ((plan and plan.created) or 0)
   elseif kind == "level" then return (UnitLevel("player") or 0) >= (t.n or 0)
   elseif kind == "skill" then return C.SkillRank(t.name) >= (t.n or 0)
   elseif kind == "zone" then local m = C.Position(); return m == t.map
@@ -88,7 +93,7 @@ end
 function P.IsDone(plan, step)
   local pr = progress(plan)
   if pr.manual[step.id] or pr.skipped[step.id] then return true end
-  local ok = test(step.done)
+  local ok = test(step.done, plan)
   -- "Be somewhere" steps stay ticked once you've been there.
   if ok and step.done and (step.done.t == "near" or step.done.t == "continent") then pr.manual[step.id] = true end
   return ok
@@ -232,6 +237,7 @@ end
 
 function P.PointAt(step)
   P.ClearWaypoint()
+  if ns.Settings and not ns.Settings.On("arrow") then return false end
   local wp = step and step.wp
   if not (wp and wp.m and wp.x and wp.y) then return false end
   if TomTom and TomTom.AddWaypoint then

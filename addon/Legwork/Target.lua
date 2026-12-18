@@ -44,6 +44,7 @@ end
 -- step.tg: names to target, from the connector. step.kind "do" means mobs to kill: mark them with a skull.
 function T.Set(step)
   names = {}
+  if ns.Settings and not ns.Settings.On("target") then step = nil end
   local seen = {}
   for _, n in ipairs(step and not step._done and step.tg or {}) do
     if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; names[#names + 1] = n end
@@ -78,6 +79,7 @@ function T.Names() return names end
 -- Heads-up when one of the step's targets comes into view (out of combat only).
 local lastSeen = {}
 function T.OnNameplate(unit)
+  if ns.Settings and not ns.Settings.On("headsup") then return end
   if #names == 0 or (InCombatLockdown and InCombatLockdown()) then return end
   local ok, n = pcall(UnitName, unit)
   if not ok or type(n) ~= "string" then return end

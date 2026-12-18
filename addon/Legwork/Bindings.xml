@@ -1,3 +1,4 @@
 <Bindings>
   <Binding name="CLICK LegworkTargetButton:LeftButton" header="LEGWORK" category="ADDONS" />
+  <Binding name="LEGWORK_WINDOW" category="ADDONS">LegworkWindow_Toggle()</Binding>
 </Bindings>

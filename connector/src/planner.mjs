@@ -18,6 +18,7 @@ export const standingName = v => STANDING.find(([min]) => v >= min)[1];
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
 const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
 import { addTravel, toWorld as worldOf } from './travel.mjs';
+import { bossesFor } from './bosses.mjs';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const NEAR_YARDS = 60;
@@ -112,7 +113,7 @@ export class Planner {
     return out;
   }
   travelCtx(ch) {
-    if (!ch) return null;
+    if (!ch || ch.settings?.travel === false) return null;
     if (this.cx.travelFor !== ch) { this.cx.travelFor = ch; this.cx.travelOpts = { fallbackNodes: (ch.taxiNodes ? [] : this.fallbackNodes(ch)), rxpTimes: this.x.rxpFlights?.[ch.faction] || null, notes: this.cx.notes }; }
     return this.cx.travelOpts;
   }
@@ -425,7 +426,8 @@ export class Planner {
     const start = startOf(ch);
     const pk = schedule(pickups, allDeps, start, ch.world);
     const from = entWp || pk.filter(s => s.wp).pop()?.wp || start;
-    const ins = schedule(inside, allDeps, from, ch.world);
+    const route = this.bossRoute(d, ch, new Set([...inside, ...[...locked.values()].flat()].flatMap(x => x.tg || []).map(t => String(t).toLowerCase())));
+    const ins = route.bosses.length ? this.interleave(route.bosses, schedule(inside, allDeps, from, ch.world)) : schedule(inside, allDeps, from, ch.world);
     const af = schedule(after, allDeps, from, ch.world);
     if (ent) {
       ins.unshift({ kind: 'enter', id: `d${d.id}-enter`, zone: this.z.name(ent.zone), text: `Go to the ${d.name} entrance in ${this.z.name(ent.zone)} (${ent.x}, ${ent.y})`,
@@ -443,8 +445,21 @@ export class Planner {
     }
     const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...lockedSteps];
     annotate(steps, allDeps, ch, this.travelCtx(ch));
+    if (!route.levels) {
+      // No shipped range and Questie has no boss levels: estimate from the dungeon's own quests.
+      const ql = quests.map(x => x.q.questLevel).filter(n => n > 0);
+      if (ql.length) {
+        const lo = Math.min(...ql) - 3, hi = Math.max(...ql) + 2;
+        route.levels = `about ${lo}-${hi}`;
+        route.fit = ch.level < lo ? `You're ${ch.level}; its quests suggest about ${lo}+. Expect a hard run until then.`
+          : ch.level > hi ? `You're ${ch.level}, above its likely range (${route.levels}).` : `You're ${ch.level}: about right for it (${route.levels}, from its quest levels).`;
+      }
+    }
     return {
       goal: `${d.name} prep`, dungeon: d.name, entrance: ent ? `${this.z.name(ent.zone)} (${ent.x}, ${ent.y})` : undefined,
+      levels: route.levels, levelFit: route.fit, bossOrder: route.order, bossOrderSource: route.source,
+      lootForYou: route.loot.length ? route.loot : undefined,
+      tips: route.tips,
       quests: quick.map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined })),
       longerChains: longer.length ? longer.map(({ q, pre }) => `${q.name} (${pre.length} quests first; ask for it as its own goal)`) : undefined,
       notes: [...new Set([...notes, ...this.cx.notes])],
@@ -453,6 +468,115 @@ export class Planner {
       dataGaps: this.cx.gaps.length ? [...new Set(this.cx.gaps)] : undefined,
       steps,
     };
+  }
+
+  // Bosses of a dungeon in order, each as a step: who it is, what it drops for the player, which quests need it.
+  bossRoute(d, ch, questTargets = new Set()) {
+    const areaIds = new Set([d.id, ...d.alts]);
+    const facts = bossesFor(d.name);
+    const inDungeon = id => {
+      const n = this.db.npc(id);
+      if (!n) return false;
+      if (areaIds.has(Number(n.zoneID))) return true;
+      const sp = n.spawns && !Array.isArray(n.spawns) ? Object.keys(n.spawns).map(Number) : [];
+      return sp.some(z => areaIds.has(z));
+    };
+    let order = [], source, maybe = [];
+    if (facts) {
+      source = 'the game client\'s boss order';
+      for (const name of facts.bosses) {
+        const ids = this.db.search('Npc', name, 8).filter(r => r.name.toLowerCase() === name.toLowerCase()).map(r => r.id);
+        order.push({ name, ids: ids.filter(inDungeon).length ? ids.filter(inDungeon) : ids });
+      }
+    } else {
+      // Not in the shipped list (a newer dungeon): Questie's boss-rank NPCs, lowest level first.
+      source = 'Questie (boss-rank NPCs, lowest level first: the real order may differ)';
+      const seen = new Map();
+      const cands = [];
+      for (const id of this.db.ids('Npc')) {
+        const n = this.db.npc(id);
+        if (!n || !n.rank || !inDungeon(id)) continue;
+        cands.push([id, n]);
+      }
+      // Boss rank when Questie has it; newer dungeons often mark bosses only as elite, so then take the
+      // named elites (one or two spawns) that drop something.
+      const spawnCount = n => Object.values(n.spawns && !Array.isArray(n.spawns) ? n.spawns : {}).reduce((t, p) => t + list(p).length, 0);
+      const bossRank = cands.filter(([, n]) => n.rank === 3);
+      let pool = bossRank;
+      if (!pool.length) {
+        // Newer dungeons often mark bosses only as elite. Take the elites your quests need something from;
+        // other one-of-a-kind elites are listed as "maybe bosses" without a step.
+        const named = cands.filter(([id, n]) => (n.rank === 1 || n.rank === 2) && spawnCount(n) <= 1);
+        const first = n => n.name.split(' ')[0];
+        const shared = new Map(); for (const [, n] of named) shared.set(first(n), (shared.get(first(n)) || 0) + 1);
+        pool = named.filter(([, n]) => questTargets.has(n.name.toLowerCase()));
+        maybe = named.filter(([id, n]) => !questTargets.has(n.name.toLowerCase()) && shared.get(first(n)) === 1 && this.dropsOf(id).length).map(([, n]) => n.name);
+        source = 'Questie (the elites your quests need, lowest level first: the real order may differ)';
+      }
+      for (const [id, n] of pool) {
+        if (!seen.has(n.name)) seen.set(n.name, { name: n.name, ids: [], lvl: n.maxLevel || n.minLevel || 0 });
+        seen.get(n.name).ids.push(id);
+      }
+      order = [...seen.values()].sort((a, b) => a.lvl - b.lvl);
+    }
+    const loot = [];
+    const bosses = order.map((b, i) => {
+      const drops = [];
+      for (const id of b.ids) for (const itemId of this.dropsOf(id)) drops.push(itemId);
+      const ups = this.gear ? this.gear.lootUpgrades(ch, [...new Set(drops)], b.ids) : [];
+      for (const u of ups) loot.push({ ...u, boss: b.name });
+      const why = ups.length ? `For you: ${ups.slice(0, 3).map(u => `${u.name} (${u.slot}${u.rate != null ? `, ${u.rate}%` : ''})`).join(', ')}.` : undefined;
+      return { kind: 'boss', id: `d${d.id}-b${i + 1}`, boss: b.name, text: `Kill ${b.name}`, why, inst: d.name, leg: d.name, tg: [b.name], done: { t: 'boss', name: b.name } };
+    });
+    // Level range: shipped facts, else estimated from the bosses' own levels.
+    const lvls = order.map(b => b.lvl).filter(Boolean);
+    const range = facts ? { min: facts.min, max: facts.max } : lvls.length ? { min: Math.min(...lvls) - 3, max: Math.max(...lvls), est: true } : null;
+    const lv = range ? `${range.est ? 'about ' : ''}${range.min}-${range.max}` : undefined;
+    let fit;
+    if (range) {
+      if (ch.level < range.min) fit = `You're ${ch.level}; it starts at ${range.min}. Expect a hard run until then.`;
+      else if (ch.level > range.max) fit = `You're ${ch.level}, above its range (${lv}): quick for loot or quests, little experience.`;
+      else fit = `You're ${ch.level}: right in its range (${lv}).`;
+    }
+    loot.sort((a, b) => b.gain - a.gain);
+    const tips = [
+      'Inside a dungeon the game gives addons no distances, so the card lists the bosses in order and ticks each one when it dies.',
+      'For boss mechanics, BigWigs or DBM (with their Forever packs) warn you in the fight.',
+    ];
+    if (maybe.length) tips.unshift(`Other named elites inside (some may be bosses): ${[...new Set(maybe)].slice(0, 10).join(', ')}.`);
+    return { bosses, order: order.map(b => b.name), source, levels: lv, fit, loot: loot.slice(0, 8), tips };
+  }
+  questDropper(npcId) {
+    this._qdIdx ??= (() => {
+      const m = new Set();
+      for (const id of this.db.ids('Item')) { const it = this.db.item(id); if (it && list(it.relatedQuests).length) for (const n of list(it.npcDrops)) m.add(Number(n)); }
+      return m;
+    })();
+    return this._qdIdx.has(Number(npcId));
+  }
+  dropsOf(npcId) {
+    this._dropIdx ??= (() => {
+      const m = new Map();
+      for (const id of this.db.ids('Item')) {
+        const it = this.db.item(id);
+        if (!it || (it.class !== 2 && it.class !== 4 && it.class !== 12)) continue;
+        for (const n of list(it.npcDrops)) { if (!m.has(n)) m.set(n, []); m.get(n).push(id); }
+      }
+      return m;
+    })();
+    return this._dropIdx.get(Number(npcId)) || [];
+  }
+  // Quest steps inside go right after the boss they need; the rest (trash objectives) come first.
+  interleave(bosses, steps) {
+    const names = bosses.map(b => b.boss.toLowerCase());
+    const at = s => { const i = Math.min(...(s.tg || []).map(t => names.indexOf(String(t).toLowerCase())).filter(i => i >= 0)); return Number.isFinite(i) ? i : -1; };
+    const before = steps.filter(s => at(s) < 0);
+    const out = [...before];
+    bosses.forEach((b, i) => {
+      out.push(b);
+      for (const s of steps) if (at(s) === i) { out.push(s); b.why = [b.why, `Your quest needs it: ${s.text}.`].filter(Boolean).join(' '); }
+    });
+    return out;
   }
 
   // Quests the character can pick up now, near their level, optionally in one zone.

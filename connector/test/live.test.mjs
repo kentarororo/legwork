@@ -9,6 +9,8 @@ import path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { findGameDir } from '../src/character.mjs';
+import { VERSION } from '../src/version.mjs';
+import { writeAuctionator } from './helpers.mjs';
 
 const real = process.env.LEGWORK_TEST_WOW;
 const skip = real ? false : 'set LEGWORK_TEST_WOW to run against real Questie data';
@@ -29,7 +31,7 @@ function sandbox() {
     ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 54, ["class"] = "HUNTER", ["classId"] = 3,
     ["race"] = "Windshaper Skyborne", ["raceId"] = 96, ["faction"] = "Horde", ["time"] = ${Math.floor(Date.now() / 1000)},
     ["map"] = 1449, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Un'Goro Crater", ["completed"] = "", ["money"] = 1000000,
-    ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "0.4.0",
+    ["log"] = {}, ["bags"] = {}, ["addonVersion"] = "${VERSION}",
     ["taxi"] = { "Valormok, Azshara", "Thunder Bluff, Mulgore" },
   } },
 }
@@ -76,5 +78,60 @@ test('Blackmaw Hold prep at level 54, saved, replanned and restored', { skip, ti
     assert.equal(plans['Hunter-Realm'][0].goal, 'Blackmaw Hold prep');
     const t = await call('resolve_goal', { goal: 'hand in my finished quests' });
     assert.equal(t.goal, 'Hand in finished quests');
+  } finally { await client.close(); }
+});
+
+// 0.5.0: gear upgrades, gold plan and dungeon brief through the server, and the reports the window shows.
+test('Gear, gold and dungeon tools write window reports', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  // A level 30 troll hunter wearing a few low pieces, with tailoring recipes, loot records and asks.
+  const now = Math.floor(Date.now() / 1000);
+  fs.writeFileSync(sv, `LegworkDB = {
+  ["lastChar"] = "Hunter-Realm",
+  ["settings"] = { ["roles"] = { ["Hunter-Realm"] = "auto" } },
+  ["asks"] = { ["Hunter-Realm"] = { ["gear"] = { ["t"] = ${now - 60} } } },
+  ["recipes"] = { ["Hunter-Realm"] = { ["Tailoring"] = { { ["item"] = 2996, ["n"] = 1, ["c"] = "optimal", ["reagents"] = { { ["id"] = 2589, ["n"] = 2 } } } } } },
+  ["chars"] = { ["Hunter-Realm"] = {
+    ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 30, ["class"] = "HUNTER", ["classId"] = 3,
+    ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now},
+    ["map"] = 1413, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "The Barrens", ["completed"] = "", ["money"] = 100000,
+    ["log"] = {}, ["bags"] = { ["2589"] = 40 }, ["addonVersion"] = "${VERSION}",
+    ["skills"] = { { ["name"] = "Leather", ["rank"] = 1, ["max"] = 1 }, { ["name"] = "Bows", ["rank"] = 150, ["max"] = 150 }, { ["name"] = "Mining", ["rank"] = 150, ["max"] = 150 }, { ["name"] = "Tailoring", ["rank"] = 100, ["max"] = 150 } },
+    ["gear"] = { { ["s"] = 1, ["id"] = 1, ["loc"] = "INVTYPE_HEAD", ["il"] = 10, ["st"] = { ["agi"] = 1, ["sta"] = 1 } } },
+  } },
+}
+`);
+  writeAuctionator(game, 'Realm Horde', { 2589: { price: 150 }, 2996: { price: 600 }, 2772: { price: 2500 }, 2770: { price: 300 }, 2771: { price: 900 } }, { 2589: 13 });
+  const pole = process.env.LEGWORK_TEST_POLESTAR;
+  if (pole) fs.symlinkSync(pole, path.join(game, 'Interface', 'AddOns', 'Polestar_ItemDB'));
+  const { client, call } = await connect(game);
+  try {
+    const ch = await call('get_character');
+    assert.ok(ch.askedInGame?.[0].startsWith('gear'), 'the in-game ask is listed');
+    const g = await call('gear_upgrades', {});
+    assert.match(g.role, /ranged/);
+    if (pole) { assert.ok(g.upgrades.length > 3, 'Polestar stats give a list'); assert.ok(g.draft_id); }
+    else assert.ok(g.waitingForStats, 'without stats the items go to the game to look up');
+    const again = await call('get_character');
+    assert.equal(again.askedInGame, undefined, 'answered asks drop off');
+    const gold = await call('gold_plan', {});
+    assert.match(gold.prices, /today/);
+    assert.equal(gold.sell[0].name, 'Linen Cloth');
+    assert.ok(gold.gather.length > 0, 'mining nodes priced');
+    assert.equal(gold.craft.profits[0].recipe, 'Bolt of Linen Cloth');
+    if (gold.draft_id) {
+      const saved = await call('save_plan', { draft_id: gold.draft_id });
+      assert.equal(saved.steps, 3);
+    }
+    const d = await call('dungeon_brief', { dungeon: 'Scarlet Monastery' });
+    assert.equal(d.bossOrder[0], 'Interrogator Vishas');
+    assert.ok(d.steps.some(s => s.kind === 'boss' && s.done.t === 'boss'));
+    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
+    for (const k of ['gear', 'gold', 'dungeon']) assert.match(inbox, new RegExp(`\\b${k} = \\{`), `${k} report written`);
+    if (!pole) assert.match(inbox, /\blookup = \{/);
+    const doc = await call('doctor');
+    assert.match(doc.optionalAddons.Auctionator, /not installed/);
+    assert.match(doc.prices, /Realm Horde/);
   } finally { await client.close(); }
 });

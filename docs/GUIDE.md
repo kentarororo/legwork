@@ -8,6 +8,10 @@ About 10 minutes. You need **World of Warcraft: Forever** and one AI app from st
 > | --- | --- | --- |
 > | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
 > | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Draws the arrow to each step. Without it, Legwork uses the game's own map pin. |
+> | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
+> | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats, so gear upgrades are complete straight away. |
+> | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
+> | [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings (Legwork plans the dungeon route, not the fight). |
 >
 > Legwork checks at login and tells you in chat if one is missing. Type `/lw check` any time to see what it found.
 
@@ -91,8 +95,11 @@ In your AI app, ask in your own words:
 - "Get me attuned to Onyxia."
 - "Where does Black Lotus drop?"
 - "Hand in my finished quests."
+- "What gear upgrades can I get?"
+- "Brief me on Scarlet Monastery."
+- "How should I make gold right now?"
 
-It answers with the steps and saves the plan. In Claude desktop, the **What next** and **Replan** prompts ask for you.
+It answers with the steps and saves the plan. In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold** and **Dungeon** prompts ask for you.
 
 ## 6. Play
 
@@ -106,6 +113,9 @@ Press **Sync** again. The plan appears on the card:
 - `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Target button:** the small icon next to the card targets the step's NPC or mobs. Bind a key in **Options > Keybindings > AddOns > Legwork**.
+- **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Plans, Gear, Dungeon, Gold, Settings. On Gear, Dungeon or Gold, press **Ask your AI** (it syncs), tell your AI "check Legwork", then Sync again to see the answer there.
+- **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
+- **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
 - **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
 
 ## If something's off

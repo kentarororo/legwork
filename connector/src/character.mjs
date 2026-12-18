@@ -125,5 +125,14 @@ export function normalize(s, key, r = {}) {
     replan: r.db?.replan?.[key] || null,
     activePlan: r.db?.active?.[key] || null,
     others: r.db ? Object.keys(r.db.chars || {}) : [],
+    // 0.5.0: settings from the Legwork window, the item stat cache, and what the addon records for gold
+    // and dungeon plans (loot per mob, recipes per profession, boss kills), plus asks from the window.
+    settings: r.db?.settings || {},
+    role: (r.db?.settings?.roles?.[key] && r.db.settings.roles[key] !== 'auto') ? r.db.settings.roles[key] : undefined,
+    itemCache: r.db?.items || {},
+    loot: r.db?.loot?.[key] || {},
+    recipes: r.db?.recipes?.[key] || {},
+    bossKills: r.db?.bossKills?.[key] || {},
+    asks: r.db?.asks?.[key] || {},
   };
 }

@@ -98,7 +98,7 @@ function UI.Build()
   card.icon:SetSize(16, 16); card.icon:SetPoint("TOPLEFT", PAD + 2, -7)
   card.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   card.goal = font(card, "GameFontNormal", GOLD)
-  card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0); card.goal:SetPoint("RIGHT", card, "RIGHT", -60, 0)
+  card.goal:SetPoint("LEFT", card.icon, "RIGHT", 6, 0); card.goal:SetPoint("RIGHT", card, "RIGHT", -100, 0)
   card.goal:SetWordWrap(false)
   -- Sync lives on the card: one click saves your character for your AI and loads new plans.
   card.sync = CreateFrame("Button", nil, card)
@@ -111,8 +111,12 @@ function UI.Build()
                 { "Last sync: " .. ago(LegworkDB.lastSync), 0.6, 0.6, 0.6 } })
   end)
   card.sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- The menu button opens the Legwork window: plans, gear, dungeon, gold and settings.
+  card.menu = smallButton(card, "Menu", function() if ns.Window then ns.Window.Toggle() end end,
+    "Open the Legwork window: your plans, gear upgrades, dungeon brief, gold and settings.")
+  card.menu:SetWidth(36); card.menu:SetPoint("RIGHT", card.sync, "LEFT", -4, 0)
   card.count = font(card, "GameFontHighlightSmall", GREY, "RIGHT")
-  card.count:SetPoint("RIGHT", card.sync, "LEFT", -5, 0)
+  card.count:SetPoint("RIGHT", card.menu, "LEFT", -4, 0)
 
   card.bar = CreateFrame("StatusBar", nil, card)
   card.bar:SetPoint("TOPLEFT", PAD + 2, -28); card.bar:SetPoint("TOPRIGHT", -PAD, -28); card.bar:SetHeight(3)
@@ -151,6 +155,7 @@ function UI.Build()
     end
     if s and s.travel then lines[#lines + 1] = { s.travel, unpack(GOLD) } end
     lines[#lines + 1] = { "Click: full list   Right-click: skip ahead   Drag: move", 0.5, 0.5, 0.5 }
+    lines[#lines + 1] = { "Menu (or /lw menu): gear, dungeon, gold and settings", 0.5, 0.5, 0.5 }
     if closer then lines[#lines + 1] = { "Shift-right-click: switch to the closer step", 0.5, 0.5, 0.5 } end
     lines[#lines + 1] = { "Synced " .. ago(LegworkDB.lastSync), 0.5, 0.5, 0.5 }
     tip(self, lines)
@@ -385,6 +390,7 @@ end
 local lastStepId
 function UI.Refresh(repoint)
   if not card then return end
+  card:SetShown(not ns.Settings or ns.Settings.On("card"))
   local plan, done, total = P.Evaluate()
   local cur = UI.CurrentStep()
   closer = P.Closer(plan, cur)
@@ -395,6 +401,7 @@ function UI.Refresh(repoint)
   if not cur then P.ClearWaypoint() end
   lastStepId = cur and cur.id
   if panel:IsShown() then drawPanel(plan, cur) end
+  if ns.Window and ns.Window.IsShown() then ns.Window.Refresh() end
 end
 
 -- A short banner when a new plan arrives.
@@ -404,3 +411,7 @@ function UI.Toast(msg)
   end
   print("|cffffd14dLegwork:|r " .. msg)
 end
+
+-- Shared look for the Legwork window.
+UI.Skin, UI.Font, UI.Tip, UI.Button, UI.Ago = skin, font, tip, smallButton, ago
+UI.COLORS = { GOLD = GOLD, WHITE = WHITE, GREY = GREY, ORANGE = ORANGE, EDGE = EDGE }

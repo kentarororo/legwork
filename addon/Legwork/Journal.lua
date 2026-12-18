@@ -6,7 +6,7 @@ local C = ns.C
 local J = {}
 ns.Journal = J
 
-local MAX = 400
+local MAX = 600
 
 local function list()
   LegworkDB = LegworkDB or {}
@@ -18,6 +18,7 @@ end
 
 -- e: event name; f: extra fields (plan, step, how, secs, text...).
 function J.Add(e, f)
+  if ns.Settings and not ns.Settings.On("journal") then return nil end
   local l = list()
   local row = { t = time(), e = e, lvl = UnitLevel and UnitLevel("player") or nil }
   local m, x, y = C.Position()

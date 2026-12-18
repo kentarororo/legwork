@@ -11,12 +11,15 @@ end
 -- A fresh game for each scenario.
 local function boot(state, inbox, saved)
   MOCK = state
-  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel" }) do _G[k] = nil end
+  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton" }) do _G[k] = nil end
   dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
   local ns = {}
-  for _, f in ipairs({ "Compat.lua", "Snapshot.lua", "Journal.lua", "Plan.lua", "Target.lua", "UI.lua", "Core.lua" }) do assert(loadfile(dir .. "/" .. f))("Legwork", ns) end
+  -- Load the files in the order the .toc lists them.
+  for line in io.lines(dir .. "/Legwork.toc") do
+    if line:match("%.lua%s*$") then assert(loadfile(dir .. "/" .. line:gsub("%s+$", "")))("Legwork", ns) end
+  end
   local ev
   for _, f in ipairs(FRAMES) do if f._scripts.OnEvent then ev = f end end
   ns.fire = function(e, ...) ev._scripts.OnEvent(ev, e, ...) end
@@ -299,6 +302,136 @@ do
   MOCK.mapOrigin = { [1447] = { 0, 0, 1 } }
   ns.UI.Refresh()
   check("arrived", LegworkBar.count:GetText() == "1 / 1")
+end
+
+-- 16. Gear and talents go into the snapshot, with stats read from the item.
+do
+  local st = char({ gear = { [1] = 501, [16] = 502 }, talents = { { "Beast Mastery", 5 }, { "Marksmanship", 21 } },
+    items = { [501] = { loc = "INVTYPE_HEAD", il = 30, req = 25, cls = 4, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 8, RESISTANCE0_NAME = 90 } },
+              [502] = { loc = "INVTYPE_2HWEAPON", il = 31, req = 26, cls = 2, sub = 1, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20.5 } } } })
+  local ns = boot(st, nil, nil)
+  local snap = ns.Snapshot.Take()
+  check("gear has two items", #snap.gear == 2, #snap.gear)
+  check("gear stats mapped", snap.gear[1].s == 1 and snap.gear[1].st.agi == 8 and snap.gear[1].st.armor == 90, snap.gear[1].st and snap.gear[1].st.agi)
+  check("weapon dps kept", snap.gear[2].st.dps == 20.5 and snap.gear[2].loc == "INVTYPE_2HWEAPON")
+  check("talents per tree", snap.talents[2].name == "Marksmanship" and snap.talents[2].n == 21)
+end
+
+-- 17. Item lookups the connector asked for land in LegworkDB.items; unknown ones are requested.
+do
+  local inbox = { plans = {}, lookup = { 601, 602 } }
+  local st = char({ items = { [601] = { loc = "INVTYPE_FEET", il = 28, req = 23, cls = 4, sub = 2, stats = { ITEM_MOD_STAMINA_SHORT = 5 } } } })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("known item cached", LegworkDB.items[601] and LegworkDB.items[601].st.sta == 5 and LegworkDB.items[601].loc == "INVTYPE_FEET")
+  check("unknown item requested", REQUESTED[1] == 602, REQUESTED[1])
+  MOCK.items[602] = { loc = "INVTYPE_WRIST", il = 27, req = 22, cls = 4, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 3 } }
+  ns.fire("GET_ITEM_INFO_RECEIVED", 602, true)
+  check("arrives later", LegworkDB.items[602] and LegworkDB.items[602].st.agi == 3)
+  LegworkDB.settings = { lookup = false }; LegworkDB.items = {}
+  check("lookup can be switched off", ns.Records.Lookup() == 0)
+end
+
+-- 18. Loot: kills counted once per corpse, items and coin per mob; gathering goes to the play log.
+do
+  local mob1, mob2 = "Creature-0-1-2-3-3127-0001", "Creature-0-1-2-3-3127-0002"
+  local st = char({ loot = { { item = 2589, src = { mob1, 2 } }, { coin = true, src = { mob1, 37 } } } })
+  local ns = boot(st, nil, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.fire("LOOT_OPENED")
+  ns.fire("LOOT_OPENED") -- the same corpse again
+  MOCK.loot = { { item = 2589, src = { mob2, 1 } } }
+  ns.fire("LOOT_OPENED")
+  local r = LegworkDB.loot[KEY][3127]
+  check("two kills", r and r.kills == 2, r and r.kills)
+  check("items counted", r.items[2589] == 5, r.items[2589])
+  check("coin counted", r.copper == 74, r.copper)
+  MOCK.loot = { { item = 2770, src = { "GameObject-0-1-2-3-1731-0009", 2 } } }
+  ns.fire("LOOT_OPENED")
+  local j = LegworkDB.journal[KEY]
+  check("gathering logged with zone", j[#j].e == "gather" and j[#j].o == 1731 and j[#j].m == 1447, j[#j].e)
+end
+
+-- 19. Recipes are read when the profession window opens.
+do
+  local st = char({ trade = { name = "Tailoring", recipes = { { "Cloth", "header" }, { "Bolt of Linen Cloth", "optimal", 2996, 1, reagents = { { 2589, 2 } } } } } })
+  local ns = boot(st, nil, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.fire("TRADE_SKILL_SHOW")
+  local r = LegworkDB.recipes[KEY].Tailoring
+  check("recipe saved without headers", #r == 1 and r[1].item == 2996 and r[1].c == "optimal")
+  check("reagents saved", r[1].reagents[1].id == 2589 and r[1].reagents[1].n == 2)
+end
+
+-- 20. Boss steps tick when the boss dies after the plan was saved; an older kill doesn't count.
+do
+  local inbox = { plans = { [KEY] = { plan("sm", 1000, {
+    { id = "b1", kind = "boss", text = "Kill Herod", done = { t = "boss", name = "Herod" } },
+    { id = "b2", kind = "boss", text = "Kill Whitemane", done = { t = "boss", name = "High Inquisitor Whitemane" } },
+  }) } } }
+  local saved = { bossKills = { [KEY] = { Herod = 500 } } }
+  local st = char({ now = 2000, instance = "Scarlet Monastery" })
+  local ns = boot(st, inbox, saved)
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("old kill doesn't count", LegworkBar.count:GetText() == "0 / 2", LegworkBar.count:GetText())
+  ns.fire("ENCOUNTER_END", 1, "Herod", 1, 5, 1); RUN_TIMERS()
+  check("encounter kill ticks", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
+  MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, "Creature-0-1-2-3-3977-1", "High Inquisitor Whitemane" }
+  ns.fire("COMBAT_LOG_EVENT_UNFILTERED"); RUN_TIMERS()
+  check("combat log kill ticks", LegworkBar.count:GetText() == "2 / 2", LegworkBar.count:GetText())
+end
+
+-- 21. Settings switch features off: arrow, card, target button, play log.
+do
+  local inbox = { plans = { [KEY] = { plan("p", 1000, {
+    { id = "a", text = "Talk to Elder", done = { t = "manual" }, tg = { "Elder" }, wp = { m = 1447, x = 0.5, y = 0.5, title = "Elder" } },
+  }) } } }
+  ARROWS = {}
+  local ns = boot(char(), inbox, { settings = { arrow = false, card = false, target = false, journal = false } })
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("no arrow when off", #ARROWS == 0, #ARROWS)
+  check("card hidden when off", not LegworkBar:IsShown())
+  check("no target macro when off", (LegworkTargetButton:GetAttribute("macrotext") or "") == "")
+  check("no play log when off", not (LegworkDB.journal and LegworkDB.journal[KEY] and #LegworkDB.journal[KEY] > 0))
+  ns.Settings.Toggle("arrow"); ns.UI.Refresh(true)
+  check("arrow back on", #ARROWS == 1, #ARROWS)
+end
+
+-- 22. The Legwork window: Menu opens it, tabs show the AI's reports, asks are saved and synced.
+do
+  local inbox = { plans = { [KEY] = { plan("one", 1000, { { id = "a", text = "A", done = { t = "manual" } } }), plan("two", 2000, { { id = "b", text = "B", done = { t = "manual" } } }) } },
+    reports = { [KEY] = { gear = { t = 3000, title = "Upgrades: ranged", sub = "8 equipped items", rows = { { a = "Head", b = "Horns of Varrox", c = "+20%: drops from Varrox" } } } } } }
+  local st = char({ now = 4000 })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("minimap button made", LegworkMinimapButton ~= nil)
+  LegworkBar.menu._scripts.OnClick()
+  check("menu opens the window", ns.Window.IsShown())
+  ns.Window.Show("plans")
+  local rows = ns.Window.Rows()
+  check("plans listed newest first", rows[1].b:GetText() == "two" and rows[2].b:GetText() == "one", rows[1].b:GetText())
+  rows[2]._scripts.OnClick(rows[2])
+  check("click a plan to follow it", ns.Plan.Active().id == "one")
+  ns.Window.Show("gear")
+  check("gear report shown", rows[1].b:GetText() == "Horns of Varrox" and LegworkWindow.head:GetText() == "Upgrades: ranged", rows[1].b:GetText())
+  local before = RELOADS
+  MOCK.now = 5000
+  ns.Window.Ask("gear")
+  check("ask saved and synced", LegworkDB.asks[KEY].gear.t == 5000 and RELOADS == before + 1)
+  check("ask pending until answered", ns.Window.Pending("gear") ~= nil)
+  inbox.reports[KEY].gear.t = 5100
+  check("answered when the report is newer", ns.Window.Pending("gear") == nil)
+  ns.Window.Show("settings")
+  local arrowRow
+  for _, r in ipairs(rows) do if r.b:GetText() == "Point the arrow at each step" then arrowRow = r end end
+  arrowRow._scripts.OnClick(arrowRow)
+  check("settings row toggles", LegworkDB.settings.arrow == false)
+  rows[1]._scripts.OnClick(rows[1])
+  check("role cycles", LegworkDB.settings.roles[KEY] == "tank", LegworkDB.settings.roles[KEY])
+  SlashCmdList.LEGWORK("menu")
+  check("/lw menu toggles", not ns.Window.IsShown())
+  ns.Settings.Toggle("minimap", false)
+  check("minimap button hides", not LegworkMinimapButton:IsShown())
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

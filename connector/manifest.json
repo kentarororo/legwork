@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.4.0",
-  "description": "Ask Claude for the full steps to any WoW Forever goal (quest chain, reward, dungeon prep), worked out from your character's real progress and sent to the game as a checklist with map arrows.",
-  "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal in Claude; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. Nothing leaves your computer.",
+  "version": "0.5.0",
+  "description": "Ask your AI for the full steps to any WoW Forever goal (quest chain, reward, dungeon run), your best gear upgrades and how to make gold, worked out from your character's real progress and sent to the game as a checklist with map arrows.",
+  "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. It also finds gear upgrades for your role, briefs dungeons (quests first, boss order, loot for you) and plans gold from your own Auctionator prices. Nothing leaves your computer.",
   "author": {
     "name": "Ken"
   },
@@ -55,6 +55,18 @@
       "description": "Where an item drops or is sold"
     },
     {
+      "name": "gear_upgrades",
+      "description": "Best gear upgrades for your role and how to get them"
+    },
+    {
+      "name": "dungeon_brief",
+      "description": "Dungeon run: quests first, boss order, loot for you"
+    },
+    {
+      "name": "gold_plan",
+      "description": "Gold from selling, gathering, farming and crafting, at your own auction prices"
+    },
+    {
       "name": "find",
       "description": "Search quests, items, NPCs, dungeons"
     },
@@ -100,6 +112,29 @@
       "name": "feedback",
       "description": "Make a report of how my recent plans went",
       "text": "Something in my Legwork plans could be better. Call feedback_report, show me the \"Steps to look at\" part, and give me the link to share the full report."
+    },
+    {
+      "name": "check",
+      "description": "Answer what I asked in the Legwork window",
+      "text": "I pressed Ask in the Legwork window. Call get_character and answer everything under askedInGame, then tell me to Sync."
+    },
+    {
+      "name": "gear",
+      "description": "Find my gear upgrades",
+      "text": "Find my best gear upgrades: call gear_upgrades, tell me the top five in a short list (slot, item, how to get it), then save them as a Legwork plan."
+    },
+    {
+      "name": "gold",
+      "description": "Make gold",
+      "text": "How should I make gold right now? Call gold_plan, tell me how fresh the prices are, the best two or three options for my character, and save the best gathering route as a Legwork plan if there is one."
+    },
+    {
+      "name": "dungeon",
+      "description": "Brief me on a dungeon",
+      "text": "Brief me on ${arguments.dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.",
+      "arguments": [
+        "dungeon"
+      ]
     }
   ]
 }

@@ -14,6 +14,9 @@ import { findGameDir, paths, loadCharacter, readLegworkDB, addonTocVersion, clea
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon } from './src/inbox.mjs';
 import { VERSION } from './src/version.mjs';
+import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
+import { Gear, SLOT_NAMES } from './src/gear.mjs';
+import { Gold, paceFrom, money } from './src/gold.mjs';
 
 
 
@@ -28,9 +31,38 @@ function ctx() {
   const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb), rxpFlights: loadRxpFlightTimes(path.dirname(p.questieDb)) };
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
-  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0 };
+  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0, addonsDir: path.dirname(p.tomtom) };
   return state;
 }
+// Polestar's item stats, read once from the player's own install (null when it isn't installed).
+function pole(s) {
+  if (s.pole === undefined) { try { s.pole = loadPolestarItems(s.addonsDir); } catch { s.pole = null; } }
+  return s.pole;
+}
+// Gear knows the item stats the game looked up for us (LegworkDB.items) plus Polestar's.
+function gearFor(s, ch) {
+  s.planner.gear = new Gear(s.planner, ch.itemCache, pole(s));
+  return s.planner.gear;
+}
+// Auctionator prices for this character's realm and faction, read fresh each time (scans change them).
+function pricesFor(s, ch) {
+  let auc = null; try { auc = loadAuctionator(s.game); } catch {}
+  return new Prices(auc, ch);
+}
+// Reports for the in-game Legwork window (Gear, Gold, Dungeon tabs), and items the game should look up.
+function putReport(s, key, kind, rep, lookup) {
+  const { inbox } = readInbox(s.p);
+  plansOf(inbox, key);
+  if (!inbox.reports || typeof inbox.reports !== 'object' || Array.isArray(inbox.reports)) inbox.reports = {};
+  if (!inbox.reports[key] || Array.isArray(inbox.reports[key])) inbox.reports[key] = {};
+  inbox.reports[key][kind] = { ...rep, t: Math.floor(Date.now() / 1000) };
+  if (lookup) {
+    const have = Array.isArray(inbox.lookup) ? inbox.lookup : [];
+    inbox.lookup = [...new Set([...lookup, ...have])].slice(0, 600);
+  }
+  writeInbox(s.p, inbox);
+}
+const short = (t, n = 90) => (t && t.length > n ? t.slice(0, n - 1) + '…' : t);
 const ok = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 1) }] });
 const fail = e => ({ isError: true, content: [{ type: 'text', text: String(e?.message || e) }] });
 const wrap = fn => async args => { try { return ok(await fn(args || {})); } catch (e) { return fail(e); } };
@@ -58,8 +90,27 @@ server.registerTool('get_character', {
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
     wantsReplan: ch.replan ? `yes: the player pressed Replan in game for plan "${ch.replan.plan}". Call replan.` : undefined,
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
+    role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
+    gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet (needs addon 0.5.0 and a Sync)',
+    recorded: { mobsLooted: Object.keys(ch.loot).length, professionsOpened: Object.keys(ch.recipes), bossKills: Object.keys(ch.bossKills).length },
+    askedInGame: pendingAsks(ch),
   };
 }));
+// Buttons in the in-game window queue asks; the next AI turn answers them.
+const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps', replan: 'replan' };
+function pendingAsks(ch) {
+  const out = [];
+  let inbox = {}; try { inbox = readInbox(ctx().p).inbox; } catch {}
+  const rep = inbox.reports?.[ch.key] || {};
+  const newestPlan = Math.max(0, ...plansOf(inbox, ch.key).map(p => p.created || 0));
+  for (const [k, a] of Object.entries(ch.asks || {})) {
+    if (!a || !a.t) continue;
+    const answered = k === 'next' ? newestPlan : rep[k]?.t;
+    if (answered && answered >= a.t) continue;
+    out.push(`${k}${a.arg ? ` (${a.arg})` : ''}, asked ${ago(a.t)}: call ${ASK_TOOL[k] || k}`);
+  }
+  return out.length ? out : undefined;
+}
 
 server.registerTool('find', {
   title: 'Find quest, item, NPC, object or dungeon',
@@ -87,6 +138,7 @@ function keepDraft(plan, ch, src) {
 const TURN_INS = /\b(hand.?ins?|turn.?ins?|clear (my )?(quest ?)?log|finished quests)\b/i;
 function resolve(goal, kind, ch) {
   const { db, zones, planner } = ctx();
+  gearFor(ctx(), ch);
   goal = String(goal).trim();
   const num = /^\d+$/.test(goal) ? Number(goal) : null;
   if (kind === 'turn_ins' || (kind === 'auto' && TURN_INS.test(goal))) return planner.turnIns(ch);
@@ -151,8 +203,111 @@ server.registerTool('item_sources', {
   return { ...r, readable: r.sources.map(s => planner.sourceText(s)) };
 }));
 
+// ---------- gear, gold, dungeons ----------
+const ROLES = ['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster'];
+server.registerTool('gear_upgrades', {
+  title: 'Gear upgrades',
+  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. The list also shows in the in-game Legwork window (Gear tab). Returns a draft_id to save the upgrades as a plan with arrows. For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
+  inputSchema: {
+    role: z.enum(ROLES).optional().describe('Leave out to use the role set in the Legwork window, else class and talents'),
+    ahead: z.number().optional().describe('Include items up to this many levels above the character (default 3)'),
+    solo: z.boolean().optional().describe('Leave out dungeon and group sources'),
+    limit: z.number().optional(), character: z.string().optional(),
+  },
+}, wrap(({ role, ahead, solo, limit, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const g = gearFor(s, ch);
+  const r = g.upgrades(ch, { role: role && role !== 'auto' ? role : undefined, ahead, noDungeons: solo, limit: Math.min(limit || 15, 25) });
+  const rows = r.upgrades.map(u => ({ a: u.slot, b: u.name, c: short(`${u.gainPct != null ? `+${u.gainPct}%` : 'empty slot'}: ${u.how}${u.later ? ` (${u.later})` : ''}`), id: u.id }));
+  putReport(s, ch.key, 'gear', { title: `Upgrades: ${r.role}`, sub: r.gearKnown, rows }, r.lookup.length ? r.lookup : undefined);
+  const steps = r.upgrades.slice(0, 10).map(u => {
+    const loc = u.src?.loc;
+    return {
+      kind: 'gear', id: `g${u.id}`, leg: 'Gear upgrades', text: `Get ${u.name} (${u.slot})`,
+      why: `${u.how[0].toUpperCase()}${u.how.slice(1)}. Replaces ${u.replaces}${u.gainPct != null ? `, about ${u.gainPct}% better for you` : ''}.${u.train ? ` Train ${u.train} first.` : ''}`,
+      done: { t: 'gear', id: u.id }, wp: loc ? s.planner.wp(loc) : undefined, group: u.needsGroup,
+      tg: u.src?.kind === 'drop' && u.src.name ? [u.src.name] : undefined,
+    };
+  });
+  appendLog(s.p, { e: 'gear', n: r.upgrades.length, waiting: r.waitingForStats });
+  const draft = steps.length ? keepDraft({ goal: 'Gear upgrades', steps }, ch, { goal: 'gear upgrades', kind: 'gear' }) : undefined;
+  return {
+    character: `${ch.key}, level ${ch.level}`, role: r.role, gearKnown: r.gearKnown,
+    upgrades: r.upgrades.map(({ src, ...u }) => u),
+    statsFrom: pole(s) ? `the game's item cache and Polestar (${pole(s).size} items)` : "the game's item cache (Polestar not installed)",
+    waitingForStats: r.waitingForStats ? `${r.waitingForStats} possible items have no stats yet: they were sent to the game to look up. After the next Sync, ask again for a fuller list.` : undefined,
+    draft_id: draft, shownInGame: 'Gear tab of the Legwork window after the next Sync.',
+  };
+}));
+
+server.registerTool('gold_plan', {
+  title: 'Gold, farming and professions',
+  description: "Ways to make gold from the character's real state and the player's own Auctionator prices: what in the bags to sell at the auction house, the best gathering nodes for their skill (with the zone and pace), the mobs they've looted that pay best per kill, and profitable crafts plus the cheapest skill-ups from recipes they've opened. Says how fresh the prices are. Also shows in the in-game Legwork window (Gold tab). Returns a draft_id for a gathering route when there is one.",
+  inputSchema: { focus: z.enum(['all', 'sell', 'gather', 'farm', 'craft']).optional(), character: z.string().optional() },
+}, wrap(({ focus = 'all', character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const pr = pricesFor(s, ch);
+  const fresh = pr.freshness();
+  if (!pr.ok) return { character: ch.key, prices: fresh.text, sell: [], gather: [], next: 'Install Auctionator, open the auction house and press Full Scan, then Sync and ask again.' };
+  const gold = new Gold(s.planner, pr);
+  const want = k => focus === 'all' || focus === k;
+  const sell = want('sell') ? gold.sell(ch) : undefined;
+  const gather = want('gather') ? gold.gather(ch, paceFrom(ch.journal)).slice(0, 6) : undefined;
+  const farm = want('farm') ? gold.farm(ch, ch.loot) : undefined;
+  const craft = want('craft') ? gold.craft(ch, ch.recipes) : undefined;
+  const rows = [];
+  if (sell?.length) rows.push({ a: 'Sell', b: `${sell.length} items in your bags`, c: short(`${money(sell.reduce((t, x) => t + x.total, 0))} at auction: ${sell.slice(0, 3).map(x => x.name).join(', ')}`) });
+  for (const g of gather || []) rows.push({ a: 'Gather', b: `${g.node} (${g.zone})`, c: short(`${g.perHourText}, ${g.item} ${g.each} each, ${g.pace}`) });
+  for (const f of (farm || []).slice(0, 4)) rows.push({ a: 'Farm', b: f.mob, c: short(`${f.perKill} a kill, about ${f.perHour}/h${f.where ? ', ' + f.where : ''}`) });
+  for (const c of (craft?.profits || []).slice(0, 4)) rows.push({ a: 'Craft', b: c.recipe, c: short(`${c.profit} profit each (${c.profession})`) });
+  for (const c of (craft?.skillUps || []).slice(0, 3)) rows.push({ a: 'Skill up', b: c.recipe, c: short(`${c.costPerPoint} a point (${c.profession}, ${c.colour})`) });
+  putReport(s, ch.key, 'gold', { title: 'Gold', sub: fresh.text + (fresh.stale ? ' Prices are old: do a full scan.' : ''), rows });
+  let draft;
+  const g0 = gather?.[0];
+  if (g0 && g0.center) {
+    const have = ch.bags.get(g0.itemId) || 0;
+    const aim = Math.max(10, Math.round((g0.perHour / Math.max(1, g0.perNode)) * 2));
+    const wp = s.planner.wp({ zone: g0.zoneId, x: g0.center.x, y: g0.center.y, name: g0.node });
+    draft = keepDraft({ goal: `Gather ${g0.item}`, steps: [
+      { kind: 'travel', id: 'gold-go', leg: 'Gold', text: `Go to ${g0.zone}: ${g0.node} spawns are thickest here`, why: `${g0.spawnPoints} known spawn points. Circle the zone; other good zones: ${g0.otherZones.join(', ') || 'none'}.`, done: wp ? { t: 'near', m: wp.m, x: wp.x, y: wp.y, r: 0.06 } : { t: 'manual' }, wp },
+      { kind: 'farm', id: 'gold-gather', leg: 'Gold', text: `Gather ${g0.node}: aim for ${aim} ${g0.item}`, why: `About ${g0.perHourText} at your prices (${g0.pace}). Ticks itself at ${have + aim} in your bags.`, done: { t: 'item', id: g0.itemId, n: have + aim } },
+      { kind: 'sell', id: 'gold-sell', leg: 'Gold', text: `Sell ${g0.item} at the auction house (about ${g0.each} each)`, why: 'Post in small stacks; scan first so your price is current.', done: { t: 'manual' } },
+    ] }, ch, { goal: 'gold', kind: 'gold' });
+  }
+  appendLog(s.p, { e: 'gold', focus, priceAge: fresh.ageDays });
+  return {
+    character: `${ch.key}, level ${ch.level}`, prices: fresh.text, pricesStale: fresh.stale ? 'Prices are more than 3 days old: open the auction house, Full Scan in Auctionator, then Sync.' : undefined,
+    sell, gather: gather?.map(({ center, zoneId, itemId, ...g }) => g), farm,
+    farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork 0.5.0 records what each mob drops as you loot. Farm a little, Sync, and ask again.' : undefined,
+    craft, craftNote: craft && !Object.keys(ch.recipes).length ? 'Open each profession window once in game, then Sync, so Legwork knows your recipes.' : undefined,
+    draft_id: draft, shownInGame: 'Gold tab of the Legwork window after the next Sync.',
+  };
+}));
+
+server.registerTool('dungeon_brief', {
+  title: 'Dungeon brief and route',
+  description: "Everything for a dungeon run from this character's state: level fit, the quests to pick up first (and their chains), the route inside as boss order with the quest objectives slotted in before the boss that needs them, the drops from each boss that are upgrades for this character, hand-ins after, and tips. Inside a dungeon each boss ticks off when it dies. Also shows in the in-game Legwork window (Dungeon tab). Returns a draft_id to save it as a plan.",
+  inputSchema: { dungeon: z.string(), character: z.string().optional() },
+}, wrap(({ dungeon, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const r = resolve(dungeon, 'dungeon', ch);
+  const rows = [];
+  if (r.levelFit) rows.push({ a: 'Level', b: r.levels || '', c: short(r.levelFit) });
+  (r.bossOrder || []).forEach((b, i) => {
+    const loot = (r.lootForYou || []).filter(l => l.boss === b).slice(0, 2).map(l => l.name).join(', ');
+    rows.push({ a: `Boss ${i + 1}`, b, c: loot ? short(`For you: ${loot}`) : '' });
+  });
+  for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : q.status });
+  putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
+  appendLog(s.p, { e: 'dungeon', d: r.dungeon, steps: r.steps.length, bosses: (r.bossOrder || []).length });
+  return { ...summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' })), shownInGame: 'Dungeon tab of the Legwork window after the next Sync.' };
+}));
+
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'level', 'skill', 'zone', 'near', 'continent', 'manual', 'all']);
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
@@ -236,6 +391,7 @@ server.registerTool('replan', {
   const want = plan_id || ch.replan?.plan || ch.activePlan;
   const old = plans.find(p => p.id === want) || plans.sort((a, b) => (b.created || 0) - (a.created || 0))[0];
   if (!old.src?.goal) throw new Error(`"${old.goal}" was saved before replanning existed. Ask for the goal again in your own words.`);
+  if (old.src.kind === 'gear' || old.src.kind === 'gold') throw new Error(`"${old.goal}" comes from ${old.src.kind === 'gear' ? 'gear_upgrades' : 'gold_plan'}: call that again and save the new draft.`);
   const r = resolve(old.src.goal, old.src.kind || 'auto', ch);
   const list = r.steps.map(cleanStep);
   const plan = { id: old.id, goal: old.goal, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: old.src.goal, kind: old.src.kind } };
@@ -326,11 +482,19 @@ server.registerTool('doctor', {
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
     r.tomtom = fs.existsSync(s.p.tomtom) ? 'installed (map arrows on)' : 'not installed (Legwork falls back to the built-in map pin)';
+    r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
+    try {
+      const ch = loadCharacter(s.game);
+      const f = pricesFor(s, ch).freshness();
+      r.prices = f.ok ? f.text + (f.stale ? ' OLD: do a full Auctionator scan.' : '') : f.text;
+    } catch {}
+    const pl = pole(s);
+    r.itemStats = pl ? `Polestar item data: ${pl.size} items` : 'from the game only (items are looked up after each Sync)';
     const lw = readLegworkDB(s.game);
     r.snapshots = lw ? Object.fromEntries(Object.entries(lw.db.chars || {}).map(([k, c]) => [k, `level ${c.level}, ${ago(c.time)}, addon ${c.addonVersion || 'before 0.3.0'}`])) : 'none yet: log in and press Sync once';
     const synced = lw ? Object.values(lw.db.chars || {}).map(c => c.addonVersion).filter(Boolean) : [];
     const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last sync came from addon ${v}`))].filter(Boolean);
-    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. Install the matching Legwork-update.zip and restart the game.` : `all ${VERSION}`;
+    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. Install the matching Legwork-addon.zip (replace the Legwork folder) and restart the game.` : `all ${VERSION}`;
     const ib = readInbox(s.p);
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
@@ -353,5 +517,26 @@ server.registerPrompt('what_next', {
   title: 'What should I do next?',
   description: 'Suggest the best next thing for my character, then save it as a plan.',
 }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'What should my character do next? Call get_character, hand in any finished quests on the way, look at quests_available near my level and zone, suggest one goal, and save it as a Legwork plan.' } }] }));
+
+server.registerPrompt('check', {
+  title: 'Check Legwork',
+  description: 'Answer what I asked with the Ask buttons in the Legwork window.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I pressed Ask in the Legwork window. Call get_character and answer everything under askedInGame with the tool it names, save plans where it makes sense, then tell me to Sync.' } }] }));
+
+server.registerPrompt('gear', {
+  title: 'Find my gear upgrades',
+  description: 'The best upgrades I can get soon and how to get them, saved as a plan.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Find my best gear upgrades: call gear_upgrades, tell me the top five in a short list (slot, item, how to get it), then save them as a Legwork plan.' } }] }));
+
+server.registerPrompt('gold', {
+  title: 'Make gold',
+  description: 'What to sell, gather, farm or craft for gold, from my own auction prices.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'How should I make gold right now? Call gold_plan, tell me how fresh the prices are, the best two or three options for my character, and save the best gathering route as a Legwork plan if there is one.' } }] }));
+
+server.registerPrompt('dungeon', {
+  title: 'Brief me on a dungeon',
+  description: 'Quests to grab first, boss order, loot for me, then save it as a plan.',
+  argsSchema: { dungeon: z.string() },
+}, ({ dungeon }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `Brief me on ${dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.` } }] }));
 
 await server.connect(new StdioServerTransport());

@@ -275,3 +275,36 @@ function C.WorldRects()
   end
   return out
 end
+
+-- What the character wears: { { s = slot, id, loc, il, st } }, slots 1-19 (shirt and tabard left out).
+-- st comes from the item link, so random-suffix gear ("of the Monkey") gets its real stats.
+function C.Gear()
+  local out = {}
+  if not GetInventoryItemLink then return out end
+  for slot = 1, 19 do
+    if slot ~= 4 and slot ~= 19 then
+      local link = GetInventoryItemLink("player", slot)
+      local id = link and tonumber(link:match("item:(%d+)"))
+      if id then
+        local info = ns.Records and ns.Records.ItemInfo(link) or {}
+        out[#out + 1] = { s = slot, id = id, loc = info.loc, il = info.il, st = info.st }
+      end
+    end
+  end
+  return out
+end
+
+-- Talent points per tree: { { name, n } }. Classic returns name, icon, points; newer clients put an id first.
+function C.Talents()
+  local out = {}
+  if not (GetNumTalentTabs and GetTalentTabInfo) then return out end
+  for i = 1, GetNumTalentTabs() or 0 do
+    local r = { pcall(GetTalentTabInfo, i) }
+    if r[1] then
+      local name, n
+      if type(r[2]) == "string" then name, n = r[2], r[4] else name, n = r[3], r[6] end
+      if type(name) == "string" then out[#out + 1] = { name = name, n = tonumber(n) or 0 } end
+    end
+  end
+  return out
+end

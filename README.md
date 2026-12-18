@@ -4,18 +4,26 @@
 
 A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and a TomTom arrow to the next stop.
 
+It also answers "what gear should I chase?", "brief me on Scarlet Monastery" and "how do I make gold?" from your real gear, quests and your own auction prices, and shows the answers in the **Legwork window** in game.
+
 Built with Claude (Dec 2026). Zero hand-written code.
 
 ![How it works](docs/img/how.png)
 
 ## Install (about 5 minutes)
 
-### Step 1. Install Questie (required) and TomTom (optional)
+### Step 1. Install the addons Legwork builds on
 
-| Addon | Needed? | Why |
+| Addon | Needed? | What Legwork uses it for |
 | --- | --- | --- |
-| [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork reads QuestieDB's quest, NPC and drop data from your AddOns folder. Questie itself can stay switched off in game. |
-| [**TomTom**](https://www.curseforge.com/wow/addons/tomtom) | Optional | Draws the arrow to each step. Without it you get the game's own map pin. |
+| [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data, read from your AddOns folder. Questie itself can stay switched off in game. Without it Legwork can't plan anything. |
+| [**TomTom**](https://www.curseforge.com/wow/addons/tomtom) | Optional | The arrow to each step. Without it you get the game's own map pin. |
+| [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
+| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away. Without it, Legwork asks the game for item stats at your next Sync. |
+| [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
+| [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
+
+Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork, and none of them needs to be switched on in game except TomTom (for the arrow). In game, **`/lw check`** says which ones it found.
 
 ### Step 2. Download two files
 
@@ -106,8 +114,43 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - In game: press **Sync**. Click the card for the full list, right-click to skip ahead, click a step to point the arrow there, shift-click to tick a step by hand.
 - **Off track?** Press **Replan** in the list (or `/lw replan`), then tell your AI "replan". It works the plan out again from where you are now.
 - **Closer step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- `/lw check` says whether QuestieDB and TomTom were found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- In Claude desktop, the **Replan**, **What next** and **Send feedback** prompts do the asking for you.
+- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Plans** (switch plans, What next?), **Gear**, **Dungeon**, **Gold** and **Settings**.
+- `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
+- In Claude desktop, the **Replan**, **What next**, **Check Legwork**, **Gear**, **Gold**, **Dungeon** and **Send feedback** prompts do the asking for you.
+
+### Gear upgrades
+
+Ask "what gear upgrades can I get?" (or press **Ask your AI** on the Gear tab, then tell your AI "check Legwork"). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
+
+- **Role:** worked out from your class and where your talent points are. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Caster).
+- **Item stats** come from the game itself (Legwork looks up the items your AI asks about, a few at a time) or from Polestar if you have it. The first time, without Polestar, the list fills in after one more Sync.
+- Weights are sensible defaults for levelling, not a theorycraft sim.
+
+### Dungeon brief and route
+
+Ask "brief me on Scarlet Monastery" (or type the dungeon on the Dungeon tab and press **Ask your AI**). You get:
+
+- whether your level fits, and the dungeon quests to pick up first (with their chains);
+- the route inside as the bosses in order, with each quest objective placed right after the boss it needs;
+- which drops are upgrades for you, per boss;
+- hand-ins after, and a "Come back at level N" leg for quests you can't take yet.
+
+Inside the dungeon each boss step ticks itself when that boss dies. Addons get no distances inside dungeons, so there's no arrow in there: the card just shows the next boss. Boss order comes from the game client's own tables (as listed by ForeverDB) for the dungeons it knows; for the newest Forever dungeons it falls back to the elites your quests need, and says the order may differ.
+
+### Gold, farming and professions
+
+Ask "how should I make gold?" (or the Gold tab). From your own **Auctionator** prices it lists:
+
+- **Sell:** items in your bags worth more at the auction house than at a vendor (and flags thin markets);
+- **Gather:** the best nodes for your Mining or Herbalism skill, the zone with the most of them, and gold per hour, saved as a route with the arrow on the thickest spot;
+- **Farm:** the mobs you've killed that paid best per kill (Legwork records loot as you play);
+- **Craft:** recipes that make a profit after the 5% auction cut, and the cheapest skill-ups (Legwork reads your recipes when you open a profession window).
+
+**How prices stay up to date:** Legwork never goes online, so prices are exactly as fresh as your last Auctionator scan. Every answer says when that was, and anything older than three days gets a "do a Full Scan" warning. Do a Full Scan at the auction house now and then (it takes a minute), then Sync. Quest and item data update when you update Questie and Polestar through CurseForge; your recipes update each time you open a profession window; your gathering and farming pace is learned from your own play.
+
+### Settings
+
+Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -132,7 +175,7 @@ Legwork keeps a small play log on your computer: which steps ticked themselves, 
 
 Addons can't use the internet or read files while the game runs, so Legwork uses the two moments WoW touches the disk:
 
-- **Your snapshot is written** to `WTF/Account/<account>/SavedVariables/Legwork.lua` on every reload and logout: level, position, completed quests, quest log, bags, reputations, skills, known flight points and the world map's geometry. The addon refreshes it after hand-ins, level-ups and zone changes, so it's never older than your last logout.
+- **Your snapshot is written** to `WTF/Account/<account>/SavedVariables/Legwork.lua` on every reload and logout: level, position, completed quests, quest log, bags, gear, talents, reputations, skills, known flight points, the world map's geometry, and what you've recorded for gold plans (loot per mob, recipes) and dungeon plans (boss kills). The addon refreshes it after hand-ins, level-ups and zone changes, so it's never older than your last logout.
 - **Plans are read** from `Interface/AddOns/Legwork_Inbox/Inbox.lua`, an addon file the game loads fresh on each reload. Plans never go into SavedVariables, because the game overwrites those on reload.
 
 The planner follows prerequisite chains, starts the route where you stand and keeps each zone together, uses the flight points you know, puts quests you can't take yet in a "Come back at level N" leg, folds finished quests whose hand-in is on the way into the route, uses Questie's drop rates and its per-faction corrections, and leaves out quests your reputation still blocks.
@@ -143,7 +186,7 @@ Everything stays on your computer. The extension never goes online.
 
 | Folder | What it is |
 | --- | --- |
-| `addon/Legwork` | The in-game addon (Lua): snapshot, plan checklist, tracker card, TomTom arrow |
+| `addon/Legwork` | The in-game addon (Lua): snapshot, plan checklist, tracker card, TomTom arrow, the Legwork window and settings, loot/recipe/boss recording |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
@@ -156,6 +199,7 @@ cd connector && npm install
 npm test                      # planner, install and version tests (invented data, no Questie rows)
 npm run test:lua              # the addon against a mocked game (needs lua5.1)
 LEGWORK_TEST_WOW="/Applications/World of Warcraft" npm test   # also end-to-end on your real Questie data
+LEGWORK_TEST_POLESTAR=".../AddOns/Polestar_ItemDB" LEGWORK_TEST_WOW=... npm test   # and with Polestar item stats
 node ../scripts/build.mjs     # dist/Legwork-addon.zip and dist/legwork.mcpb
 ```
 
@@ -169,6 +213,9 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - The route order is chosen by distance; flights are then added where they help. It doesn't yet reorder stops around flight paths.
 - Routes are a good order, not a provably shortest one.
 - Questie has no giver for a few quests; those show as an optional "look out for it" step.
+- Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
+- Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
+- Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
 
@@ -176,6 +223,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.5.0** (18 Dec 2026): the Legwork window (Menu button on the card, minimap button, `/lw menu`, key binding) with Plans, Gear, Dungeon, Gold and Settings tabs and Ask buttons; gear upgrades for your role from your real gear (`gear_upgrades`); dungeon brief with boss order, quests slotted after the boss they need, loot for you and bosses that tick when they die (`dungeon_brief`); gold plans from your own Auctionator prices: sell, gather, farm, craft and skill-ups (`gold_plan`), with price age on every answer; switches for every feature; Legwork now builds on Auctionator, Polestar and RestedXP when they're installed (read from your install, never copied).
 - **0.4.0** (18 Dec 2026): travel steps (fly between known flight points, Hearthstone, boat or zeppelin) chosen by real flight network, learned flight times (and RestedXP's, if installed), Riding speed and Hearthstone cooldown; target button with a bindable key and a heads-up when a target is in view; local play log, `/lw note`, and a shareable feedback report (`feedback_report` tool, Send feedback prompt, GitHub issue form).
 - **0.3.1** (18 Dec 2026): install by dragging the `.mcpb` onto Claude's Extensions page (double-click doesn't work on every Windows install); direct download links and the full Sync, ask, Sync loop in the README; a wrong game-folder setting no longer picks up another install next to it; README covers setup for any MCP app (ChatGPT, Codex, Gemini, Cursor...) and what to type; paste-in agent instructions in `docs/AGENT-INSTRUCTIONS.md`; required and optional addons stated upfront (QuestieDB required, TomTom optional); Legwork warns in chat at login if QuestieDB is missing and tips TomTom once a day; `/lw check`.
 - **0.3.0** (18 Dec 2026): plans start where you stand; "Come back at level N" leg for quests you can't take yet; finished quests on the way are added, the rest listed; "hand in my finished quests" goal; repeat quests, item-started quests and quests with no giver handled; drop rates, reputation gates and per-faction corrections from Questie; flight-point travel hints and real zone distances; objective counts and Sync on the card; dungeon entrance ticks itself; closer-step hint; Replan (button, tool and prompts); `/lw lfg`; snapshot refreshes after hand-ins, level-ups and zone changes; a new plan becomes active after Sync; the extension finds the game by itself, creates the inbox, keeps a plan backup and restores it; one version number with a mismatch check; real tests.

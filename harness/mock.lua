@@ -95,3 +95,34 @@ local function ser(v, ind)
   return table.concat(out)
 end
 function DUMP_SV(name) return name .. " = " .. ser(_G[name], "") .. "\n" end
+
+-- 0.5.0: gear, item info, talents, loot, trade skills, combat log.
+-- STATE.gear = { [slot] = itemId }; STATE.items = { [id] = { loc, il, req, cls, sub, stats } }
+local function idOf(x) return type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)")) end
+function GetInventoryItemLink(_, slot) local id = (STATE.gear or {})[slot]; return id and ("|Hitem:" .. id .. "::|h[x]|h") or nil end
+function GetItemInfo(x)
+  local id = idOf(x); local it = (STATE.items or {})[id]
+  if not it then return nil end
+  return it.name or "Item", "|Hitem:" .. id .. "::|h", 2, it.il, it.req, "Armor", "Leather", 1, it.loc, 0, 0, it.cls, it.sub
+end
+function GetItemStats(link) local it = (STATE.items or {})[idOf(link)]; return it and it.stats or {} end
+REQUESTED = {}
+C_Item.RequestLoadItemDataByID = function(id) REQUESTED[#REQUESTED + 1] = id end
+function IsEquippedItem(id) for _, g in pairs(STATE.gear or {}) do if g == id then return true end end return false end
+function GetNumTalentTabs() return #(STATE.talents or {}) end
+function GetTalentTabInfo(i) local t = STATE.talents[i]; return t[1], "icon", t[2], "file" end
+-- STATE.loot = { { item = id | nil, coin = true | nil, src = { guid, qty, guid, qty } } }
+function GetNumLootItems() return #(STATE.loot or {}) end
+function GetLootSlotLink(i) local l = STATE.loot[i]; return l.item and ("|Hitem:" .. l.item .. "::|h[x]|h") or nil end
+function GetLootSlotType(i) return STATE.loot[i].coin and 2 or 1 end
+function GetLootSourceInfo(i) return unpack(STATE.loot[i].src) end
+-- STATE.trade = { name = "Tailoring", recipes = { { name, colour, item, made, reagents = { { id, n } } } } }
+function GetTradeSkillLine() return STATE.trade and STATE.trade.name or "UNKNOWN", 100, 150 end
+function GetNumTradeSkills() return #(STATE.trade and STATE.trade.recipes or {}) end
+function GetTradeSkillInfo(i) local r = STATE.trade.recipes[i]; return r[1], r[2] end
+function GetTradeSkillItemLink(i) local r = STATE.trade.recipes[i]; return r[3] and ("|Hitem:" .. r[3] .. "::|h[x]|h") or nil end
+function GetTradeSkillNumMade(i) local r = STATE.trade.recipes[i]; return r[4] or 1, r[4] or 1 end
+function GetTradeSkillNumReagents(i) return #(STATE.trade.recipes[i].reagents or {}) end
+function GetTradeSkillReagentItemLink(i, j) return "|Hitem:" .. STATE.trade.recipes[i].reagents[j][1] .. "::|h[x]|h" end
+function GetTradeSkillReagentInfo(i, j) return "Reagent", "tex", STATE.trade.recipes[i].reagents[j][2], 0 end
+function CombatLogGetCurrentEventInfo() return unpack(STATE.cleu or {}) end

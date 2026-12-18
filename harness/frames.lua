@@ -44,3 +44,5 @@ TomTom = {
   AddWaypoint = function(self, m, x, y, o) ARROWS[#ARROWS + 1] = { m = m, x = x, y = y, title = o.title }; return {} end,
   RemoveWaypoint = function() end,
 }
+Minimap = mock("Minimap")
+UISpecialFrames = {}

@@ -51,6 +51,8 @@ function S.Take()
     addonVersion = C.AddonVersion(),
     reps = C.Reputations(),
     skills = C.Skills(),
+    gear = C.Gear(),
+    talents = C.Talents(),
   }
   -- While the game is loading or tearing down, these can read as empty.
   -- Never let an empty read replace good data.
@@ -59,6 +61,7 @@ function S.Take()
     if (snap.money or 0) == 0 then snap.money = old.money end
   end
   if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags = old.bags end
+  if #snap.gear == 0 and old.gear and #old.gear > 0 then snap.gear = old.gear end
   d.chars[key] = snap
   d.lastChar = key
   S.TakeWorld()
@@ -78,6 +81,7 @@ end
 -- account-wide per faction, where every flight point is (the connector plans flights with it).
 local slotToId, hereNode = {}, nil
 function S.TakeTaxi()
+  if ns.Settings and not ns.Settings.On("flights") then return end
   local d = db()
   local key = C.CharKey()
   d.chars[key] = d.chars[key] or {}
@@ -115,6 +119,7 @@ end
 -- Real flight times, learned from your own flights: { ["from>to"] = seconds } per faction.
 local flying
 function S.FlightStart(slot)
+  if ns.Settings and not ns.Settings.On("flights") then return end
   local to = slotToId[slot]
   if hereNode and to and hereNode ~= to then flying = { from = hereNode, to = to, t = GetTime() } end
 end
