@@ -15,14 +15,14 @@ Built with Claude in one afternoon (Dec 2026). Zero hand-written code.
 
 ## Install
 
-The easiest way: download `Legwork-addon.zip` and `legwork.mcpb` from the [latest release](../../releases/latest).
+The easiest way: download the ready-made files from [`dist/`](dist): `Legwork-addon.zip` for a first install, `Legwork-update.zip` to update without losing your saved plans, and `legwork.mcpb` for Claude desktop.
 
 
 1. **Addon.** Copy `addon/Legwork` and `addon/Legwork_Inbox` into your Forever AddOns folder, next to Questie:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 2. **Restart the game once** (WoW only finds new addon folders at startup), then enable Legwork.
-3. **Connector.** Build the extension (below) and open `legwork.mcpb` in Claude desktop (Settings > Extensions). Set the World of Warcraft folder: `/Applications/World of Warcraft` on Mac. It finds the Forever folder itself.
+3. **Connector.** Open `dist/legwork.mcpb` (or build it, below) in Claude desktop (Settings > Extensions). Set the World of Warcraft folder: `/Applications/World of Warcraft` on Mac. It finds the Forever folder itself.
 4. **Sync.** Click Sync on the card or type `/lw sync`.
 
 Questie and TomTom must be installed. Legwork reads Questie's own Forever quest database at runtime, so no quest data is bundled here.
