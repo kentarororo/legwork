@@ -1,0 +1,40 @@
+{
+  "manifest_version": "0.3",
+  "name": "legwork",
+  "display_name": "Legwork for WoW Forever",
+  "version": "0.1.0",
+  "description": "Ask Claude for the full steps to any WoW Forever goal (quest chain, reward, dungeon prep), worked out from your character's real progress and sent to the game as a checklist with map arrows.",
+  "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal in Claude; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. Nothing leaves your computer.",
+  "author": { "name": "Ken" },
+  "server": {
+    "type": "node",
+    "entry_point": "server.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server.mjs"],
+      "env": { "LEGWORK_WOW_PATH": "${user_config.wow_path}" }
+    }
+  },
+  "user_config": {
+    "wow_path": {
+      "type": "directory",
+      "title": "World of Warcraft folder",
+      "description": "Your World of Warcraft install folder (the one with the game-version folders inside), e.g. C:\\Program Files (x86)\\World of Warcraft",
+      "required": true,
+      "default": "C:\\Program Files (x86)\\World of Warcraft"
+    }
+  },
+  "tools": [
+    { "name": "get_character", "description": "Your character as of the last Sync" },
+    { "name": "resolve_goal", "description": "Full ordered steps to a quest, reward or dungeon" },
+    { "name": "save_plan", "description": "Send a plan to the game" },
+    { "name": "quests_available", "description": "Quests you can pick up now" },
+    { "name": "item_sources", "description": "Where an item drops or is sold" },
+    { "name": "find", "description": "Search quests, items, NPCs, dungeons" },
+    { "name": "list_plans", "description": "Plans saved per character" },
+    { "name": "archive_plan", "description": "Remove a plan" },
+    { "name": "doctor", "description": "Check the setup" }
+  ],
+  "compatibility": { "platforms": ["win32", "darwin"], "runtimes": { "node": ">=18.0.0" } },
+  "license": "MIT"
+}

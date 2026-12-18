@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: Legwork Inbox
+## Notes: Plans written by the Legwork Claude connector. Managed by the connector; you never need to edit it.
+## Version: 0.1.0
+
+Inbox.lua

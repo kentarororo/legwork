@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Legwork
+## Notes: Ask Claude where to go next. Your plan shows here as a checklist with an arrow.
+## Author: Ken (built with Claude)
+## Version: 0.2.0
+## SavedVariables: LegworkDB
+## OptionalDeps: Legwork_Inbox, TomTom
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+
+Compat.lua
+Snapshot.lua
+Plan.lua
+UI.lua
+Core.lua

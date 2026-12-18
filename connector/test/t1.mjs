@@ -1,0 +1,11 @@
+import { QuestieDB } from '../src/db.mjs';
+import { Zones } from '../src/zones.mjs';
+import { Planner } from '../src/planner.mjs';
+import { normalize } from '../src/character.mjs';
+const Q = '/home/user/wow/raw/Interface/AddOns/QuestieDB';
+const db = new QuestieDB(Q + '/QuestieDB_Forever.toc'); const z = new Zones(Q); const P = new Planner(db, z);
+const ch = normalize({ name: 'Paladin', realm: 'Realm', level: 56, class: 'PALADIN', classId: 2, race: 'Undead', raceId: 5, faction: 'Horde', completed: '4903,4941', log: [{ id: 4974, title: 'For The Horde!', complete: false }], bags: {}, }, 'Paladin-Realm');
+const goal = process.argv[2] || '6602';
+const r = P.resolveQuest(+goal, ch);
+console.log(JSON.stringify({ ...r, steps: undefined }, null, 1));
+for (const s of r.steps) console.log(`[${s.leg || ''}] ${s.text}${s.group ? ' [group]' : ''} | ${s.done.t} ${s.wp ? `wp ${s.wp.m} ${s.wp.x},${s.wp.y}` : 'no wp'}\n    ${s.why || ''}`);
