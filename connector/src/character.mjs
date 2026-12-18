@@ -19,7 +19,9 @@ function searchFrom(wowPath) {
   const p = path.resolve(wowPath);
   const cands = [p, path.dirname(p), path.dirname(path.dirname(p))];
   for (const c of cands) if (fs.existsSync(path.join(c, TOC))) return c;
-  for (const c of cands) {
+  // Only look inside the folder itself for flavor folders (_forever_, _classic_...). Looking inside
+  // its parents could pick up an unrelated install next to a wrong setting.
+  for (const c of [p]) {
     let kids = []; try { kids = fs.readdirSync(c, { withFileTypes: true }).filter(d => d.isDirectory()); } catch {}
     // Prefer _forever_ when several flavors are installed.
     kids.sort((a, b) => (b.name.includes('forever') ? 1 : 0) - (a.name.includes('forever') ? 1 : 0));

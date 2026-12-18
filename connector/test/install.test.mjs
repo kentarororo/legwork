@@ -36,6 +36,16 @@ test('an empty, unfilled or wrong setting falls back to the usual install folder
   assert.throws(() => findGameDir('', { defaults: ['/nowhere'] }), /looked in: \/nowhere/);
 });
 
+test('a wrong setting never picks up another install sitting next to it', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-sib-'));
+  const other = path.join(base, 'other-game', 'Interface', 'AddOns', 'QuestieDB');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'QuestieDB_Forever.toc'), '');
+  const wrong = path.join(base, 'empty', 'World of Warcraft');
+  fs.mkdirSync(wrong, { recursive: true });
+  assert.throws(() => findGameDir(wrong, { defaults: [] }), /Couldn't find Questie/);
+});
+
 test('the Mac default is /Applications/World of Warcraft', async () => {
   const { defaultWowPaths } = await import('../src/character.mjs');
   assert.deepEqual(defaultWowPaths('darwin'), ['/Applications/World of Warcraft']);

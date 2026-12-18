@@ -16,10 +16,10 @@ About 10 minutes. You need **World of Warcraft: Forever** and one AI app from st
 
 ## 1. Download
 
-From [`dist/`](../dist) download:
+Click to download (both files are also in [`dist/`](../dist)):
 
-- `Legwork-addon.zip`: the in-game addon
-- `legwork.mcpb`: the connector your AI app talks to
+- [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip): the in-game addon
+- [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb): the connector your AI app talks to
 
 ## 2. Install the addon
 
