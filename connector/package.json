@@ -1,6 +1,6 @@
 {
   "name": "legwork-connector",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Legwork connector: plans for WoW Forever goals from your character and Questie data",
   "main": "server.mjs",
   "scripts": {
@@ -12,6 +12,7 @@
   "author": "Ken",
   "license": "MIT",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "cbor-x": "^1.6.9",
     "zod": "^4.6.7"

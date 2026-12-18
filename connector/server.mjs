@@ -21,6 +21,8 @@ import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/a
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
+import { createAnswerer, pickBackend } from './src/answer.mjs';
+import { findSavedVariables } from './src/character.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -89,6 +91,19 @@ const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() / 10
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'plan';
 
 const server = new McpServer({ name: 'legwork', version: VERSION }, { instructions: INSTRUCTIONS });
+// Every tool is also kept here, so the connector can run them itself when it answers questions from the game.
+const TOOLS = new Map();
+{
+  const reg = server.registerTool.bind(server);
+  server.registerTool = (name, cfg, handler) => { TOOLS.set(name, { cfg, handler }); return reg(name, cfg, handler); };
+}
+async function callTool(name, args) {
+  const r = await TOOLS.get(name).handler(args || {});
+  const text = (r?.content || []).map(c => c.text || '').join('\n');
+  if (r?.isError) throw new Error(text);
+  return text;
+}
+const CHILD = !!process.env.LEGWORK_CHILD; // started by the connector itself to answer a question
 
 server.registerTool('get_character', {
   title: 'Get character',
@@ -151,6 +166,28 @@ function unansweredQuestions(ch, inbox) {
   return (Array.isArray(ch.asks?.chat) ? ch.asks.chat : Object.values(ch.asks?.chat || {})).filter(q => q && q.t && !done.has(q.t));
 }
 
+// The short reply the game shows under a typed question.
+function writeReply(ch, q, text, inbox) {
+  const s = ctx();
+  if (!inbox) { inbox = readInbox(s.p).inbox; plansOf(inbox, ch.key); }
+  if (!inbox.answers || typeof inbox.answers !== 'object' || Array.isArray(inbox.answers)) inbox.answers = {};
+  const list = Array.isArray(inbox.answers[ch.key]) ? inbox.answers[ch.key] : Object.values(inbox.answers[ch.key] || {});
+  const clean = String(text).replace(/\*\*|__|`|^#+\s*/gm, '').replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
+  list.push({ qt: q.t, q: q.text, a: clean.length > 600 ? clean.slice(0, 597) + '...' : clean, t: Math.floor(Date.now() / 1000) });
+  inbox.answers[ch.key] = list.slice(-20);
+  if (inbox.autoNote?.[ch.key]?.qt === q.t) delete inbox.autoNote[ch.key];
+  writeInbox(s.p, inbox);
+  return clean;
+}
+// Why a question couldn't be answered by itself; the Ask tab shows it.
+function noteInGame(ch, qt, msg) {
+  const s = ctx();
+  const { inbox } = readInbox(s.p); plansOf(inbox, ch.key);
+  if (!inbox.autoNote || typeof inbox.autoNote !== 'object' || Array.isArray(inbox.autoNote)) inbox.autoNote = {};
+  inbox.autoNote[ch.key] = { qt, msg: String(msg || 'Something went wrong.').slice(0, 200), t: Math.floor(Date.now() / 1000) };
+  writeInbox(s.p, inbox);
+}
+
 server.registerTool('reply_in_game', {
   title: 'Reply in game',
   description: "Sends a short reply to a question the player typed in the Legwork window's Ask tab (listed under askedInGame by get_character). It shows in that tab after the player's next Sync. Answer the player in this chat as usual; this is the short version for the game: plain text, no markdown, under 500 characters. Without question_time it answers the oldest unanswered question.",
@@ -163,12 +200,7 @@ server.registerTool('reply_in_game', {
   const open = unansweredQuestions(ch, inbox);
   const q = question_time ? open.find(x => x.t === question_time) : open[0];
   if (!q) throw new Error('No unanswered question from the game. Nothing to reply to.');
-  if (!inbox.answers || typeof inbox.answers !== 'object' || Array.isArray(inbox.answers)) inbox.answers = {};
-  const list = Array.isArray(inbox.answers[ch.key]) ? inbox.answers[ch.key] : [];
-  const clean = text.replace(/\*\*|__|`|^#+\s*/gm, '').replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
-  list.push({ qt: q.t, q: q.text, a: clean.length > 600 ? clean.slice(0, 597) + '...' : clean, t: Math.floor(Date.now() / 1000) });
-  inbox.answers[ch.key] = list.slice(-20);
-  writeInbox(s.p, inbox);
+  const clean = writeReply(ch, q, text, inbox);
   appendLog(s.p, { e: 'reply', chars: clean.length });
   const left = open.length - 1;
   return { saved: true, question: q.text, stillUnanswered: left || undefined, tell: 'Press Sync in game to see it there.' };
@@ -768,6 +800,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
+    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game wait for "check Legwork" here. To have them answered by themselves, install Claude Code and sign in once, or add an Anthropic API key in the extension settings.'; }
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -816,7 +849,10 @@ server.registerPrompt('dungeon', {
 
 // The AI app's name goes into the inbox, so the game can say "say check Legwork in Claude".
 const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/lm ?studio/i, 'LM Studio']];
+let answerer = null;
 server.server.oninitialized = () => {
+  if (CHILD) return;
+  setTimeout(() => startAnswering(), 1500); // the AI app's capabilities are known now
   try {
     const name = server.server.getClientVersion()?.name || '';
     const app = APP_NAMES.find(([re]) => re.test(name))?.[1];
@@ -828,10 +864,43 @@ server.server.oninitialized = () => {
   } catch {}
 };
 
+// Answers questions typed in game while the AI app is open: watches the game's save file and, when the
+// player sends a question or presses a button, answers it and writes the reply into the inbox.
+function answerBackend() {
+  return pickBackend({ caps: server.server.getClientCapabilities?.() || null });
+}
+function startAnswering() {
+  if (CHILD || answerer) return;
+  let s; try { s = ctx(); } catch { return; }
+  answerer = createAnswerer({
+    game: s.game, serverPath: path.join(HERE, 'server.mjs'), instructions: INSTRUCTIONS, tools: TOOLS, callTool,
+    toJSONSchema: shape => { const j = z.toJSONSchema(z.object(shape)); delete j.$schema; return j; },
+    readDB: () => readLegworkDB(s.game), loadCharacter: () => loadCharacter(s.game), readInbox: () => readInbox(s.p).inbox,
+    writeReply: (ch, q, text) => writeReply(ch, q, text), note: noteInGame, backend: answerBackend,
+    createMessage: params => server.server.createMessage(params),
+    lockFile: path.join(path.dirname(s.p.mirror), 'Legwork-answering.lock'),
+    log: o => appendLog(s.p, o),
+  });
+  const b = answerBackend();
+  inboxMeta.auto = b ? { via: b.via } : null;
+  try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
+  appendLog(s.p, { e: 'auto_start', via: b?.kind || 'none' });
+  const tick = async (force) => {
+    try {
+      const r = await answerer.check(force);
+      const secs = answerer.avgSecs();
+      if (secs && inboxMeta.auto && inboxMeta.auto.secs !== secs) { inboxMeta.auto = { ...inboxMeta.auto, secs }; const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); }
+      return r;
+    } catch {}
+  };
+  tick(true); // questions asked while the app was closed
+  setInterval(() => tick(false), 3000);
+}
+
 await server.connect(new StdioServerTransport());
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
 // restart), put back plans an update or reinstall lost, and install the addon that came with this version.
-try {
+if (!CHILD) try {
   const s = ctx();
   ensureInboxAddon(s.p);
   readInbox(s.p); // restores lost plans from the backup

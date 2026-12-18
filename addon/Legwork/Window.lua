@@ -1,8 +1,9 @@
 -- Legwork: the Legwork window. Opens from the Menu button on the card, the minimap button,
 -- /lw menu or a key. Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
 -- The game can't reach the AI app, so asking works by Sync: the question is saved with your
--- character, the player says "check Legwork" in their AI app, the reply comes back in the inbox
--- and shows here after the next Sync.
+-- character, the connector (running inside the AI app) sees it and answers it by itself when it can
+-- (Claude Code or an API key), else the player says "check Legwork" there. The reply comes back in
+-- the inbox and shows here after the next loading screen, which Legwork can do by itself.
 local ADDON, ns = ...
 local C, P, UI, Set = ns.C, ns.Plan, ns.UI, ns.Settings
 local Win = {}
@@ -19,6 +20,12 @@ local K -- colours
 function ns.AppName()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
   return (lw and lw.app) or "your AI app"
+end
+
+-- Is the connector answering questions by itself? It says so in the inbox: {via, secs}.
+function ns.Auto()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  if Set.On("autoanswer") and lw and type(lw.auto) == "table" then return lw.auto end
 end
 
 -- ---------- asks ----------
@@ -50,6 +57,13 @@ function Win.Pending(kind)
   return a
 end
 
+-- Why the connector couldn't answer a question by itself, if it couldn't.
+local function autoNote(qt)
+  local inbox = _G.Legwork_Inbox
+  local n = inbox and inbox.autoNote and inbox.autoNote[C.CharKey()]
+  if type(n) == "table" and (not qt or n.qt == qt) then return n end
+end
+
 local function answerFor(q)
   for _, a in ipairs(answers()) do if a.qt == q.t then return a end end
 end
@@ -65,13 +79,87 @@ local function leaveOpen(tab) LegworkDB.ui = LegworkDB.ui or {}; LegworkDB.ui.re
 
 
 
+-- ---------- loading the reply by itself ----------
+-- The reply can only reach the game at a loading screen. When the connector answers by itself, Legwork
+-- reloads once the reply should be ready (never in combat, in a dungeon or while you type), up to 3 times.
+local function stillWaiting(al)
+  if al.kind == "chat" then
+    for _, q in ipairs(asks().chat or {}) do if q.t == al.t then return not answerFor(q) end end
+    return false
+  end
+  if al.kind == "replan" then return P.ReplanPending() ~= nil end
+  return Win.Pending(al.kind) ~= nil
+end
+
+local function busy()
+  if InCombatLockdown and InCombatLockdown() then return true end
+  if IsInInstance and IsInInstance() then return true end
+  local f = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if f then
+    local mine = chat and chat.input and chat.input.edit
+    if f ~= mine or ((mine:GetText() or ""):match("%S")) then return true end
+  end
+  return false
+end
+
+local function tryLoad(tries)
+  local al = LegworkDB.ui and LegworkDB.ui.autoload
+  if not al then return end
+  if busy() then
+    if tries < 30 then C_Timer.After(10, function() tryLoad(tries + 1) end) end
+    return
+  end
+  al.n = (al.n or 0) + 1
+  LegworkDB.ui.reopen = al.kind == "chat" and "ask" or (al.kind == "next" and "plans") or al.kind
+  ns.Sync()
+end
+
+-- Called when a question or button ask has just been saved (before its Sync).
+function Win.ArmLoad(kind, t)
+  if not ns.Auto() or not Set.On("autoload") then return end
+  LegworkDB.ui = LegworkDB.ui or {}
+  local secs = tonumber(ns.Auto().secs) or 50
+  local wait = (kind == "chat" or kind == "next") and math.max(20, secs + 10) or 8
+  LegworkDB.ui.autoload = { kind = kind, t = t, n = 0, at = t + wait }
+end
+
+-- After each login or reload: is a reply still on its way? Then wait for it.
+function Win.ResumeLoad()
+  local ui = LegworkDB.ui
+  local al = ui and ui.autoload
+  if not al then return end
+  if not stillWaiting(al) then
+    ui.autoload = nil
+    if (al.n or 0) > 0 then ns.Notice(al.kind == "chat" and "Reply loaded." or "Done.") end
+    return
+  end
+  local note = al.kind == "chat" and autoNote(al.t)
+  if note or (al.n or 0) >= 3 or time() - (al.t or 0) > 600 or not ns.Auto() then
+    ui.autoload = nil
+    if not note and (al.n or 0) > 0 then
+      print(("|cffffd14dLegwork:|r no reply yet. Check that %s is open on this computer, then press Sync."):format(ns.AppName()))
+    end
+    return
+  end
+  local wait = (al.n or 0) == 0 and math.max(3, (al.at or 0) - time()) or 30
+  C_Timer.After(wait, function() tryLoad(0) end)
+end
+
 local WHAT = { gear = "gear upgrades", dungeon = "a dungeon brief", gold = "a gold plan", next = "a next goal" }
 local WHAT_SHORT = { gear = "Asked for gear upgrades.", dungeon = "Asked for a dungeon brief.", gold = "Asked for a gold plan.", next = "Asked for a next goal." }
 function Win.Ask(kind, arg)
   if InCombatLockdown and InCombatLockdown() then print("|cffffd14dLegwork:|r can't ask in combat, because asking syncs."); return false end
-  asks()[kind] = { t = time(), arg = arg }
+  local t = time()
+  asks()[kind] = { t = t, arg = arg }
   if ns.Journal then ns.Journal.Add("ask", { kind = kind, arg = arg }) end
-  ns.Notice(("Asked for %s%s. Say \"check Legwork\" in %s, then press Sync."):format(WHAT[kind] or kind, arg and (" (" .. arg .. ")") or "", ns.AppName()))
+  local what = (WHAT[kind] or kind) .. (arg and (" (" .. arg .. ")") or "")
+  if ns.Auto() then
+    Win.ArmLoad(kind, t)
+    ns.Notice(("Asked for %s. Legwork works it out by itself%s."):format(what,
+      Set.On("autoload") and " and loads it in a moment" or "; press Sync in a moment to see it"))
+  else
+    ns.Notice(("Asked for %s. Say \"check Legwork\" in %s, then press Sync."):format(what, ns.AppName()))
+  end
   leaveOpen(frame and frame.tab or kind)
   ns.Sync()
   return true
@@ -91,7 +179,14 @@ function Win.AskText(text)
   a.chat[#a.chat + 1] = { t = t, text = text:sub(1, MAX_QUESTION) }
   while #a.chat > 10 do table.remove(a.chat, 1) end
   if ns.Journal then ns.Journal.Add("ask", { kind = "chat" }) end
-  ns.Notice(("Question saved. Say \"check Legwork\" in %s, then press Sync to see the reply."):format(ns.AppName()))
+  local auto = ns.Auto()
+  if auto then
+    Win.ArmLoad("chat", t)
+    ns.Notice(("Question sent. It's being answered through %s; %s."):format(auto.via or "your AI",
+      Set.On("autoload") and "the reply loads by itself in about a minute" or "press Sync in about a minute to see the reply"))
+  else
+    ns.Notice(("Question saved. Say \"check Legwork\" in %s, then press Sync to see the reply."):format(ns.AppName()))
+  end
   leaveOpen("ask")
   ns.Sync()
   return true
@@ -239,14 +334,24 @@ local function drawChat()
     y = y + ((h and h > 0) and h or 14) + 12
   end
   for i = #items + 1, #chat.lines do local l = chat.lines[i]; l.who:Hide(); l.when:Hide(); l.text:Hide() end
-  chat.empty:SetText(("Type a question below and press Enter. Legwork saves it with your character (one loading screen). Then say \"check Legwork\" in %s, and press Sync to see the reply here."):format(ns.AppName()))
+  if ns.Auto() then
+    chat.empty:SetText(("Type a question below and press Enter. It's answered through %s while %s is open on this computer, and the reply shows here after a loading screen."):format(ns.Auto().via or "your AI", ns.AppName()))
+  else
+    chat.empty:SetText(("Type a question below and press Enter. Legwork saves it with your character (one loading screen). Then say \"check Legwork\" in %s, and press Sync to see the reply here."):format(ns.AppName()))
+  end
   chat.empty:SetShown(#items == 0)
   chat.height = y
   chat.body:SetHeight(math.max(y, 10))
   local view = chat.scroll:GetHeight() or 0
   chat.scroll:SetVerticalScroll(math.max(0, y - view))
   local q = Win.ChatPending()
-  if q then
+  local note = q and autoNote(q.t)
+  if note then
+    frame.hint:SetText(("|cffff7a6bNot answered by itself:|r %s"):format(note.msg or ""))
+  elseif q and ns.Auto() then
+    local loading = LegworkDB.ui and LegworkDB.ui.autoload
+    frame.hint:SetText(("|cffffd14dSent %s.|r Being answered. %s"):format(UI.Ago(q.t), loading and "The reply loads by itself." or "Press Sync in a minute."))
+  elseif q then
     frame.hint:SetText(("|cffffd14dSent %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(q.t), ns.AppName()))
   else
     frame.hint:SetText("Enter sends. Shift-Enter starts a new line.")
@@ -354,6 +459,7 @@ end
 
 local function status(kind, rep)
   local pend = Win.Pending(kind)
+  if pend and ns.Auto() then return ("|cffffd14dAsked %s.|r Being worked out. %s"):format(UI.Ago(pend.t), (LegworkDB.ui and LegworkDB.ui.autoload) and "It loads by itself." or "Press Sync in a moment.") end
   if pend then return ("|cffffd14dAsked %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(pend.t), ns.AppName()) end
   if rep then return "Updated " .. UI.Ago(rep.t) .. "." end
 end

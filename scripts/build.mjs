@@ -48,6 +48,14 @@ fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
 // The addon rides along: the connector installs or updates it in the game folder by itself.
 fs.cpSync(path.join(root, 'addon', 'Legwork'), path.join(stage, 'addon', 'Legwork'), { recursive: true, filter: f => !f.endsWith('.DS_Store') });
 run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--silent'], stage);
+// Type files and source maps aren't needed to run, and they're most of the Anthropic SDK's size.
+(function prune(d) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) prune(f);
+    else if (/\.(d\.[cm]?ts|map)$/.test(e.name)) fs.rmSync(f);
+  }
+})(path.join(stage, 'node_modules'));
 const mcpb = path.join(dist, 'legwork.mcpb');
 fs.rmSync(mcpb, { force: true });
 run('zip', ['-qr', '-X', mcpb, '.'], stage);

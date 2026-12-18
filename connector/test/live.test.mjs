@@ -8,7 +8,8 @@ import os from 'os';
 import path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { findGameDir } from '../src/character.mjs';
+import { findGameDir, paths } from '../src/character.mjs';
+import { readInbox } from '../src/inbox.mjs';
 import { VERSION } from '../src/version.mjs';
 import { writeAuctionator } from './helpers.mjs';
 
@@ -239,4 +240,37 @@ test('The connector installs the matching addon and never touches the inbox', as
   assert.match(fs.readFileSync(path.join(p.inboxDir, 'Inbox.lua'), 'utf8'), /x = 1/, 'plans untouched');
   assert.ok(installAddon(p, bundle).upToDate, 'second run does nothing');
   fs.rmSync(game, { recursive: true, force: true }); fs.rmSync(bundle, { recursive: true, force: true });
+});
+
+test('A question typed in game is answered by itself through Claude Code, and the Gear button fills its tab', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  const t = Math.floor(Date.now() / 1000) - 20;
+  fs.writeFileSync(sv, fs.readFileSync(sv, 'utf8').replace('["lastChar"] = "Hunter-Realm",',
+    `["lastChar"] = "Hunter-Realm",\n  ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${t}, ["text"] = "What now?" } }, ["gear"] = { ["t"] = ${t} } } },`));
+  const log = path.join(game, 'fake-claude.json');
+  const client = new Client({ name: 'Claude', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')],
+    env: { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_NO_UPDATE_CHECK: '1', LEGWORK_ANSWER_WITH: 'claude', CLAUDECODE: '1',
+      LEGWORK_CLAUDE_PATH: path.join(here, 'fixtures', 'fake-claude.mjs'), FAKE_CLAUDE_LOG: log } }));
+  try {
+    const p = paths(game);
+    let inbox = {};
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      inbox = readInbox(p).inbox;
+      if (inbox.answers?.['Hunter-Realm']?.length && inbox.reports?.['Hunter-Realm']?.gear) break;
+    }
+    assert.equal(inbox.legwork.auto.via, 'Claude Code', 'the game is told questions get answered by themselves');
+    assert.ok(inbox.reports['Hunter-Realm'].gear.t >= t, 'Gear tab filled with no AI');
+    const a = inbox.answers['Hunter-Realm'][0];
+    assert.equal(a.qt, t);
+    assert.match(a.a, /^From where you are: /);
+    const seen = JSON.parse(fs.readFileSync(log, 'utf8'));
+    assert.equal(seen.cfg.env.LEGWORK_CHILD, '1');
+    assert.equal(seen.nested, null, 'Claude Code is not started as a nested session');
+    assert.equal(inbox.legwork.app, 'Claude', 'the helper connector did not overwrite the app name');
+    const doc = JSON.parse((await client.callTool({ name: 'doctor', arguments: {} })).content[0].text);
+    assert.match(doc.answersInGame, /by themselves through Claude Code/);
+  } finally { await client.close(); }
 });

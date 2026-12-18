@@ -113,19 +113,35 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 - In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call, so you don't have to tell the AI to.
 - In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
-- **Redo a plan:** press **Replan** in the list (or `/lw replan`), then say "check Legwork" in your AI app. It works the plan out again from where you are now.
+- **Redo a plan:** press **Replan** in the list (or `/lw replan`). It works the plan out again from where you are now, by itself while your AI app is open.
 - **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
 - **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Ask**, **Plans**, **Gear**, **Dungeon**, **Gold** and **Settings**.
-- **Ask from the game:** type a question on the **Ask** tab and press Enter. It saves with your character (one loading screen), then you say "check Legwork" in your AI app, which answers there and sends a short reply back. Press Sync (the button says **Load reply**) and the reply shows under your question. The window reopens on Ask after each loading screen.
+- **Ask from the game:** type a question on the **Ask** tab and press Enter. It saves with your character (one loading screen). While your AI app is open on the same computer, the connector answers it by itself and Legwork loads the reply about a minute later (one more loading screen, never in combat, a dungeon or while you type). The window reopens on Ask after each loading screen. See [Answers without leaving the game](#answers-without-leaving-the-game).
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
 - **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, and "Fly to Winterspring" or "Set your Hearthstone to Everlook" steps tick too.
 - **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
 - **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
 - In Claude desktop, the **What next**, **Check Legwork**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
 
+### Answers without leaving the game
+
+The game can't talk to your AI app, and no AI app lets a connector start a chat by itself. So the connector, which runs inside your AI app, watches for what you ask in the Legwork window and answers it on its own:
+
+- **Gear, Gold, Dungeon and Replan buttons** need no AI at all. The connector works them out and Legwork loads the result a few seconds later.
+- **Typed questions and Next goal** go to Claude through one of these, the first one it finds:
+  1. an Anthropic API key, if you put one in the extension's settings (billed to your Anthropic account);
+  2. **Claude Code** on the same computer, signed in with your Claude plan (install it from [claude.com/claude-code](https://claude.com/claude-code), run `claude` once in a terminal and sign in). It runs with only Legwork's tools: no shell, no files;
+  3. the AI app itself, if it supports MCP sampling (VS Code does; Claude desktop doesn't yet).
+
+  Claude starts from where you stand, answers, saves a plan when the answer is a route, and sends the short reply to the game. Most answers take 30 to 90 seconds.
+- Nothing set up? The question waits, and the Ask tab says to type "check Legwork" in your AI app, as before.
+- Turn either part off on the Settings tab: **Answer what I ask by itself** and **Load replies by themselves**. `LEGWORK_ANSWER_WITH=api|claude|app|off` picks one way for non-Claude setups.
+
+Your AI app has to be open (Claude desktop keeps its extensions running while it's open). Questions asked while it was closed are answered when it next starts, up to six hours later.
+
 ### Gear upgrades
 
-Ask "what gear upgrades can I get?" (or press **Find upgrades** on the Gear tab, then say "check Legwork" in your AI app). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
+Ask "what gear upgrades can I get?" (or press **Find upgrades** on the Gear tab). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
 
 - **Role:** worked out from your class and where your talent points are. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Caster).
 - **Item stats** come from the game itself (Legwork looks up the items your AI asks about, a few at a time) or from Polestar if you have it. The first time, without Polestar, the list fills in after one more Sync.
@@ -185,7 +201,7 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, the login warnings, answering by itself, loading replies by themselves and the minimap button. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -253,6 +269,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
 - Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
 - Rotation review hasn't been checked against a real Forever combat log yet; the line layouts come from Classic's documented format. Without Advanced Combat Logging the log has no energy, rage or mana numbers, so waiting for resources can't be split from idle time (the review says so). Energy regeneration is taken as 10 a second. Moving still counts as idle.
+- Loading a reply by itself uses the game's reload, which hasn't been tried on the Forever client yet; if it doesn't fire, press Sync.
 - Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
@@ -261,6 +278,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.9.0** (19 Dec 2026): questions typed in the Legwork window are answered by themselves while your AI app is open, through Claude Code (your Claude plan) or an API key, and the reply loads in game about a minute later; Gear, Gold, Dungeon and Replan buttons fill in by themselves with no AI; the Ask tab says when a question couldn't be answered and why; two new switches in Settings.
 - **0.8.0** (19 Dec 2026), fixes from the first long play session ([issue #1](https://github.com/kentarororo/legwork/issues/1)): travel and "be somewhere" steps no longer tick early because you're already in the zone; a step that finishes by itself passes the manual and travel steps before it, so one click-to-tick step can't hold up the plan; NPCs who won't talk to you below Neutral (Timbermaw Hold and others) are no longer listed as available, and plans start with a "Get to Neutral" step that says how much rep is missing and the quickest quests for it; `get_character` shows reputations; new checks for one quest objective, where your Hearthstone is set and a reputation level; `plan_from_quests` builds a plan from a list of quests (for following RestedXP or your own order) with targets, arrows and checks on every step; `save_plan` fills in missing targets and arrows from Questie, moves arrows that point at the wrong place, and warns about hand-ins never picked up and NPCs who won't talk to you; kill steps carry every camp the mob spawns in, and the arrow visits them nearest first (rares and patrols are called out); the target button always shows next to the card; the snapshot saves on every reload, so its age is right; the game and the connector agree on which quests are done; the connector restores lost plans and installs the matching addon when it starts.
 - **0.7.0** (18 Dec 2026): Ask tab in the Legwork window (type a question in game, the reply comes back to the same window); every planning answer starts from where you are (the connector checks your place, quest log and finished quests on each call, flags a stale snapshot, and `from_here` gives "what now" in one call); the inbox folder is made when the connector starts, and the card walks you through first setup; plainer text and buttons in game; the card sits under the minimap by default; right-click skips a step; the target button no longer clears your target or puts a skull up in a group; the nearby ping fires once per step and never in dungeons; loading screens no longer move your arrow.
 - **0.6.1** (18 Dec 2026): rotation review for every role: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and loose enemies for tanks; idle time split into waiting for energy or rage versus idle with enough; best attempt judged by HPS for healers and damage taken for tanks. Legwork ticks Advanced Combat Logging when it turns the log on.

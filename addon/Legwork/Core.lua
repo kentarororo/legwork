@@ -19,7 +19,12 @@ end
 -- Ask the AI to work the active plan out again from where you are now.
 function ns.Replan()
   if not P.RequestReplan() then print("|cffffd14dLegwork:|r no plan to replan yet."); return end
-  ns.Notice(("Replan asked. Say \"check Legwork\" in %s, then press Sync."):format(ns.AppName()))
+  if ns.Auto and ns.Auto() then
+    ns.Notice("Replan asked. Legwork works it out again by itself" .. (ns.Settings.On("autoload") and " and loads it in a moment." or "; press Sync in a moment."))
+    if ns.Window then ns.Window.ArmLoad("replan", time()) end
+  else
+    ns.Notice(("Replan asked. Say \"check Legwork\" in %s, then press Sync."):format(ns.AppName()))
+  end
   ns.Sync()
 end
 
@@ -197,6 +202,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     local ui = LegworkDB.ui or {}
     if ui.reopen and ns.Window then ns.Window.Show(ui.reopen) end
     ui.reopen = nil
+    if ns.Window and ns.Window.ResumeLoad then ns.Window.ResumeLoad() end
     if ui.notice then
       local msg = ui.notice
       ui.notice = nil

@@ -610,5 +610,67 @@ do
   check("a reload saves a fresh snapshot", LegworkDB.chars[KEY].time == 9000, LegworkDB.chars[KEY].time)
 end
 
+-- 31. Answers by themselves (0.9.0): when the connector says it answers questions, sending one says so,
+-- and Legwork reloads by itself once the reply should be ready, never in combat or a dungeon, up to 3 times.
+do
+  local inbox = { plans = {}, legwork = { connector = "0.9.0", app = "Claude", auto = { via = "Claude Code", secs = 30 } } }
+  local st = char({ now = 8000 })
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.Window.Show("ask")
+  local before = RELOADS
+  ns.Window.AskText("Where do I hand in Blood Feeders?")
+  check("auto: question sent and synced", RELOADS == before + 1)
+  check("auto: note names Claude Code, not check Legwork", (LegworkDB.ui.notice or ""):find("Claude Code", 1, true) ~= nil and not (LegworkDB.ui.notice or ""):find("check Legwork", 1, true), LegworkDB.ui.notice)
+  local al = LegworkDB.ui.autoload
+  check("auto: load armed for the question", al and al.kind == "chat" and al.t == 8000 and al.at == 8040, al and al.at)
+  -- After the Send reload, no reply yet: Legwork waits, then reloads by itself.
+  local db = LegworkDB
+  st.now = 8005
+  local ns2 = boot(st, inbox, db)
+  ns2.fire("PLAYER_LOGIN")
+  local r0 = RELOADS
+  RUN_TIMERS()
+  check("auto: reloads by itself to fetch the reply", RELOADS == r0 + 1 and LegworkDB.ui.autoload.n == 1, RELOADS - r0)
+  check("auto: window will reopen on Ask", LegworkDB.ui.reopen == "ask")
+  -- The reply arrived: no more reloads, a short note.
+  inbox.answers = { [KEY] = { { qt = 8000, q = "Where do I hand in Blood Feeders?", a = "In Splintertree Post.", t = 8030 } } }
+  st.now = 8060
+  local ns3 = boot(st, inbox, LegworkDB)
+  local lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns3.fire("PLAYER_LOGIN")
+  local r1 = RELOADS
+  RUN_TIMERS()
+  print = say
+  check("auto: stops once the reply is in", RELOADS == r1 and LegworkDB.ui.autoload == nil)
+  check("auto: says the reply loaded", table.concat(lines, "\n"):find("Reply loaded", 1, true) ~= nil, table.concat(lines, " | "))
+  -- In a dungeon it never reloads by itself.
+  local st2 = char({ now = 9000 }); st2.instance = "Blackmaw Hold"
+  local inbox2 = { plans = {}, legwork = { connector = "0.9.0", auto = { via = "Claude Code" } } }
+  local n4 = boot(st2, inbox2, { ui = { autoload = { kind = "chat", t = 8990, n = 0, at = 9000 } }, asks = { [KEY] = { chat = { { t = 8990, text = "hi" } } } } })
+  n4.fire("PLAYER_LOGIN")
+  local r2 = RELOADS
+  RUN_TIMERS(); RUN_TIMERS()
+  check("auto: never reloads inside a dungeon", RELOADS == r2)
+  -- The connector couldn't answer: the Ask tab says why and stops waiting.
+  local inbox3 = { plans = {}, legwork = { connector = "0.9.0", auto = { via = "Claude Code" } }, autoNote = { [KEY] = { qt = 8990, msg = "Claude Code is not signed in." } } }
+  local n5 = boot(char({ now = 9000 }), inbox3, { ui = { autoload = { kind = "chat", t = 8990, n = 1, at = 9000 } }, asks = { [KEY] = { chat = { { t = 8990, text = "hi" } } } } })
+  n5.fire("PLAYER_LOGIN"); local r3 = RELOADS; RUN_TIMERS()
+  n5.Window.Show("ask")
+  check("auto: stops when the connector says it can't answer", RELOADS == r3 and LegworkDB.ui.autoload == nil)
+  check("auto: hint says why", (LegworkWindow.hint:GetText() or ""):find("not signed in", 1, true) ~= nil, LegworkWindow.hint:GetText())
+  -- Switched off in Settings: back to "check Legwork".
+  local n6 = boot(char({ now = 9100 }), { plans = {}, legwork = { connector = "0.9.0", app = "Claude", auto = { via = "Claude Code" } } }, { settings = { autoanswer = false } })
+  n6.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  n6.Window.AskText("hello")
+  check("auto off: says check Legwork", (LegworkDB.ui.notice or ""):find("check Legwork", 1, true) ~= nil and LegworkDB.ui.autoload == nil)
+  -- A Gear button ask: armed with a short wait.
+  local n7 = boot(char({ now = 9200 }), { plans = {}, legwork = { connector = "0.9.0", auto = { via = "Claude Code" } } }, {})
+  n7.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  n7.Window.Ask("gear")
+  check("auto: gear ask loads after a few seconds", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "gear" and LegworkDB.ui.autoload.at == 9208)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
