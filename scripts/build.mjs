@@ -36,6 +36,8 @@ ${INSTRUCTIONS}
 
 // Addon zip: the Legwork folder only. The connector creates Legwork_Inbox (where your plans live)
 // itself, so replacing folders on an update can never wipe your plans.
+// GPL s.4: every copy carries the licence, so the addon folder gets LICENSE, AUTHORS and THIRD_PARTY.md.
+for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(root, 'addon', 'Legwork', f));
 const addonZip = path.join(dist, 'Legwork-addon.zip');
 fs.rmSync(addonZip, { force: true });
 run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(root, 'addon'));
@@ -44,7 +46,7 @@ run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(roo
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
 for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
+for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, f));
 // The addon rides along: the connector installs or updates it in the game folder by itself.
 fs.cpSync(path.join(root, 'addon', 'Legwork'), path.join(stage, 'addon', 'Legwork'), { recursive: true, filter: f => !f.endsWith('.DS_Store') });
 run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--silent'], stage);

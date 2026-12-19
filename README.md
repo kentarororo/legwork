@@ -290,7 +290,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## License
 
-MIT. Quest data is not included: Legwork reads your own Questie install at runtime.
+GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copies stay MIT; from 0.14.1 on, Legwork is GPL-3.0-only. Quest data is not included: Legwork reads your own Questie and OneForAll installs at runtime (see THIRD_PARTY.md). Legwork is not made by or endorsed by Polestar, OneForAll or Questie.
 
 ## Changelog
 

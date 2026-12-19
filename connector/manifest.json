@@ -120,7 +120,7 @@
       "node": ">=18.0.0"
     }
   },
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "prompts": [
     {
       "name": "replan",

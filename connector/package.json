@@ -10,7 +10,7 @@
   },
   "keywords": [],
   "author": "Ken",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
