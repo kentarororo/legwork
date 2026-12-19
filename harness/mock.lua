@@ -15,7 +15,7 @@ function GetBindLocation() return STATE.bind or "Orgrimmar" end
 function time() return STATE.now or os.time() end
 function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.4.0" end end
 -- Other addons: STATE.addons = { QuestieDB = "installed", OneForAll = "installed", ... } by default.
-local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", OneForAll = "installed", TomTom = "loaded", Legwork_Inbox = "loaded" })[n]) or "missing" end
+local function addonState(n) return ((STATE.addons or { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" })[n]) or "missing" end
 C_AddOns = {
   IsAddOnLoaded = function(n) return addonState(n) == "loaded" end,
   GetAddOnInfo = function(n)

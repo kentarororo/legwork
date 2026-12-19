@@ -2,8 +2,8 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.14.2",
-  "description": "Ask your AI for the full steps to any WoW Forever goal (quest chain, reward, dungeon run), your best gear upgrades and how to make gold, a review of your rotation after a fight, worked out from your character's real progress and sent to the game as a checklist with map arrows.",
+  "version": "0.15.0",
+  "description": "Ask your AI for the full steps to any WoW Forever goal (quest chain, reward, dungeon run), your best gear upgrades and how to make gold, a review of your rotation after a fight, worked out from your character's real progress and sent to the game as a guide that plays in Polestar.",
   "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. It also finds gear upgrades for your role, briefs dungeons (quests first, boss order, loot for you) and plans gold from your own Auctionator prices and reviews your rotation from the combat log. Once a day it reads Legwork's version number on GitHub to tell you about updates (switch off in game); nothing about you is sent.",
   "author": {
     "name": "The Legwork authors"

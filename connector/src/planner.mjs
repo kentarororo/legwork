@@ -827,7 +827,7 @@ export class Planner {
     }
     loot.sort((a, b) => b.gain - a.gain);
     const tips = [
-      'Inside a dungeon the game gives addons no distances, so the card lists the bosses in order and ticks each one when it dies.',
+      'Inside a dungeon the game gives addons no distances, so the guide lists the bosses in order.',
       'For boss mechanics, BigWigs or DBM (with their Forever packs) warn you in the fight.',
     ];
     if (maybe.length) tips.unshift(`Other named elites inside (some may be bosses): ${[...new Set(maybe)].slice(0, 10).join(', ')}.`);

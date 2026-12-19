@@ -326,7 +326,7 @@ server.registerTool('item_sources', {
 const ROLES = ['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster'];
 server.registerTool('gear_upgrades', {
   title: 'Gear upgrades',
-  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. The list also shows in the in-game Legwork window (Gear tab). Returns a draft_id to save the upgrades as a plan with arrows. For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
+  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. Returns a draft_id to save the upgrades as a plan (it plays in Polestar). For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
   inputSchema: {
     role: z.enum(ROLES).optional().describe('Leave out to use the role set in the Legwork window, else class and talents'),
     ahead: z.number().optional().describe('Include items up to this many levels above the character (default 3)'),
@@ -598,11 +598,11 @@ function checkSteps(s, ch, steps) {
 
 server.registerTool('save_plan', {
   title: 'Save plan to the game',
-  description: 'Saves a plan so it shows in game on the next Sync (/reload): checklist, progress ticks itself as quests complete, map arrow to the current step. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name.',
+  description: 'Saves a plan so it plays in game on the next Sync: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name.',
   inputSchema: {
     draft_id: z.string().optional(), goal: z.string().optional().describe('Short title shown on the bar, e.g. "Onyxia attunement"'),
     steps: z.array(StepSchema).optional(), character: z.string().optional(),
-    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it becomes the plan on the card).'),
+    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it plays in Polestar).'),
   },
 }, wrap(({ draft_id, goal, steps, character, switch: sw }) => {
   const s = ctx();
@@ -626,7 +626,7 @@ server.registerTool('save_plan', {
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
     warnings: check.warnings, fixedForYou: check.fixed,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync on the Legwork card (or type /lw sync) to load it in game.',
+    next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync in the Legwork window (or type /lw sync); the guide opens in Polestar.',
   };
 }));
 
@@ -688,7 +688,7 @@ server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
   description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player opens its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
   inputSchema: {
-    goal: z.string().describe('Short title shown on the card'),
+    goal: z.string().describe('Short title: the guide\'s name in Polestar'),
     items: z.array(z.object({
       quest: z.number().optional().describe('Quest id (use find to get it)'),
       action: z.enum(['pickup', 'do', 'objective', 'handin', 'all']).optional().describe('Default all: pick up, do, hand in (skipping what is already done)'),
@@ -700,7 +700,7 @@ server.registerTool('plan_from_quests', {
     })).min(1),
     save: z.boolean().optional(),
     character: z.string().optional(),
-    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it becomes the plan on the card).'),
+    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it plays in Polestar).'),
   },
 }, wrap(({ goal, items, save, character, switch: sw }) => {
   const s = ctx();
@@ -725,10 +725,11 @@ server.registerTool('plan_from_quests', {
 
 // ---------- guide: the one way in ----------
 // OneForAll's hand-checked guides first (read from the player's own install), then Questie's quest chains.
-// Saved straight onto the card: no draft, no planning questions.
+// Saved straight away (it plays in Polestar after the next Sync): no draft, no planning questions.
 // Read every time: loadOneForAll keeps its own cache keyed to the .toc's date, so installing or
 // updating OneForAll while the app runs is picked up (0.14.0 remembered "not installed" forever).
 const OFA_URL = 'https://www.curseforge.com/wow/addons/oneforall-forever';
+const POLESTAR_URL = 'https://www.curseforge.com/wow/addons/polestar';
 function oneForAll(s) {
   try { s.ofa = loadOneForAll(s.addonsDir); s.ofaError = undefined; } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); }
   return s.ofa;
@@ -770,11 +771,11 @@ function runGuide(goal, ch, sw) {
 
 server.registerTool('guide', {
   title: 'Guide me to a goal',
-  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step straight onto the Legwork card: every quest step gets its target, arrow and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find). Needs OneForAll - Forever installed (required, like Questie): when the result has missing, tell the player to install it and stop.',
+  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step as a guide that plays in Polestar after the next Sync: every quest step gets its NPC or mob, its place and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find). Needs OneForAll - Forever installed (required, like Questie and Polestar): when the result has missing, tell the player to install it and stop.',
   inputSchema: {
     goal: z.string().describe('What the player wants, in their words, e.g. "Onyxia attunement", "Scholomance key", "Summon Warhorse", "Rhok\'delar"'),
     character: z.string().optional(),
-    switch: z.boolean().optional().describe('false: a side plan that waits in the plan list. Default true (it goes on the card).'),
+    switch: z.boolean().optional().describe('false: a side plan that waits in the plan list. Default true (it plays in Polestar).'),
   },
 }, wrap(({ goal, character, switch: sw }) => {
   const s = ctx();
@@ -911,7 +912,7 @@ server.registerTool('doctor', {
       : `loaded ${ofa.version}: ${guideList(ofa, { faction: 'Horde', classFile: '' }, s.db).length}+ guides`;
     r.questie = r.questieData.startsWith('ok') ? `loaded (${r.questieData.slice(4)})` : r.questieData;
     const ps = polestarStatus(s.addonsDir);
-    r.polestar = ps ? `installed ${ps.version}: while you follow one of its guides, its arrow leads and Legwork's hides (in game, /lw check says whether its API was found)` : 'not installed';
+    r.polestar = ps ? `installed ${ps.version}: Legwork's guides play in it (in game, /lw check says whether its API was found)` : `MISSING (required): install Polestar from CurseForge (${POLESTAR_URL}), then restart the game. Legwork's guides play in it.`;
     try {
       const ch = loadCharacter(s.game);
       const f = pricesFor(s, ch).freshness();

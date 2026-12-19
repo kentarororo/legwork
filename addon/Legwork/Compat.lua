@@ -293,7 +293,7 @@ end
 -- A point on a map in world yards: instance (0 Eastern Kingdoms, 1 Kalimdor...), x, y.
 -- Maps Forever drew differently from Classic Era: Mulgore, Eastern Plaguelands, Redridge Mountains and
 -- Stormwind City. Guide points come from Era data, so on these maps they would land in the wrong place.
--- Until a map is converted, a point there counts as unknown: no arrow, no map pin, no distance check.
+-- Until a map is converted, a point there counts as unknown: no distance check (Polestar converts the points it shows).
 -- A point marked f = "l" (live frame) is fine.
 C.MOVED_MAPS = { [1412] = true, [1423] = true, [1433] = true, [1453] = true }
 function C.Unconverted(p)

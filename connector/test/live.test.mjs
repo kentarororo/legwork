@@ -134,6 +134,7 @@ test('Gear, gold and dungeon tools still answer in Claude; an old Gear tab ask i
     const doc = await call('doctor');
     assert.match(doc.optionalAddons.Auctionator, /not installed/);
     assert.match(doc.oneForAll, /^MISSING \(required\)/);
+    assert.match(doc.polestar, /^MISSING \(required\).*curseforge\.com\/wow\/addons\/polestar/, 'Polestar is required: guides play in it');
     const noOfa = await call('guide', { goal: 'Onyxia attunement' });
     assert.equal(noOfa.found, false);
     assert.equal(noOfa.missing, 'OneForAll - Forever');

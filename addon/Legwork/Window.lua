@@ -1,5 +1,5 @@
--- Legwork: the Legwork window. Opens from the Menu button on the card, the minimap button,
--- /lw menu or a key. Tabs: Guide, Settings.
+-- Legwork: the Legwork window. Opens from the minimap button, /lw or a key. Tabs: Guide, Settings.
+-- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- Legwork never answers questions in game: ask your AI app, then press Sync. Guide me needs no AI: the
 -- connector finds the guide (OneForAll, then Questie) after your Sync, and it loads at the Sync after that.
 -- Every reload comes from your click or key (ReloadUI only works from one).
@@ -23,7 +23,7 @@ end
 local loadedAt = time()
 function Win.LoadedAt() return loadedAt end
 
--- An ask nobody answered in this long is dropped, so the card never waits forever.
+-- An ask nobody answered in this long is dropped, so the Guide tab never waits forever.
 local STALE = 15 * 60
 
 -- ---------- asks ----------
@@ -77,7 +77,7 @@ end
 
 function Win.Tabs() local t = {} for i, x in ipairs(TABS) do t[i] = x.id end return t end
 
--- One line for the card: a Guide me on its way.
+-- One line for the Guide tab: a Guide me on its way.
 function Win.Waiting()
   local pend = Win.Pending("guide")
   if not pend then return nil end
@@ -231,8 +231,12 @@ local function setRows(list)
 end
 
 local function status(kind, rep)
+  if ns.Restart and ns.Restart() then return "|cffff6060Legwork updated: quit and restart the game.|r" end
   local missing = ns.MissingLine and ns.MissingLine()
   if missing then return "|cffff6060" .. missing .. "|r" end
+  if C.AddonState("Legwork_Inbox") == "missing" then
+    return "|cffff6060Quit and start the game once (a reload isn't enough), so Legwork can load guides.|r"
+  end
   local w = Win.Waiting()
   if w then return "|cffffd14d" .. w .. "|r" end
   if rep and rep.err then return "|cffff7a6bNot found:|r " .. rep.err end
@@ -247,14 +251,14 @@ function DRAW.plans()
   for _, p in ipairs(plans) do
     local n = #(p.steps or {})
     local isActive = active and active.id == p.id
-    list[#list + 1] = { a = isActive and "Following" or "", b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
-      onClick = function() P.SetActive(p.id); UI.Refresh(true) end,
-      tip = { p.goal or p.id, { "Click to follow this plan on the card.", 1, 1, 1 } } }
+    list[#list + 1] = { a = isActive and "Playing" or "", b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
+      onClick = function() if ns.Polestar then ns.Polestar.Play(p) end; UI.Refresh(); Win.Refresh() end,
+      tip = { p.goal or p.id, { "Click to play this guide in Polestar.", 1, 1, 1 } } }
   end
   setRows(list)
   frame.ask:SetLabel("Guide me")
   local err = Win.GuideError()
-  frame.hint:SetText(status("guide", err) or ("Steps come from OneForAll, then Questie. For anything else, ask %s, then press Sync."):format(ns.AppName()))
+  frame.hint:SetText(status("guide", err) or ("Steps come from OneForAll, then Questie, and play in Polestar. For anything else, ask %s, then press Sync."):format(ns.AppName()))
   frame.edit.Placeholder()
 end
 
@@ -268,7 +272,7 @@ function DRAW.settings()
   for _, s in ipairs(Set.LIST) do
     local on = Set.On(s.key)
     list[#list + 1] = { wide = true, b = s.label, c = on and "|cff7fd47fOn|r" or "|cff888888Off|r",
-      onClick = function() Set.Toggle(s.key); Win.Refresh(); UI.Refresh(true) end,
+      onClick = function() Set.Toggle(s.key); Win.Refresh() end,
       tip = { s.label, { s.help, 1, 1, 1 } } }
   end
   setRows(list)
@@ -282,7 +286,7 @@ function Win.AskTab()
   Win.Guide(d)
 end
 
--- "Guide me": the connector finds it (OneForAll, then Questie) and puts it on the card. No AI.
+-- "Guide me": the connector finds it (OneForAll, then Questie) and it plays in Polestar. No AI.
 function Win.Guide(text)
   text = (text or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 80)
   if text == "" then return false end

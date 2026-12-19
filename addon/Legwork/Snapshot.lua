@@ -12,7 +12,7 @@ local function db()
 end
 
 -- Quests the plans care about that the game flags as done. The full completed list can come back
--- partial right after a load; asking about each one keeps the connector and the card in agreement.
+-- partial right after a load; asking about each one keeps the connector and the game in agreement.
 local QTESTS = { quest_done = true, quest_accepted = true, quest_ready = true, objective = true }
 function S.Flagged()
   local ids, out = {}, {}

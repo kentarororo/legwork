@@ -12,7 +12,7 @@ end
 local function boot(state, inbox, saved)
   MOCK = state
   for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton" }) do _G[k] = nil end
-  dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua")
+  dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua"); dofile(here .. "/polestar.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
   local ns = {}
@@ -32,6 +32,13 @@ local function char(over)
   return s
 end
 local KEY = "Hunter-Realm"
+-- The step a plan is on: the first one not done (what Polestar shows; Legwork has no card).
+local function count(ns) local _, d, t = ns.Plan.Evaluate(); return ("%d / %d"):format(d or 0, t or 0) end
+local function goal(ns) return (ns.Plan.Active() or {}).goal end
+local function cur(ns)
+  local plan = ns.Plan.Evaluate()
+  for _, s in ipairs(plan and plan.steps or {}) do if not s._done then return s end end
+end
 local function plan(id, created, steps, extra)
   local p = { id = id, goal = id, created = created, steps = steps }
   for k, v in pairs(extra or {}) do p[k] = v end
@@ -61,7 +68,7 @@ do
   local ns = boot(char(), inbox, saved)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("newest plan is active after login", ns.Plan.Active().id == "new-plan", ns.Plan.Active().id)
-  check("card shows the new plan", LegworkBar.goal:GetText() == "new-plan", LegworkBar.goal:GetText())
+  check("the new plan plays in Polestar", Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   -- And the player's own choice sticks once seen.
   ns.Plan.SetActive("old-plan")
   local ns2 = boot(char(), inbox, LegworkDB)
@@ -69,7 +76,7 @@ do
   check("chosen plan stays active", ns2.Plan.Active().id == "old-plan", ns2.Plan.Active().id)
 end
 
--- 3. Objective counts show on the card; ticks follow the quest log.
+-- 3. Ticks follow the quest log; the guide Polestar gets has the quest goals and the place.
 do
   local inbox = { plans = { [KEY] = { plan("pouches", 1000, {
     { id = "q5-start", q = 5, text = "Pick up Pouches", done = { t = "quest_accepted", id = 5 } },
@@ -79,10 +86,13 @@ do
     objectives = { [5] = { { text = "Blackmaw Pouch: 3/5", finished = false, numFulfilled = 3, numRequired = 5 } } } })
   local ns = boot(st, inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("accepted step ticks", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
-  local obj = LegworkBar.obj:GetText() or ""
-  check("card shows 3/5", obj:find("3/5", 1, true) ~= nil, obj)
-  check("arrow points at the current step", ARROWS[#ARROWS] and ARROWS[#ARROWS].m == 1447)
+  local _, done = ns.Plan.Evaluate()
+  check("accepted step ticks", done == 1, done)
+  local g = Polestar.guides[ns.Polestar.GuideId(ns.Plan.Active())]
+  check("Polestar has the guide", g ~= nil)
+  local a, c = g.steps[1].goals[1], g.steps[2].goals[1]
+  check("accept goal", a.t == "accept" and a.quest == 5, a.t)
+  check("complete goal with its place, 0-100, Classic frame", c.t == "complete" and c.quest == 5 and c.map == 1447 and c.x == 50 and c.f == "e", c.x)
 end
 
 -- 4. "Go to the entrance" ticks when near, and stays ticked after you zone in.
@@ -93,32 +103,14 @@ do
   }) } } }
   local ns = boot(char({ x = 0.10, y = 0.10 }), inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("far away: entrance not done", LegworkBar.count:GetText() == "0 / 2")
+  local function n() local _, d = ns.Plan.Evaluate(); return d end
+  check("far away: entrance not done", n() == 0)
   MOCK.x, MOCK.y = 0.39, 0.33
-  ns.UI.Refresh()
-  check("near the entrance: done", LegworkBar.count:GetText() == "1 / 2")
+  check("near the entrance: done", n() == 1)
   MOCK.map, MOCK.instance = 9999, "Blackmaw Hold"
-  ns.UI.Refresh()
-  check("inside: still done", LegworkBar.count:GetText() == "1 / 2")
+  check("inside: still done", n() == 1)
   MOCK.map, MOCK.instance, MOCK.x, MOCK.y = 1447, nil, 0.9, 0.9
-  ns.UI.Refresh()
-  check("walked away: still done", LegworkBar.count:GetText() == "1 / 2")
-end
-
--- 5. Closer step: offered when an unblocked step is much nearer; shift-right-click switches.
-do
-  local inbox = { plans = { [KEY] = { plan("route", 1000, {
-    { id = "far", q = 1, text = "Far step", done = { t = "manual" }, wp = { m = 1447, x = 0.9, y = 0.9 } },
-    { id = "near", q = 2, text = "Near step", done = { t = "manual" }, wp = { m = 1447, x = 0.41, y = 0.31 } },
-    { id = "blocked", q = 3, pre = { 77 }, text = "Blocked step", done = { t = "manual" }, wp = { m = 1447, x = 0.40, y = 0.30 } },
-  }) } } }
-  local ns = boot(char(), inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local after = LegworkBar.after:GetText() or ""
-  check("closer step offered", after:find("Near step", 1, true) ~= nil, after)
-  check("blocked step not offered", after:find("Blocked", 1, true) == nil, after)
-  SHIFT = true; LegworkBar._scripts.OnClick(LegworkBar, "RightButton"); SHIFT = false
-  check("switched to the closer step", ns.UI.CurrentStep().id == "near", ns.UI.CurrentStep().id)
+  check("walked away: still done", n() == 1)
 end
 
 -- 6. No Replan in game (0.11.0): plans change by asking the AI. An old flag is cleared at login.
@@ -131,10 +123,6 @@ do
   SlashCmdList.LEGWORK("replan")
   check("/lw replan doesn't reload", RELOADS == reloads)
   check("/lw replan says to ask the AI", (PRINTED[#PRINTED] or ""):find("tell", 1, true) ~= nil, PRINTED[#PRINTED])
-  check("no Replan button on the list", rawget(LegworkPanel, "replan") == nil)
-  ns.UI.Refresh()
-  local aft = rawget(LegworkBar.after, "_text") or ""
-  check("card doesn't talk about replanning", not aft:find("eplan"), aft)
 end
 
 -- 7. Fresh snapshots after hand-ins, without a reload; flight points recorded.
@@ -163,14 +151,14 @@ do
   check("lfg line", CHAT == "LFG Blackmaw Hold, have 2 quests for it", CHAT)
 end
 
--- 9. No plan: the card says what to do; the UI survives every slash command.
+-- 9. No plan: /lw opens the window; the UI survives every slash command. No card, no arrow.
 do
   local ns = boot(char(), nil, nil)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("empty card: sync first", LegworkBar.leg:GetText() == "Sync once", LegworkBar.leg:GetText())
-  LegworkDB.lastSync = 1; ns.UI.Refresh()
-  check("empty card after a sync: ask", LegworkBar.leg:GetText() == "No plan yet")
-  for _, c in ipairs({ "", "next", "skip", "goal x", "lfg", "replan", "sync", "reset", "help" }) do SlashCmdList.LEGWORK(c) end
+  check("no tracker card", _G.LegworkBar == nil and _G.LegworkPanel == nil and ns.Arrow == nil and ns.Target == nil)
+  SlashCmdList.LEGWORK("")
+  check("/lw opens the Legwork window", LegworkWindow:IsShown())
+  for _, c in ipairs({ "", "next", "skip", "goal x", "play x", "lfg", "replan", "sync", "reset", "help" }) do SlashCmdList.LEGWORK(c) end
   check("survives commands", true)
 end
 
@@ -182,19 +170,19 @@ do
   local st = char(); st.addons = { TomTom = "missing" }  -- neither installed
   local ns = boot(st, nil, nil); capture()
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("warns Questie missing", has("Questie is missing") and has("OneForAll - Forever is missing"))
+  check("warns Questie missing", has("Questie is missing") and has("OneForAll - Forever is missing") and has("Polestar is missing"))
   check("no daily TomTom tip: the arrow is Legwork's own", not has("TomTom"))
   capture(); ns.CheckDeps(false)
   check("TomTom tip not repeated same day", not has("TomTom"))
   check("required-addon warning repeats", has("Questie is missing"))
-  check("card: says what to install", LegworkBar.leg:GetText() == "Install the addons Legwork needs"
-    and LegworkBar.step:GetText():find("Questie and OneForAll - Forever", 1, true) ~= nil, LegworkBar.step:GetText())
+  check("one line names what to install", ns.MissingLine() == "Legwork needs Polestar, Questie and OneForAll - Forever. Install them from CurseForge, then restart the game.", ns.MissingLine())
   check("Guide me waits for the required addons", ns.Window.Guide("onyxia attunement") == false)
-  st.addons = { QuestieDB = "installed", OneForAll = "installed", TomTom = "loaded" }
+  st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", TomTom = "loaded" }
   capture(); ns.CheckDeps(false)
   check("silent when all present", #lines == 0, #lines)
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check lists the required addons, never TomTom", has("Questie installed (required)") and has("OneForAll - Forever installed (required)") and not has("TomTom"))
+  check("/lw check lists the required addons, never TomTom", has("Questie installed (required)") and has("OneForAll - Forever installed (required)")
+    and has("Polestar loaded (required)") and not has("TomTom"))
   print = say
 end
 
@@ -238,60 +226,6 @@ do
   check("player world position in snapshot", snap.wc == 1 and snap.wx == 4000, snap.wx)
 end
 
--- 13. Target button: targets the step's mobs (skull for kills), waits for combat to end, hides when there's nothing.
-do
-  local inbox = { plans = { [KEY] = { plan("hunt", 1000, {
-    { id = "kill", kind = "do", text = "Kill Withermaw", tg = { "Withermaw", "Withermaw Pup" }, done = { t = "manual" } },
-    { id = "talk", kind = "end", text = "Hand in", tg = { "Elder" }, done = { t = "manual" } },
-    { id = "walk", text = "Walk", done = { t = "manual" } },
-  }) } } }
-  local st = char({ bindings = { ["CLICK LegworkTargetButton:LeftButton"] = "T" }, units = { nameplate1 = "Withermaw" } })
-  local ns = boot(st, inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local b = LegworkTargetButton
-  local mt = b:GetAttribute("macrotext") or ""
-  check("clears the old target first", mt:find("^/cleartarget\n") ~= nil, mt)
-  check("targets each name, only over no target or a corpse", mt:find("/targetexact [noexists][dead] Withermaw\n", 1, true) and mt:find("/targetexact [noexists][dead] Withermaw Pup", 1, true), mt)
-  check("never keeps a dead target", mt:find("/cleartarget [dead]", 1, true) ~= nil, mt)
-  check("skull on kill targets, from the macro's own /tm", mt:find("/tm [exists,harm,nodead] !8", 1, true) ~= nil, mt)
-  check("no /run lines and no SetRaidTarget", not mt:find("/run", 1, true) and not mt:find("SetRaidTarget", 1, true), mt)
-  check("under 255 characters", #mt <= 255, #mt)
-  check("button shown", b:IsShown())
-  local lines = {}
-  print = function(m) lines[#lines + 1] = tostring(m) end
-  ns.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
-  print = say
-  check("heads-up when a target is in view", lines[1] and lines[1]:find("Withermaw is nearby. Press T", 1, true), lines[1])
-  lines = {}
-  print = function(m) lines[#lines + 1] = tostring(m) end
-  ns.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
-  print = say
-  check("heads-up once per step", #lines == 0)
-  MOCK.group = true; ns.UI.Refresh()
-  check("in a party: only an unmarked mob gets the skull", (b:GetAttribute("macrotext") or ""):find("/tm [exists,harm,nodead] ~8", 1, true) ~= nil, b:GetAttribute("macrotext"))
-  MOCK.group = nil; MOCK.raid = true; ns.UI.Refresh()
-  check("in a raid without lead: no mark", not (b:GetAttribute("macrotext") or ""):find("/tm", 1, true), b:GetAttribute("macrotext"))
-  MOCK.lead = true; ns.UI.Refresh()
-  check("raid leader: skull kept on", (b:GetAttribute("macrotext") or ""):find("!8", 1, true) ~= nil)
-  MOCK.raid = nil; MOCK.lead = nil; ns.UI.Refresh()
-  SLASH_TARGET_MARKER1 = "/marcaralvo"; SLASH_TARGET_MARKER2 = "/marcar"
-  local long = {}
-  for i = 1, 12 do long[i] = "Very Long Named Withermaw Variant " .. i end
-  local m2 = ns.Target.Macro(long, true)
-  SLASH_TARGET_MARKER1 = nil; SLASH_TARGET_MARKER2 = nil
-  check("a client without /tm uses its own word", m2:find("/marcar [exists", 1, true) ~= nil, m2)
-  check("many names still fit in 255 characters, mark kept", #m2 <= 255 and m2:find("!8", 1, true) ~= nil, #m2)
-  MOCK.combat = true
-  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
-  check("no change in combat", (b:GetAttribute("macrotext") or ""):find("Withermaw", 1, true) ~= nil)
-  MOCK.combat = false
-  ns.fire("PLAYER_REGEN_ENABLED")
-  mt = b:GetAttribute("macrotext") or ""
-  check("changed after combat, no skull for an NPC", mt:find("[dead] Elder", 1, true) ~= nil and not mt:find("/tm", 1, true), mt)
-  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
-  check("still shown when the step has no target, greyed out", b:IsShown() and b:GetAlpha() < 1, b:GetAlpha())
-end
-
 -- 14. Play log: steps done later are logged as auto / by hand / skipped; steps already done at load are not; notes attach to the step.
 do
   local inbox = { plans = { [KEY] = { plan("log", 1000, {
@@ -313,9 +247,9 @@ do
   check("auto tick logged with time", last("step") and last("step").step == "auto" and last("step").how == "auto" and last("step").secs == 60, last("step") and last("step").secs)
   SlashCmdList.LEGWORK("note the NPC isn't here")
   check("note tied to the current step", last("note") and last("note").step == "hand" and last("note").text == "the NPC isn't here", last("note") and last("note").step)
-  ns.Plan.ToggleManual(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  ns.Plan.ToggleManual(ns.Plan.Active(), cur(ns)); ns.UI.Refresh()
   check("hand tick logged", last("step").step == "hand" and last("step").how == "manual")
-  ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
+  ns.Plan.Skip(ns.Plan.Active(), cur(ns)); ns.UI.Refresh()
   check("skip logged", last("step").step == "skip" and last("step").how == "skip")
 end
 
@@ -325,10 +259,10 @@ do
   local st = char({ mapOrigin = { [1447] = { 0, 0, 0 } } })
   local ns = boot(st, inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("not there yet", LegworkBar.count:GetText() == "0 / 1")
+  check("not there yet", count(ns) == "0 / 1")
   MOCK.mapOrigin = { [1447] = { 0, 0, 1 } }
   ns.UI.Refresh()
-  check("arrived", LegworkBar.count:GetText() == "1 / 1")
+  check("arrived", count(ns) == "1 / 1")
 end
 
 -- 16. Gear and talents go into the snapshot, with stats read from the item.
@@ -400,41 +334,38 @@ do
   local st = char({ now = 2000, instance = "Scarlet Monastery" })
   local ns = boot(st, inbox, saved)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("old kill doesn't count", LegworkBar.count:GetText() == "0 / 2", LegworkBar.count:GetText())
+  check("old kill doesn't count", count(ns) == "0 / 2", count(ns))
   ns.fire("ENCOUNTER_END", 1, "Herod", 1, 5, 1); RUN_TIMERS()
-  check("encounter kill ticks", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
+  check("encounter kill ticks", count(ns) == "1 / 2", count(ns))
   ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
   check("combat log never registered", not REGISTERED.COMBAT_LOG_EVENT_UNFILTERED)
   check("UNIT_DIED registered inside while a boss with an id is wanted", REGISTERED.UNIT_DIED == true)
   issecretvalue = function(v) return v == "SECRET" end
   ns.fire("UNIT_DIED", "SECRET"); RUN_TIMERS()
-  check("a secret GUID is ignored", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
+  check("a secret GUID is ignored", count(ns) == "1 / 2", count(ns))
   ns.fire("UNIT_DIED", "Creature-0-1-2-3-1234-1"); RUN_TIMERS()
-  check("another npc dying doesn't tick", LegworkBar.count:GetText() == "1 / 2")
+  check("another npc dying doesn't tick", count(ns) == "1 / 2")
   ns.fire("UNIT_DIED", "Creature-0-1-2-3-3977-0000AB"); RUN_TIMERS()
   issecretvalue = nil
-  check("UNIT_DIED of the boss's npc ticks", LegworkBar.count:GetText() == "2 / 2", LegworkBar.count:GetText())
+  check("UNIT_DIED of the boss's npc ticks", count(ns) == "2 / 2", count(ns))
   local ok = pcall(ns.fire, "BOSS_KILL", 1, setmetatable({}, { __eq = function() error("secret") end }))
   check("BOSS_KILL with an odd name doesn't break", ok)
 end
 
--- 21. Settings switch features off: arrow, card, target button, play log.
+-- 21. Settings: the play log can be switched off; the card, arrow and target settings are gone.
 do
   local inbox = { plans = { [KEY] = { plan("p", 1000, {
     { id = "a", text = "Talk to Elder", done = { t = "manual" }, tg = { "Elder" }, wp = { m = 1447, x = 0.5, y = 0.5, title = "Elder" } },
   }) } } }
-  ARROWS = {}
-  local ns = boot(char(), inbox, { settings = { arrow = false, card = false, target = false, journal = false } })
+  local ns = boot(char(), inbox, { settings = { journal = false } })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("no arrow when off", #ARROWS == 0, #ARROWS)
-  check("card hidden when off", not LegworkBar:IsShown())
-  check("no target macro when off", (LegworkTargetButton:GetAttribute("macrotext") or "") == "")
   check("no play log when off", not (LegworkDB.journal and LegworkDB.journal[KEY] and #LegworkDB.journal[KEY] > 0))
-  ns.Settings.Toggle("arrow"); ns.UI.Refresh(true)
-  check("arrow back on", #ARROWS == 1, #ARROWS)
+  local keys = {}
+  for _, e in ipairs(ns.Settings.LIST) do keys[e.key] = true end
+  check("no card, arrow, target or heads-up settings", not (keys.card or keys.arrow or keys.target or keys.headsup))
 end
 
--- 22. The Legwork window: Menu opens it, tabs show the AI's reports, asks are saved and synced.
+-- 22. The Legwork window: the minimap button opens it, a click plays a plan in Polestar, asks are saved and synced.
 do
   local inbox = { plans = { [KEY] = { plan("one", 1000, { { id = "a", text = "A", done = { t = "manual" } } }), plan("two", 2000, { { id = "b", text = "B", done = { t = "manual" } } }) } },
     reports = { [KEY] = { gear = { t = 3000, title = "Upgrades: ranged", sub = "8 equipped items", rows = { { a = "Head", b = "Horns of Varrox", c = "+20%: drops from Varrox" } } } } } }
@@ -442,13 +373,14 @@ do
   local ns = boot(st, inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("minimap button made", LegworkMinimapButton ~= nil)
-  LegworkBar.menu._scripts.OnClick()
-  check("menu opens the window", ns.Window.IsShown())
+  LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
+  check("minimap button opens the window", ns.Window.IsShown())
   ns.Window.Show("plans")
   local rows = ns.Window.Rows()
   check("plans listed newest first", rows[1].b:GetText() == "two" and rows[2].b:GetText() == "one", rows[1].b:GetText())
   rows[2]._scripts.OnClick(rows[2])
-  check("click a plan to follow it", ns.Plan.Active().id == "one")
+  check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
+  check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
   check("only Guide and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "plans,settings")
   local before = RELOADS
   MOCK.now = 5000
@@ -458,10 +390,10 @@ do
   table.insert(inbox.plans[KEY], 1, plan("ony", 5100, { { id = "c", text = "C", done = { t = "manual" } } }))
   check("answered when a newer plan lands", ns.Window.Pending("guide") == nil)
   ns.Window.Show("settings")
-  local arrowRow
-  for _, r in ipairs(rows) do if r.b:GetText() == "Show the arrow" then arrowRow = r end end
-  arrowRow._scripts.OnClick(arrowRow)
-  check("settings row toggles", LegworkDB.settings.arrow == false)
+  local logRow
+  for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
+  logRow._scripts.OnClick(logRow)
+  check("settings row toggles", LegworkDB.settings.journal == false)
   rows[1]._scripts.OnClick(rows[1])
   check("role cycles", LegworkDB.settings.roles[KEY] == "tank", LegworkDB.settings.roles[KEY])
   SlashCmdList.LEGWORK("menu")
@@ -540,12 +472,14 @@ do
   check("nothing waiting once the plan is in", ns2.Window.Waiting() == nil)
 end
 
--- 26. A new inbox folder needs a game restart: the empty card says so.
+-- 26. A new inbox folder needs a game restart: the Guide tab says so.
 do
-  local st = char(); st.addons = { QuestieDB = "installed", OneForAll = "installed", TomTom = "loaded" }
+  local st = char(); st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded" }
   local ns = boot(st, nil, { lastSync = 5 })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("card asks for a restart when the inbox addon isn't loaded", LegworkBar.leg:GetText() == "Restart the game", LegworkBar.leg:GetText())
+  ns.Window.Show("plans")
+  local hint = LegworkWindow.hint:GetText() or ""
+  check("Guide tab asks for a restart when the inbox addon isn't loaded", hint:find("Quit and start the game once", 1, true) ~= nil, hint)
 end
 
 -- 27. Steps tick in order: "be somewhere" steps only for the step you're on, and a step that finishes
@@ -561,11 +495,11 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local steps = ns.Plan.Active().steps
   check("a travel step further down doesn't tick because you're already in that zone", not steps[3]._done)
-  check("the manual step is still current while nothing after it has finished", ns.UI.CurrentStep().id == "buy", ns.UI.CurrentStep().id)
+  check("the manual step is still current while nothing after it has finished", cur(ns).id == "buy", cur(ns).id)
   table.insert(MOCK.completed, 200); ns.UI.Refresh()
   check("a finished quest passes the manual step before it", steps[1]._done)
   check("then the travel step is current and ticks", steps[3]._done)
-  check("so the card moves on", ns.UI.CurrentStep().id == "last", ns.UI.CurrentStep() and ns.UI.CurrentStep().id)
+  check("so the card moves on", cur(ns).id == "last", cur(ns) and cur(ns).id)
   local j = LegworkDB.journal[KEY]; local passedLogged = false
   for _, e in ipairs(j or {}) do if e.e == "step" and e.step == "buy" and e.how == "passed" then passedLogged = true end end
   check("the journal says it was passed", passedLogged)
@@ -593,51 +527,6 @@ do
   MOCK.reps[576] = 10
   ns.Plan.Evaluate()
   check("Neutral ticks it", steps[4]._done)
-end
-
--- 29. Legwork's own arrow (0.11.0): nearest camp first, on to the next when you get there, in yards
--- across maps, pointing the right way for where you face, and never at camps for finished objectives.
-do
-  local step = { id = "camps", text = "Kill Ursius", done = { t = "manual" }, wp = { m = 1447, x = 0.40, y = 0.30, title = "Ursius" },
-    sp = { { x = 0.60, y = 0.60 }, { x = 0.20, y = 0.20 } } }
-  local inbox = { plans = { [KEY] = { plan("camps", 1000, { step }) } } }
-  local ns = boot(char({ x = 0.70, y = 0.70 }), inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local A = ns.Arrow
-  A.Update()
-  local p, d = A.Choose(1447, 0.70, 0.70)
-  check("arrow: starts at the camp nearest to you", p and p.x == 0.60 and p.y == 0.60, p and (p.x .. "," .. p.y))
-  check("arrow: distance in yards", d and math.abs(d - math.sqrt(2) * 1000) < 1, d)
-  MOCK.x, MOCK.y = 0.601, 0.601
-  A.Update()
-  p = A.Choose(1447, 0.601, 0.601)
-  check("arrow: reaching a camp moves it on to the next nearest", p and p.x == 0.40 and p.y == 0.30, p and (p.x .. "," .. p.y))
-  check("arrow: card shows yards to it", (A.Yards()) ~= nil)
-  -- Which way: 0 = straight ahead, positive = turn left. Facing north (0), a place to the west is a quarter turn left.
-  local e, s = A.Vector(1447, 0.5, 0.5, { m = 1447, x = 0.5, y = 0.4 })
-  check("arrow: north is straight ahead when facing north", math.abs(A.Rotation(e, s, 0)) < 1e-6, A.Rotation(e, s, 0))
-  e, s = A.Vector(1447, 0.5, 0.5, { m = 1447, x = 0.4, y = 0.5 })
-  check("arrow: west is a quarter turn left", math.abs(A.Rotation(e, s, 0) - math.pi / 2) < 1e-6, A.Rotation(e, s, 0))
-  check("arrow: facing west, north is a quarter turn right", math.abs(A.Rotation(0, -100, math.pi / 2) + math.pi / 2) < 1e-6)
-  -- Another map on the same continent: measured in world yards.
-  MOCK.mapOrigin = { [1447] = { 0, 0, 1 }, [1448] = { 10000, 0, 1 }, [1453] = { 0, 0, 0 } }
-  e, s = A.Vector(1447, 0.9, 0.5, { m = 1448, x = 0.1, y = 0.5 })
-  check("arrow: next map over is 2000 yards east", e and math.abs(e - 2000) < 1 and math.abs(s) < 1, tostring(e) .. "," .. tostring(s))
-  local none, why = A.Vector(1447, 0.5, 0.5, { m = 1453, x = 0.5, y = 0.5 })
-  check("arrow: another continent is told apart", none == nil and why == "other", why)
-  -- Objective places: the camps of a finished objective drop out.
-  local st2 = char({ x = 0.5, y = 0.5, log = { { id = 9, title = "Two kills", complete = false } },
-    objectives = { [9] = { { text = "Bloodpetal Lasher slain: 10/10", finished = true, numFulfilled = 10, numRequired = 10 },
-                           { text = "Bloodpetal Flayer slain: 2/10", finished = false, numFulfilled = 2, numRequired = 10 } } } })
-  local s2 = { id = "two", q = 9, kind = "do", text = "Kill", done = { t = "quest_ready", id = 9 }, tg = { "Bloodpetal Lasher", "Bloodpetal Flayer" },
-    wp = { m = 1447, x = 0.52, y = 0.5, title = "Bloodpetal Lasher" },
-    pts = { { m = 1447, x = 0.52, y = 0.5, nm = "Bloodpetal Lasher" }, { m = 1447, x = 0.8, y = 0.8, nm = "Bloodpetal Flayer" } } }
-  local ns2 = boot(st2, { plans = { [KEY] = { plan("two", 1000, { s2 }) } } }, {})
-  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local places = ns2.Arrow.Places(ns2.UI.CurrentStep())
-  check("arrow: only the unfinished objective's camps", #places == 1 and places[1].nm == "Bloodpetal Flayer", #places)
-  local mt = LegworkTargetButton:GetAttribute("macrotext") or ""
-  check("target key: only the unfinished objective's mob", mt:find("Flayer", 1, true) ~= nil and not mt:find("Lasher", 1, true), mt)
 end
 
 -- 30. The snapshot carries quests the game flags as done one by one, and is saved again on every reload.
@@ -710,8 +599,8 @@ do
   check("zone step without a name still works", ns.Plan.IsDone(plan, { id = "go4", done = { t = "zone", map = 1449 } }, true))
 end
 
--- 34. Up next: a side plan waits while the card's plan has steps left; at "Done" a plan the player asked for
--- carries on by itself, and the connector's own suggestion is offered on the card for one click. No reload.
+-- 34. Up next: a side plan waits while the plan you follow has steps left; at "Done" a plan the player asked for
+-- carries on by itself in Polestar, and the connector's own suggestion is offered for one click. No reload.
 do
   local cur = plan("main", 1000, { { id = "m1", text = "Hand in", done = { t = "quest_done", id = 200 } } })
   local side = plan("up-next", 2000, { { id = "u1", text = "Next quest", done = { t = "quest_done", id = 300 } } }, { switch = false, auto = true })
@@ -720,16 +609,21 @@ do
   print = function(m) said[#said + 1] = tostring(m) end
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   print = say0
-  check("side plan doesn't take over", LegworkBar.goal:GetText() == "main", LegworkBar.goal:GetText())
+  check("side plan doesn't take over", goal(ns) == "main", goal(ns))
   check("and says it's ready", table.concat(said, " "):find("up-next is saved", 1, true) ~= nil, table.concat(said, " "))
-  -- The quest gets handed in: the card offers the suggestion instead of a dead end.
+  check("side plan not opened in Polestar", Polestar.shown == nil, Polestar.shown)
+  -- The quest gets handed in: the suggestion is offered instead of a dead end.
+  said = {}; print = function(m) said[#said + 1] = tostring(m) end
   MOCK.completed = { 100, 200 }
   ns.UI.Refresh()
-  check("done: card offers up next", (LegworkBar.step:GetText() or ""):find("Up next:", 1, true) ~= nil, LegworkBar.step:GetText())
-  check("done: suggestion doesn't start by itself", LegworkBar.goal:GetText() == "main")
+  print = say0
+  check("done: up next offered", table.concat(said, " "):find("Up next: up-next, 1 steps", 1, true) ~= nil, table.concat(said, " "))
+  check("done: suggestion doesn't start by itself", goal(ns) == "main" and Polestar.shown == nil)
   local r0 = RELOADS
-  LegworkBar._scripts.OnClick(LegworkBar, "LeftButton")
-  check("click starts it, no reload", LegworkBar.goal:GetText() == "up-next" and RELOADS == r0, LegworkBar.goal:GetText())
+  ns.Window.Show("plans")
+  local rows = ns.Window.Rows()
+  rows[1]._scripts.OnClick(rows[1])
+  check("click plays it in Polestar, no reload", goal(ns) == "up-next" and RELOADS == r0 and Polestar.shown == ns.Polestar.GuideId(side), goal(ns))
 
   -- A plan the player asked for (no switch flag) waiting behind: it carries on by itself at Done.
   local a = plan("first", 1000, { { id = "f1", text = "Do it", done = { t = "quest_done", id = 400 } } })
@@ -738,16 +632,16 @@ do
   ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
   MOCK.completed = { 100, 400 }
   ns2.UI.Refresh()
-  check("done: asked-for plan carries on", LegworkBar.goal:GetText() == "second", LegworkBar.goal:GetText())
+  check("done: asked-for plan carries on, in Polestar", goal(ns2) == "second" and Polestar.shown == ns2.Polestar.GuideId(b), goal(ns2))
   -- Picking the finished plan again from the list doesn't bounce straight back.
   ns2.Plan.SetActive("first"); ns2.UI.Refresh()
-  check("finished plan picked again stays", LegworkBar.goal:GetText() == "first", LegworkBar.goal:GetText())
+  check("finished plan picked again stays", goal(ns2) == "first", goal(ns2))
 
   -- A new plan the player asked for still replaces the one on the card.
   local c = plan("asked", 3000, { { id = "c1", text = "New goal", done = { t = "quest_done", id = 600 } } })
   local ns3 = boot(char({ now = 9800 }), { plans = { [KEY] = { cur, c } } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
   ns3.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("asked-for plan takes over", LegworkBar.goal:GetText() == "asked", LegworkBar.goal:GetText())
+  check("asked-for plan takes over in Polestar", goal(ns3) == "asked" and Polestar.shown == ns3.Polestar.GuideId(c), goal(ns3))
 
   -- Guide tab: type a goal, Guide me asks the connector, which answers from OneForAll with no AI.
   local ns4 = boot(char({ now = 9900 }), { plans = { [KEY] = { cur } }, legwork = { connector = "0.14.1", app = "Claude" } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
@@ -779,7 +673,7 @@ do
 end
 
 -- 36. Flights and deleting items (RestedXP-style steps): a "Fly to" step ticks once you take off,
--- and a "Delete <item>" step ticks when it's gone; the button picks it up for you to drop.
+-- and a "Delete <item>" step ticks when it's gone. In Polestar they are fly and destroy goals.
 do
   local st = char({ now = 9960 })
   st.bags = { { 5996, 1 } } -- an Elixir of Water Breathing
@@ -799,18 +693,11 @@ do
   ns.UI.Refresh()
   check("fly: stays ticked after landing", fly._done)
   check("delete: not ticked while it's in the bags", not ns.Plan.IsDone(p, del, true))
-  ns.UI.Refresh()
-  local mt = LegworkTargetButton:GetAttribute("macrotext") or ""
-  check("delete: the button picks the item up", mt == "/run LegworkPickUp(5996)", mt)
-  local picked
-  C_Container.PickupContainerItem = function(b, s) picked = { b, s } end
-  local lines = {}; local say0 = print
-  print = function(m) lines[#lines + 1] = tostring(m) end
-  LegworkPickUp(5996)
-  print = say0
-  check("delete: picked up from its slot", picked and picked[1] == 0 and picked[2] == 1)
-  check("delete: says to drop it, never deletes it", (lines[1] or ""):find("drop it outside your bags", 1, true) ~= nil, lines[1])
-  C_Container.PickupContainerItem = nil
+  local g = Polestar.guides[ns.Polestar.GuideId(p)]
+  local f1, d1 = g.steps[1].goals[1], g.steps[2].goals[1]
+  check("Polestar: a flight step is a fly goal, at the place you land", f1.t == "fly" and f1.location == "Winterspring" and f1.map == 1452 and f1.x == 60, f1.t)
+  check("Polestar: delete is a destroy goal (Polestar never deletes for you either)", d1.t == "destroy" and d1.item == 5996 and d1.itemName == "Elixir of Water Breathing", d1.itemName)
+  check("Legwork never picks up or deletes items itself", _G.LegworkPickUp == nil)
   st.bags = {}
   check("delete: ticks once it's gone", ns.Plan.IsDone(p, del, true))
 end
@@ -830,8 +717,8 @@ do
   check("nothing says ask directly", not all:find("directly", 1, true) and not (LegworkWindow.hint:GetText() or ""):find("directly", 1, true))
 end
 
--- 38. Vendor, trainer and flight stops tick by themselves (also old plain-text steps), and the arrow
--- shows on every step: a step with no place of its own points at the next one that has a place.
+-- 38. Vendor, trainer and flight stops tick by themselves (also old plain-text steps), and become
+-- Polestar's vendor, train and fly goals.
 do
   local inbox = { plans = { [KEY] = { plan("town", 1000, {
     { id = "lvl", text = "Reach level 61", done = { t = "level", n = 61 } },
@@ -844,31 +731,32 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local p = ns.Plan.Active()
   check("stops: kinds read from old plain text too", ns.Plan.StopKind(p.steps[3]) == "trainer" and ns.Plan.StopKind(p.steps[4]) == "fly" and ns.Plan.StopKind(p.steps[2]) == "merchant")
-  -- "Reach level 61" has no place: the arrow and the card point at the vendor after it.
-  local aim = ns.Plan.ArrowStep(ns.UI.CurrentStep())
-  check("arrow: a step with no place points at the next one", aim.id == "lvl" and aim.wp and aim.wp.title == "Next: Shimra (General Goods)", aim.wp and aim.wp.title)
+  local gs = Polestar.guides[ns.Polestar.GuideId(p)].steps
+  check("Polestar: level goal", gs[1].goals[1].t == "level" and gs[1].goals[1].level == 61)
+  check("Polestar: vendor goal at the vendor's place", gs[2].goals[1].t == "vendor" and gs[2].goals[1].map == 1454 and gs[2].goals[1].y == 60)
+  check("Polestar: plain-text training is a train goal", gs[3].goals[1].t == "train")
+  check("Polestar: plain-text flight is a fly goal", gs[4].goals[1].t == "fly" and gs[4].goals[1].location == "Crossroads", gs[4].goals[1].location)
   -- Opening a vendor while the card is on "Reach level 61" does nothing: a level isn't passed by shopping.
   ns.fire("MERCHANT_SHOW")
   check("vendor: no tick when the card's step is a quest or a level", not p.steps[2]._done)
   local lv = MOCK.level; MOCK.level = 61
   ns.UI.Refresh()
-  check("vendor: on the card now", ns.UI.CurrentStep().id == "sell", ns.UI.CurrentStep().id)
+  check("vendor: on the card now", cur(ns).id == "sell", cur(ns).id)
   -- A vendor far from the step's place doesn't count (the player is at 0.5,0.5 on another map).
   local pos = MOCK.map; MOCK.map = 1454; MOCK.x, MOCK.y = 0.9, 0.9
   ns.fire("MERCHANT_SHOW")
   check("vendor: a vendor far from the step's place doesn't tick it", not p.steps[2]._done)
   MOCK.x, MOCK.y = 0.5, 0.6
   ns.fire("MERCHANT_SHOW")
-  check("vendor: opening the vendor ticks it", p.steps[2]._done and ns.UI.CurrentStep().id == "train", ns.UI.CurrentStep().id)
+  check("vendor: opening the vendor ticks it", p.steps[2]._done and cur(ns).id == "train", cur(ns).id)
   ns.fire("MERCHANT_SHOW")
   check("vendor: a second MERCHANT_SHOW ticks nothing more", not p.steps[3]._done)
   MOCK.map = pos
   ns.fire("TRAINER_SHOW")
-  check("trainer: opening the trainer ticks it", p.steps[3]._done and ns.UI.CurrentStep().id == "fly")
-  check("arrow: the flight step, with no place, points ahead", ns.Plan.ArrowStep(ns.UI.CurrentStep()).wp.title == "Next: Thork")
+  check("trainer: opening the trainer ticks it", p.steps[3]._done and cur(ns).id == "fly")
   UnitOnTaxi = function() return true end
   ns.fire("PLAYER_CONTROL_LOST"); RUN_TIMERS()
-  check("fly: taking off ticks an old plain-text flight step", p.steps[4]._done and ns.UI.CurrentStep().id == "end")
+  check("fly: taking off ticks an old plain-text flight step", p.steps[4]._done and cur(ns).id == "end")
   UnitOnTaxi = nil
   ns.UI.Refresh()
   MOCK.level = lv
@@ -948,7 +836,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Target.lua", "Arrow.lua", "Window.lua", "Core.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -991,23 +879,41 @@ do
   -- Sync itself refuses in combat.
   local sync = io.open(dir .. "Core.lua"):read("*a"):match("function ns%.Sync%(%)(.-)\nend")
   check("lint: Sync checks for combat first", sync and sync:find("InCombatLockdown", 1, true) ~= nil)
-  -- Key bindings: the target button is a secure click; the window key only shows a frame.
+  -- Polestar: only the calls its docs/API.md lists, and only from Polestar.lua.
+  local ALLOWED = { API = true, ["API.version"] = true, Lookup = true, ["Lookup.RegisterPlanner"] = true, ["Lookup.BuildGuide"] = true,
+                    RegisterGuide = true, Engine = true, ["Engine.SetGuide"] = true, On = true }
+  local used, stray = {}, {}
+  for _, l in ipairs(code("Polestar.lua")) do
+    for chain in l.text:gmatch("ps%.([%a][%w%.]*)") do if not ALLOWED[chain] then used[#used + 1] = chain end end
+    for chain in l.text:gmatch("API%(%)%.([%a][%w%.]*)") do if not ALLOWED[chain] then used[#used + 1] = chain end end
+  end
+  for _, f in ipairs(files) do
+    if f ~= "Polestar.lua" then
+      for _, l in ipairs(code(f)) do
+        if l.text:find("_G%.Polestar") or l.text:find("[^%.%w_]Polestar%.%a") then stray[#stray + 1] = f .. ":" .. l.n end
+      end
+    end
+  end
+  check("lint: only Polestar's documented API calls", #used == 0, table.concat(used, ", "))
+  check("lint: Polestar is only touched from Polestar.lua", #stray == 0, table.concat(stray, ", "))
+  -- Key bindings: the window key only shows a frame.
   local xml = io.open(dir .. "Bindings.xml"):read("*a")
   local calls = {}
   for body in xml:gmatch(">([^<]+)</Binding>") do calls[#calls + 1] = body end
-  check("lint: bindings only open the window or click the secure button", #calls == 1 and calls[1]:match("^%s*LegworkWindow_Toggle%(%)%s*$") ~= nil, table.concat(calls, " | "))
+  check("lint: the only binding opens the window", #calls == 1 and calls[1]:match("^%s*LegworkWindow_Toggle%(%)%s*$") ~= nil, table.concat(calls, " | "))
   -- No mock of a Classic-only global the Forever client lacks.
   check("lint: the mock has no Classic quest log or skill globals", GetQuestLogTitle == nil and GetSkillLineInfo == nil)
 end
 
--- 41. Updates: the connector replaced the addon files, so the card says to restart; downloading
+-- 41. Updates: the connector replaced the addon files, so the Guide tab says to restart; downloading
 -- updates by itself is off unless switched on; the "new version" note says how to get it.
 do
   local inbox = { plans = { [KEY] = { plan("p", 1000, { { id = "a", text = "A", done = { t = "manual" } } }) } },
                   legwork = { connector = "0.14.2", addonUpdated = "0.14.2" } }
   local ns = boot(char({ now = 10100, version = "0.14.1" }), inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("restart: the card says so", (LegworkBar.after:GetText() or ""):find("Legwork updated: quit and restart the game.", 1, true) ~= nil, LegworkBar.after:GetText())
+  ns.Window.Show("plans")
+  check("restart: the Guide tab says so", (LegworkWindow.hint:GetText() or ""):find("Legwork updated: quit and restart the game.", 1, true) ~= nil, LegworkWindow.hint:GetText())
   check("auto download is off by default", ns.Settings.On("autoupdate") == false and ns.Settings.On("updates") == true)
   ns.Settings.Toggle("autoupdate")
   check("and can be switched on", ns.Settings.On("autoupdate") == true and LegworkDB.settings.autoupdate == true)
@@ -1017,36 +923,99 @@ do
   check("no restart line when versions match", not n2.Restart())
 end
 
--- 42. With Polestar: its arrow leads while you follow a Polestar guide started after the Legwork plan;
--- a Legwork plan picked later takes the arrow back; a login restoring the same guide changes nothing.
+-- 42. Every plan plays in Polestar, through its public API v1 only (a stand-in written from its docs).
+local ALL_KINDS
 do
-  local handlers = {}
-  Polestar = { API = { version = 1 }, On = function(msg, fn) handlers[msg] = fn; return 1 end }
-  local inbox = { plans = { [KEY] = { plan("lw", 1000, { { id = "a", text = "Talk to Thork", wp = { m = 1413, x = 0.5, y = 0.5, title = "Thork" }, done = { t = "manual" } } }) } } }
-  local ns = boot(char({ now = 10200 }), inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("polestar: hooked through its public API", handlers.GUIDE_CHANGED ~= nil)
-  check("polestar: no guide open, Legwork's arrow shows", not ns.PolestarLeads())
-  MOCK.now = 10300
-  handlers.GUIDE_CHANGED("polestar-guide-1")
-  check("polestar: a guide started after the plan leads", ns.PolestarLeads())
-  check("polestar: no Legwork map pin while it leads", ns.Plan.PointAt(ns.UI.CurrentStep()) == false)
-  -- A reload restores the same Polestar guide: still Polestar's.
-  local db = LegworkDB
-  MOCK.now = 10400
-  local h2 = {}
-  Polestar.On = function(msg, fn) h2[msg] = fn; return 1 end
-  local n2 = boot(char({ now = 10400 }), inbox, db)
-  n2.fire("PLAYER_LOGIN"); h2.GUIDE_CHANGED("polestar-guide-1"); RUN_TIMERS()
-  check("polestar: login restoring the same guide keeps it leading", n2.PolestarLeads())
-  -- The player picks the Legwork plan again: Legwork leads.
-  MOCK.now = 10500
-  n2.Plan.SetActive("lw")
-  check("polestar: picking the Legwork plan later takes the arrow back", not n2.PolestarLeads())
-  h2.GUIDE_CHANGED(nil)
-  check("polestar: guide closed", not n2.PolestarLeads())
-  Polestar = nil
-  check("without Polestar, Legwork's arrow always", not n2.PolestarLeads())
+  local steps = {
+    { id = "acc", text = 'Pick up "Warlord\'s Command" from Warlord Goretooth', npc = "Warlord Goretooth", lvl = 55,
+      wp = { m = 1418, x = 0.054, y = 0.477 }, done = { t = "quest_accepted", id = 4903 } },
+    { id = "do", text = "Kill Highlord Omokk", wp = { m = 1418, x = 0.1, y = 0.2 }, done = { t = "quest_ready", id = 4903 } },
+    { id = "end", text = 'Hand in "Warlord\'s Command" to Warlord Goretooth', npc = "Warlord Goretooth", done = { t = "quest_done", id = 4903 } },
+    { id = "item", text = "Get Fire Plume Forged: drops from Rattlecage", done = { t = "item", id = 12345, n = 2 } },
+    { id = "del", text = "Delete Old Key", done = { t = "noitem", id = 222 } },
+    { id = "gear", text = "Equip Lucky Hat", done = { t = "gear", id = 333 } },
+    { id = "boss", text = "Kill Drakkisath", done = { t = "boss", name = "General Drakkisath", ids = { 10363 } } },
+    { id = "lvl", text = "Reach level 58", done = { t = "level", n = 58 } },
+    { id = "sk", text = "Get Alchemy to 250", done = { t = "skill", name = "Alchemy", n = 250 } },
+    { id = "rep", text = "Reach Friendly with Timbermaw Hold", done = { t = "rep", id = 576, n = 3000 } },
+    { id = "bind", text = "Set your Hearthstone in Everlook", done = { t = "bind", name = "Everlook" } },
+    { id = "zone", text = "Go to Kargath", done = { t = "zone", map = 1418, name = "Kargath" } },
+    { id = "near", text = "Go to the entrance", wp = { m = 1418, x = 0.3, y = 0.4, title = "Entrance" }, done = { t = "near", m = 1418, x = 0.3, y = 0.4, r = 0.03 } },
+    { id = "sell", text = "Sell your junk", npc = "Grunt", done = { t = "visit", w = "merchant", npc = 777 } },
+    { id = "train", text = "Train new skills", done = { t = "visit", w = "trainer" } },
+    { id = "fly", text = "Fly to Thorium Point (Searing Gorge)", done = { t = "manual" } },
+    { id = "both", text = "Get both", done = { t = "all", of = { { t = "item", id = 1 }, { t = "level", n = 50 } } } },
+    { id = "man", text = "Talk to Rexxar", group = true, wp = { m = 1413, x = 0.5, y = 0.5, f = "l" }, done = { t = "manual" } },
+    { id = "bad", text = "Broken test", done = { t = "quest_accepted" } },
+  }
+  ALL_KINDS = steps
+  local inbox = { plans = { [KEY] = { plan("Onyxia attunement", 1000, steps) } } }
+  local st = char({ now = 10200, items = { [333] = { name = "Lucky Hat" } } })
+  local ns = boot(st, inbox, {})
+  ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local p = ns.Plan.Active()
+  local gid = ns.Polestar.GuideId(p)
+  check("guide id: lookup/legwork/ and an opaque key, never the goal text", gid:match("^lookup/legwork/p%x%x%x%x%x%x%x%x$") ~= nil and not gid:lower():find("onyxia"), gid)
+  check("guide id: the same plan gets the same id", ns.Polestar.Key("Onyxia attunement") == ns.Polestar.Key("Onyxia attunement") and ns.Polestar.Key("a") ~= ns.Polestar.Key("b"))
+  local g = Polestar.guides[gid]
+  check("registered at load and playing (new plan)", g ~= nil and Polestar.shown == gid, Polestar.shown)
+  check("credit: Legwork's guide, not Polestar's", g.author == "Legwork" and g.category == "Legwork" and g.why:find("Legwork's GitHub", 1, true) ~= nil, g.author)
+  check("title is the goal", g.title == "Onyxia attunement")
+  local t = {}
+  for i, s2 in ipairs(g.steps) do t[i] = s2.goals[1] end
+  check("accept: quest, title from the text, NPC, level gate", t[1].t == "accept" and t[1].quest == 4903 and t[1].title == "Warlord's Command" and t[1].npcName == "Warlord Goretooth" and t[1].minLevel == 55)
+  check("accept: place x100 on the Classic frame", t[1].map == 1418 and t[1].x == 5.4 and t[1].y == 47.7 and t[1].f == "e", t[1].x)
+  check("complete and turn in", t[2].t == "complete" and t[3].t == "turnin" and t[3].npcName == "Warlord Goretooth")
+  check("collect with a count and a name from the text", t[4].t == "collect" and t[4].count == 2 and t[4].itemName == "Fire Plume Forged", t[4].itemName)
+  check("destroy and equip (name from the game when it knows it)", t[5].t == "destroy" and t[5].itemName == "Old Key" and t[6].t == "equip" and t[6].itemName == "Lucky Hat", t[6].itemName)
+  check("kill a boss by name and npc", t[7].t == "kill" and t[7].target == "General Drakkisath" and t[7].npc == 10363)
+  check("level, skill", t[8].t == "level" and t[8].level == 58 and t[9].t == "skill" and t[9].skill == "Alchemy" and t[9].level == 250)
+  check("rep: value to standing (Friendly = 5)", t[10].t == "rep" and t[10].standing == 5 and t[10].factionName == "Timbermaw Hold", t[10].factionName)
+  check("sethome, enter, goto", t[11].t == "sethome" and t[11].location == "Everlook" and t[12].t == "enter" and t[12].location == "Kargath"
+    and t[13].t == "goto" and t[13].x == 30 and t[13].text == "Entrance")
+  check("vendor and trainer", t[14].t == "vendor" and t[14].npc == 777 and t[14].npcName == "Grunt" and t[15].t == "train")
+  check("plain-text flight", t[16].t == "fly" and t[16].location == "Thorium Point", t[16].location)
+  check("an all-of step keeps every part", #g.steps[17].goals == 2 and g.steps[17].goals[1].t == "collect" and g.steps[17].goals[2].t == "level")
+  check("manual step: a task with its text, its live-frame place, and group", t[18].t == "task" and t[18].text == "Talk to Rexxar" and t[18].map == 1413 and t[18].f == nil and t[18].group == true)
+  check("a goal Polestar would refuse becomes a task", t[19].t == "task" and t[19].text == "Broken test")
+  check("every step passes Polestar's checks", Polestar.check(g) == nil, Polestar.check(g))
+  -- Polestar shows another guide, then the player picks the Legwork one in Polestar: Legwork follows it.
+  local inbox2 = { plans = { [KEY] = { plan("a", 1000, { { id = "x", text = "X", done = { t = "manual" } } }), plan("b", 2000, { { id = "y", text = "Y", done = { t = "manual" } } }) } } }
+  local n2 = boot(char({ now = 10300 }), inbox2, { seen = { [KEY] = 2000 }, active = { [KEY] = "b" } })
+  n2.fire("ADDON_LOADED", "Legwork"); n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("a reload registers every plan again", Polestar.guides[n2.Polestar.GuideId(inbox2.plans[KEY][1])] and Polestar.guides[n2.Polestar.GuideId(inbox2.plans[KEY][2])])
+  check("nothing new: Polestar keeps whatever guide it had open", Polestar.shown == nil)
+  Polestar.Engine.SetGuide(n2.Polestar.GuideId({ id = "a" }))
+  check("picking a Legwork guide in Polestar makes it the plan Legwork follows", n2.Plan.Active().id == "a", n2.Plan.Active().id)
+  -- Polestar refuses: Legwork says why, never shows a card of its own.
+  Polestar.refuse = "step 3 has no goals"
+  local said = {}; print = function(m) said[#said + 1] = tostring(m) end
+  local ok = n2.Polestar.Play(n2.Plan.Find("b"))
+  print = say
+  check("a refused guide: says why", not ok and table.concat(said, " "):find("step 3 has no goals", 1, true) ~= nil, table.concat(said, " "))
+  -- Cap: only the newest 16 plans are registered at load.
+  local many = {}
+  for i = 1, 20 do many[i] = plan("p" .. i, i, { { id = "s", text = "S", done = { t = "manual" } } }) end
+  local n3 = boot(char({ now = 10400 }), { plans = { [KEY] = many } }, { seen = { [KEY] = 99 } })
+  n3.fire("ADDON_LOADED", "Legwork")
+  local count2 = 0
+  for _ in pairs(Polestar.guides) do count2 = count2 + 1 end
+  check("at most 16 plans registered at load", count2 == 16, count2)
+  -- No Polestar: guides can't play, and Legwork says to install it.
+  local st4 = char({ now = 10500, polestar = false }); st4.addons = { QuestieDB = "installed", OneForAll = "installed", Legwork_Inbox = "loaded" }
+  local n4 = boot(st4, inbox2, {})
+  said = {}; print = function(m) said[#said + 1] = tostring(m) end
+  n4.fire("ADDON_LOADED", "Legwork"); n4.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local played = n4.Polestar.Play(n4.Plan.Find("a"))
+  print = say
+  local all = table.concat(said, " ")
+  check("without Polestar: nothing plays", not played and Polestar == nil)
+  check("without Polestar: login says to install it", all:find("Polestar is missing", 1, true) ~= nil, all)
+  check("without Polestar: Guide me waits", n4.Window.Guide("onyxia") == false)
+  -- Installed but switched off (no API).
+  local st5 = char({ now = 10600, polestar = false }); st5.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "installed", Legwork_Inbox = "loaded" }
+  local n5 = boot(st5, inbox2, {})
+  check("switched off: says to turn it on", (n5.MissingLine() or ""):find("Polestar is switched off or too old", 1, true) ~= nil, n5.MissingLine())
 end
 
 -- 43. /lw check: OneForAll (required) and Polestar's API; a login warning while OneForAll is missing.
@@ -1066,44 +1035,61 @@ do
   Polestar = nil
   check("login: OneForAll is required", login:find("OneForAll - Forever is missing", 1, true) ~= nil, login)
   check("login: said again at every check", again:find("OneForAll - Forever is missing", 1, true) ~= nil)
-  check("/lw check: Polestar API found", all:find("Polestar: API v1 found", 1, true) ~= nil, all)
+  check("/lw check: Polestar API found", all:find("Polestar: API v1 found. Legwork's guides play in it.", 1, true) ~= nil, all)
   check("/lw check: OneForAll listed as missing", all:find("OneForAll - Forever is missing", 1, true) ~= nil)
 end
 
--- 44. Maps Forever moved (Mulgore and three more): guide points there count as unknown until converted.
+-- 44. Maps Forever moved (Mulgore and three more): Legwork's own distance checks treat Era points there
+-- as unknown, and Polestar gets them marked as Classic-frame points, which it converts.
 do
   local inbox = { version = 1, plans = { [KEY] = { plan("moved", 1, {
     { id = "sell", text = "Sell your junk", wp = { m = 1412, x = 0.46, y = 0.58, title = "Vendor" }, done = { t = "visit", w = "merchant" } },
     { id = "mul", text = "Talk to Baine", wp = { m = 1412, x = 0.47, y = 0.57, title = "Baine" }, done = { t = "manual" } },
-    { id = "end", text = "Talk to Thork", wp = { m = 1413, x = 0.52, y = 0.31, title = "Thork" }, done = { t = "manual" } },
   }) } } }
   local ns = boot(char({ now = 9995, map = 1412, x = 0.10, y = 0.10 }), inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local cur = ns.UI.CurrentStep()
-  check("moved map: the card is on the Mulgore vendor step", cur.id == "sell", cur.id)
-  check("moved map: no places on a Mulgore step", #ns.Arrow.Places(cur) == 0)
-  local aim = ns.Plan.ArrowStep(cur)
-  check("moved map: the arrow doesn't jump to the next step", aim.id == "sell" and not aim.ahead)
-  check("moved map: no map pin", ns.Plan.PointAt(cur) == false)
+  ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("moved map: a live-frame point is fine", not ns.C.Unconverted({ m = 1412, f = "l" }) and ns.C.Unconverted({ m = 1453 }) and not ns.C.Unconverted({ m = 1413 }))
-  -- Far from the Era point by map fraction, but the distance is unknown there, so opening a vendor still ticks it.
+  local g = Polestar.guides[ns.Polestar.GuideId(ns.Plan.Active())]
+  check("moved map: Polestar gets the Classic frame", g.steps[1].goals[1].map == 1412 and g.steps[1].goals[1].f == "e")
   ns.fire("MERCHANT_SHOW")
-  local p = ns.Plan.Active()
-  check("moved map: a vendor still ticks (distance unknown, not failed)", p.steps[1]._done and ns.UI.CurrentStep().id == "mul", ns.UI.CurrentStep().id)
+  check("moved map: a vendor still ticks (distance unknown, not failed)", ns.Plan.Active().steps[1]._done and cur(ns).id == "mul", cur(ns).id)
 end
 
--- 45. A plan keeps running without a required addon, but the card says what to install.
+-- 45. A guide keeps playing without a required addon, but the Guide tab says what to install.
 do
   local inbox = { version = 1, plans = { [KEY] = { plan("req", 1, {
     { id = "a", text = "Talk to Thork", wp = { m = 1413, x = 0.52, y = 0.31, title = "Thork" }, done = { t = "manual" } },
-    { id = "b", text = "Talk to Rexxar", done = { t = "manual" } },
   }) } } }
-  local st = char({ now = 9996 }); st.addons = { QuestieDB = "installed", Legwork_Inbox = "loaded" }
+  local st = char({ now = 9996 }); st.addons = { QuestieDB = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" }
   local ns = boot(st, inbox, {})
-  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local after = LegworkBar.after:GetText() or ""
-  check("card: the step still shows", LegworkBar.step:GetText() == "Talk to Thork", LegworkBar.step:GetText())
-  check("card: red line names the missing addon", after:find("Legwork needs OneForAll - Forever", 1, true) ~= nil, after)
+  ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("the guide still plays in Polestar", Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()))
+  ns.Window.Show("plans")
+  local hint = LegworkWindow.hint:GetText() or ""
+  check("Guide tab: red line names the missing addon", hint:find("Legwork needs OneForAll - Forever", 1, true) ~= nil, hint)
+end
+
+-- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy
+-- of Polestar when LEGWORK_TEST_POLESTAR_SRC points at its addon/Polestar folder. Nothing of it is kept.
+local live = os.getenv("LEGWORK_TEST_POLESTAR_SRC")
+if live and live ~= "" then
+  local pns = { L = setmetatable({}, { __index = function(_, k) return k end }), EscapeText = function(v) return v end,
+    GuideTexts = { Prepare = function() end }, Debug = function() end }
+  local stub
+  stub = setmetatable({}, { __index = function() return stub end, __call = function() return nil end })
+  setmetatable(pns, { __index = function() return stub end })
+  local okLoad, e = pcall(function() assert(loadfile(live .. "/Core/Guides.lua"))("Polestar", pns) end)
+  check("live: Polestar's guide checks load", okLoad, e)
+  if okLoad then
+    pns.RegisterPack({ id = "lookup", title = "Lookup", internal = true })
+    local ns = boot(char({ now = 11000, items = { [333] = { name = "Lucky Hat" } } }), { plans = { [KEY] = { plan("Live", 1000, ALL_KINDS) } } }, {})
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    local g = Polestar.guides[ns.Polestar.GuideId(ns.Plan.Active())]
+    local ok, why = pns.RegisterGuide(g)
+    check("live: Polestar's own RegisterGuide takes a guide with every Legwork step kind", ok == true, why)
+  end
+else
+  say("(live Polestar check skipped: set LEGWORK_TEST_POLESTAR_SRC to Polestar's addon/Polestar folder)")
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

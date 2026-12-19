@@ -1,21 +1,21 @@
-# Legwork: pick a goal, get every step in game
+# Legwork: pick a goal, get every step in Polestar
 
 ![Legwork](docs/img/hero.png)
 
-A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). Pick a goal and Legwork puts every step on a card in game, worked out from your character's real progress and starting from where you stand. The card ticks itself as you play, and an arrow points at each stop.
+A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). Pick a goal and Legwork works out every step from your character's real progress, starting from where you stand, and hands it to [**Polestar**](https://www.curseforge.com/wow/addons/polestar) as a guide. Polestar shows the steps, points its arrow at each stop, pins them on the map and ticks them as you play.
 
-There are two ways to pick a goal:
+There are two ways to pick a goal, and both end in Polestar:
 
 - **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on the Guide tab. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
 - **Ask your AI app:** "what do I need before Blackmaw Hold?", "hand in my finished quests", "what gear should I chase?", "review my rotation on that last boss". It answers from your real gear, quests, auction prices and combat log, and saves the plan.
 
 Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI: they come straight from OneForAll and Questie data.
 
-Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of Polestar, OneForAll or Questie.
+Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of Polestar, OneForAll or Questie. It talks to Polestar only through Polestar's public API.
 
 > **Privacy.** Legwork sends nothing anywhere by itself. But when your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. The only thing Legwork fetches is its own version number from GitHub, once a day.
 
-> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. The target button works because you press it, and the game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
+> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. The game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
 
 ![How it works](docs/img/how.png)
 
@@ -23,9 +23,11 @@ Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, 
 
 ![Install in three steps](docs/img/install.png)
 
-### 1. Get Questie and OneForAll - Forever
+### 1. Get Polestar, Questie and OneForAll - Forever
 
-Both are required, and both can stay switched off in game. In the CurseForge app, search for each and click **Install**, or download them here: [**Questie**](https://www.curseforge.com/wow/addons/questie) and [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever).
+All three are required. In the CurseForge app, search for each and click **Install**, or download them here: [**Polestar**](https://www.curseforge.com/wow/addons/polestar), [**Questie**](https://www.curseforge.com/wow/addons/questie) and [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever).
+
+Keep **Polestar** switched on in game: your guides play in it. Questie and OneForAll can stay switched off; Legwork reads their files from your AddOns folder.
 
 ### 2. Add Legwork to Claude
 
@@ -41,10 +43,10 @@ Using ChatGPT, Codex, Gemini, Cursor or another MCP app? Follow [these steps](#u
 ### 3. Start WoW and press Sync
 
 1. Start the game with Claude open (if WoW was already running, quit and start it again: it only finds new addons at startup).
-2. Log in. The Legwork card is near the top of the screen. Click its **round arrow** (Sync) once so Legwork can see your character.
-3. Get your first guide: press **Menu** on the card, type a goal on the **Guide** tab ("Onyxia attunement") and press Enter. A few seconds later, click the round arrow again. Or ask Claude *"Use Legwork: what should I do next?"* and then click the round arrow.
+2. Log in. Click the Legwork **minimap button** (or type `/lw`) to open the Legwork window, then press **Sync** once so Legwork can see your character.
+3. Get your first guide: on the **Guide** tab, type a goal ("Onyxia attunement") and press Enter. A few seconds later, press **Sync** again and the guide opens in Polestar. Or ask Claude *"Use Legwork: what should I do next?"* and then press Sync.
 
-Something missing? The card says what to install, Legwork says so in chat at login, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
+Something missing? Legwork says so in chat at login, the Legwork window says what to install, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
 
 **Updating:** Legwork tells you in game when a new version is out. Drag the new `legwork.mcpb` onto Claude's Extensions page as before (or switch on **Download updates by itself** in Settings), then restart the game once. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
 
@@ -52,15 +54,15 @@ Something missing? The card says what to install, Legwork says so in chat at log
 
 | Addon | Needed? | What Legwork uses it for |
 | --- | --- | --- |
+| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | **Required** | Plays every Legwork guide: the steps, the arrow, the map pins and the ticking. Its item database also gives gear plans full item stats and drop chances straight away. |
 | [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data for every plan, read from your AddOns folder. |
 | [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
-| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away (without it, Legwork asks the game at your next Sync). Legwork works alongside Polestar's own guides: while you follow one of them, Polestar's arrow leads. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
 | [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
 
 
-Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork.
+Legwork only reads these addons' files from your own install, and hands guides to Polestar through its public API. Nothing of theirs is copied into Legwork.
 
 <details><summary>Installing the addon by hand (only if the extension can't reach your AddOns folder)</summary>
 
@@ -110,7 +112,7 @@ Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server.
 - *"Use Legwork: my plan is off, redo it from where I am now."*
 - *"Run the Legwork doctor."* if anything fails.
 
-The connector sends the AI its own instructions when it connects. If your app ignores them (it answers without calling the Legwork tools, or doesn't save the plan), paste [docs/AGENT-INSTRUCTIONS.md](docs/AGENT-INSTRUCTIONS.md) into its custom instructions, system prompt or `AGENTS.md`. Then press **Sync** in game to get the plan. Models that handle tool calls well (GPT-5 class, Gemini Pro, Claude) do best; small local models can lose track of long quest chains.
+The connector sends the AI its own instructions when it connects. If your app ignores them (it answers without calling the Legwork tools, or doesn't save the plan), paste [docs/AGENT-INSTRUCTIONS.md](docs/AGENT-INSTRUCTIONS.md) into its custom instructions, system prompt or `AGENTS.md`. Then press **Sync** in game and the plan opens in Polestar. Models that handle tool calls well (GPT-5 class, Gemini Pro, Claude) do best; small local models can lose track of long quest chains.
 
 Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -118,15 +120,15 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 ### Get a guide
 
-There are two ways, and both end on the same card.
+There are two ways, and both end in Polestar.
 
 ![The Guide tab](docs/img/window.png)
 
-**Guide me, in game, no AI.** Press **Menu** on the card (or the minimap button, or `/lw menu`). On the **Guide** tab, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
+**Guide me, in game, no AI.** Click the Legwork minimap button (or type `/lw`). On the **Guide** tab, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
 
 1. The game saves your goal with one loading screen.
 2. The connector builds the guide from **OneForAll** first, then **Questie**: the chain in order, for your faction, class and race. Your AI app only has to be open in the background; no AI is used.
-3. A few seconds later, press **Sync**. The guide is on your card.
+3. A few seconds later, press **Sync**. The guide opens in Polestar.
 
 If neither knows the goal, the tab says so. Ask your AI app instead: it can look it up online. In a dungeon or a fight the goal waits, with no loading screen, until you're out and press Sync.
 
@@ -134,45 +136,27 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 
 1. Press **Sync** in game so the app sees where you are.
 2. Ask in your own words. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call. The app saves the plan.
-3. Press **Sync** again. The plan is on your card.
+3. Press **Sync** again. The plan opens in Polestar.
 
 In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
 
-Your plans are listed on the Guide tab. Click one to follow it. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
+Your plans are listed on the Guide tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
 
-### The card
+### Playing a guide in Polestar
 
-![The card](docs/img/card.png)
+![Legwork hands the guide to Polestar](docs/img/how.png)
 
-- **Click** the card for the full list of steps, **right-click** to skip a step, **shift-click** a step in the list to tick it by hand. Each step's tooltip says how it ticks.
-- **Nearby:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- **Change or redo a plan:** tell your AI app ("my plan is off, redo it from here", "skip the Timbermaw part"). There's no replan button in game.
-- **Guides keep working with your AI app closed.** The card, the ticking, the arrow and the target button all run in the game. The app only needs to be open to make a new plan, Guide me included.
+Legwork has no tracker, arrow or target button of its own: every guide plays in Polestar, the same way Polestar's own guides do. Type `/polestar` to show or hide it.
 
-### Steps tick themselves
+- **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guide tab plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
+- **Ticking:** Polestar ticks each step as you pick up, complete and hand in quests, loot, kill, reach a level, skill or reputation, set your Hearthstone, open a vendor or trainer, and fly. A step Polestar can't check by itself (a plain instruction like "Talk to the guard") shows as a task you tick in Polestar.
+- **Arrow and map pins:** Polestar's arrow points at each stop and its pins mark them on the map. Legwork hands Polestar its points on the Classic map frame, and Polestar places them, including on the four maps Forever redrew.
+- **Reputation and order:** plans put a "Get to Neutral" step first when a faction's NPCs won't talk to you yet, with the quickest quests for it, and follow your RestedXP guide or any list of quests in the order you gave (`plan_from_quests`).
+- **Change or redo a plan:** tell your AI app ("my plan is off, redo it from here", "skip the Timbermaw part"), then press Sync.
+- **Guides keep working with your AI app closed.** The app only needs to be open to make a new plan, Guide me included.
+- **Without Polestar** (not installed, switched off, or too old), Legwork says so in chat and in its window and keeps your plans for when it's back.
 
-![How each step ticks](docs/img/ticks.png)
-
-- Vendor and trainer steps tick for the step on your card when you open the window, once. When the plan only guessed the nearest vendor, any vendor counts. One flight ticks one flight step.
-- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`, and every step gets its target, its arrow and the check that ticks it. "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it; Legwork never deletes anything itself). Plans saved by older versions tick the same way.
-- **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it.
-- **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
-
-### The arrow
-
-Legwork's own arrow points from where you stand and turns as you turn, with the distance in yards. Drag it anywhere; right-click it to skip to the next spot.
-
-- For kill and loot steps it goes to the nearest camp, moves on to the next when you get there, and drops an objective's camps once that objective is done.
-- Every step has it. A step with no place of its own ("Reach level 30", a flight) points at the next step that has one, marked "Next:".
-- It hides in dungeons (addons get no position there) and says so when the stop is on another continent.
-- Forever redrew four maps (Mulgore, Eastern Plaguelands, Redridge Mountains, Stormwind City). Until Legwork converts them, steps there show no arrow rather than a wrong one.
-- **With Polestar:** while you follow a Polestar guide you started after your Legwork plan, Polestar's arrow leads and Legwork's arrow and map pin step aside, so two arrows never point different ways. Pick your Legwork plan again and its arrow comes back.
-
-### Target button
-
-A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them. Mobs to kill also get a skull when you're solo or leading the group; in a party it only marks a mob nobody has marked yet, and in a raid it leaves marks to the leader and assists. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
-
-**Mobs with several camps:** the arrow goes to the nearest spot where they spawn, and when you get there it moves on to the next one you haven't checked. The step says when it's a rare or a patrol.
+Something wrong with a Legwork guide in Polestar? Tell us on [Legwork's GitHub](https://github.com/kentarororo/legwork/issues), not Polestar's: Legwork builds those guides.
 
 ### Questions
 
@@ -180,7 +164,7 @@ Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear
 
 ### Commands
 
-`/lw` opens the list, `/lw menu` the window, `/lw guide <goal>` runs Guide me, `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw check` says which addons Legwork found, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel).
+`/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
 
 ### Gear upgrades
 
@@ -199,14 +183,14 @@ Ask your AI app "brief me on Scarlet Monastery". You get:
 - which drops are upgrades for you, per boss;
 - hand-ins after, and a "Come back at level N" leg for quests you can't take yet.
 
-Inside the dungeon each boss step ticks itself when that boss dies. Addons get no distances inside dungeons, so there's no arrow in there: the card just shows the next boss. Boss order comes from the game client's own tables (as listed by ForeverDB) for the dungeons it knows; for the newest Forever dungeons it falls back to the elites your quests need, and says the order may differ.
+Inside the dungeon Polestar ticks each boss step when that boss dies and shows the next one. Boss order comes from the game client's own tables (as listed by ForeverDB) for the dungeons it knows; for the newest Forever dungeons it falls back to the elites your quests need, and says the order may differ.
 
 ### Gold, farming and professions
 
 Ask your AI app "how should I make gold?". From your own **Auctionator** prices it lists:
 
 - **Sell:** items in your bags worth more at the auction house than at a vendor (and flags thin markets);
-- **Gather:** the best nodes for your Mining or Herbalism skill, the zone with the most of them, and gold per hour, saved as a route with the arrow on the thickest spot;
+- **Gather:** the best nodes for your Mining or Herbalism skill, the zone with the most of them, and gold per hour, saved as a route with Polestar's arrow on the thickest spot;
 - **Farm:** the mobs you've killed that paid best per kill (Legwork records loot as you play);
 - **Craft:** recipes that make a profit after the 5% auction cut, and the cheapest skill-ups (Legwork reads your recipes when you open a profession window).
 
@@ -237,18 +221,18 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Updates and missing addons
 
-- **Missing addons:** at every login Legwork warns in chat if Questie or OneForAll - Forever is missing, and the card says what to install; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
+- **Missing addons:** at every login Legwork warns in chat if Polestar, Questie or OneForAll - Forever is missing (or Polestar is switched off), and the Legwork window says what to install; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
 - **New versions:** once a day the connector asks GitHub for Legwork's newest version number, and Legwork tells you in game when there's a newer one. From 0.14.1 it only tells you: download the new `legwork.mcpb` and drag it onto Claude's Extensions page as before. Switch on **Download updates by itself** in Settings and the connector downloads it for you instead, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows) and runs it the next time your AI app starts; if a new version fails to start twice, the one you installed runs again. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
-- **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the card says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
+- **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the Legwork window says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, downloading updates by itself (off unless you switch it on) and the minimap button. The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself (off unless you switch it on) and the minimap button. The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
-Legwork adds travel steps only where they beat going over land: **"Fly from Crossroads to Splintertree Post"**, **"Use your Hearthstone"**, or **"Travel to Kalimdor (boat or zeppelin)"**. The arrow points at the flight master you leave from, and the step ticks when you take off.
+Legwork adds travel steps only where they beat going over land: **"Fly from Crossroads to Splintertree Post"**, **"Use your Hearthstone"**, or **"Travel to Kalimdor (boat or zeppelin)"**. Polestar's arrow points at the flight master you leave from, and Polestar ticks the step once you've flown.
 
 - **Open any flight map once** after installing (talk to a flight master), then Sync. That records every flight point and which ones you know. Until then, flights are estimated from Questie's flight masters where it can tell them apart.
 - **Flight times get real as you fly:** each flight you take is timed and used next time. If you have **RestedXP Guides** installed, Legwork also reads its flight times from your install.
@@ -256,7 +240,7 @@ Legwork adds travel steps only where they beat going over land: **"Fly from Cros
 
 ### Help improve Legwork
 
-Legwork keeps a small play log on your computer: which steps ticked themselves, which you ticked by hand or skipped, and how long each took. Nothing is sent anywhere.
+Legwork keeps a small play log on your computer: which steps of your plan ticked and how long each took, your syncs and your notes. Nothing is sent anywhere.
 
 - Something wrong with a step? Type **`/lw note <what went wrong>`** in game, e.g. `/lw note the NPC isn't here`.
 - When you want to send it, ask your AI for a **"Legwork feedback report"** (Claude desktop: the **Send feedback** prompt). It shows the steps worth a look, saves the report to `WTF/Legwork-feedback.md` and gives you a link to [open a feedback issue](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml). The report leaves out your character's name and realm; read it before you post it.
@@ -278,7 +262,7 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 
 | Folder | What it is |
 | --- | --- |
-| `addon/Legwork` | The in-game addon (Lua): snapshot, plan checklist, tracker card, arrow, the Legwork window and settings, loot/recipe/boss recording |
+| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
@@ -289,7 +273,8 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 ```sh
 cd connector && npm install
 npm test                      # planner, install and version tests (invented data, no Questie rows)
-npm run test:lua              # the addon against a mocked game (needs lua5.1)
+npm run test:lua              # the addon against a mocked game and a stand-in for Polestar's API (needs lua5.1)
+LEGWORK_TEST_POLESTAR_SRC=".../AddOns/Polestar" npm run test:lua   # also check every guide with Polestar's own validator
 LEGWORK_TEST_WOW="/Applications/World of Warcraft" npm test   # also end-to-end on your real Questie data
 LEGWORK_TEST_POLESTAR=".../AddOns/Polestar_ItemDB" LEGWORK_TEST_WOW=... npm test   # and with Polestar item stats
 node ../scripts/build.mjs     # dist/Legwork-addon.zip and dist/legwork.mcpb
@@ -299,7 +284,8 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## Known gaps
 
-- Forever redrew four maps (Mulgore, Eastern Plaguelands, Redridge Mountains, Stormwind City), and Questie's points there use the old Classic map. Until those maps are converted, steps there show no arrow or map pin, and vendor or trainer steps there tick on any vendor or trainer you open.
+- Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.
+- Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guide tab.
 - Bank items are only known after you open your bank once; flight points after you open a flight map once.
 - Until your first Sync with 0.3.0 or later, zone order across zones is a guess (the world map geometry comes from the game at Sync).
 - Travel times are estimates until you've flown a route. Boats and zeppelins aren't routed: the step just says which continent to get to.
@@ -313,10 +299,11 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## License
 
-GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copies stay MIT; from 0.14.1 on, Legwork is GPL-3.0-only. Quest data is not included: Legwork reads your own Questie and OneForAll installs at runtime (see THIRD_PARTY.md). Legwork is not made by or endorsed by Polestar, OneForAll or Questie.
+GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copies stay MIT; from 0.14.1 on, Legwork is GPL-3.0-only. Quest data is not included: Legwork reads your own Questie and OneForAll installs at runtime (see THIRD_PARTY.md). Legwork is not made by or endorsed by Polestar, OneForAll or Questie. Polestar is a separate addon you install yourself; Legwork contains none of its code or data.
 
 ## Changelog
 
+- **0.15.0** (19 Dec 2026): every guide plays in **Polestar**, which is now required. Legwork hands each plan to Polestar through its public API, so you get Polestar's step list, arrow, map pins and ticking for Guide me and for plans from your AI app. Legwork's own card, arrow and target button are gone; the Legwork window stays for Guide me, your plans and Sync. Steps on the four redrawn maps get their arrow back, because Polestar places them. Without Polestar, Legwork says what to install and keeps your plans.
 - **0.14.2** (19 Dec 2026): OneForAll - Forever is required, like Questie. Until both are installed, Legwork warns in chat at every login (no switch silences it), the card says what to install, and Guide me (in game and in your AI app) asks you to install it instead of building a weaker guide. Plans you already have keep running. Clearer README and guide, with new pictures.
 - **0.14.1** (19 Dec 2026), from a ten-reviewer audit: Legwork no longer answers questions inside the game. The Ask tab, the timed reloads (the game only reloads from a click, so they never fired), the heartbeat, the Claude Code runner and the API key are gone; ask your AI app, then press Sync. Guide me stays and needs no AI. Ticking fixes: vendor and trainer steps tick when you open the window, for the step on your card only; one flight ticks one flight step; boss steps tick on the game's encounter events instead of the combat log, which Forever blocks for addons. The target button's macro stays under 255 characters and marks with the game's own /tm (solo or leading: skull; in a party: only an unmarked mob; in a raid: none unless you lead or assist). Quest state is read by quest ID; hidden positions count as unknown. OneForAll's files run in a locked-down sandbox, and Guide me understands more names ("dm key", "dalaran sewer key"), follows one race's chain for class quests, keeps OneForAll's notes and adds "Reach level N" steps. Updates are notify-only unless you switch on downloading. With Polestar, its arrow leads while you follow one of its guides. On the four maps Forever redrew, the arrow stays off instead of pointing at the wrong spot. Licence changed to GPL-3.0-only.
 - **0.14.0** (19 Dec 2026), rebuilt around OneForAll after playtesting: one way in, **Guide me**. Type a goal on the Guide tab (or `/lw guide <goal>`, or ask your AI app) and the connector builds the steps from OneForAll's guides (dungeon keys, attunements, class quests, special chains), then Questie, with no AI; if neither knows it, your AI app searches online. The Gear, Gold and Dungeon tabs and Up next are gone from the game (your AI app still answers those). Sell, buy, repair and train steps point at the nearest vendor or your class trainer and tick when you close its window; flight steps tick the moment you take off, including plain "Fly to" steps in plans saved by older versions; the arrow shows on every step, pointing at the next place when a step has none.

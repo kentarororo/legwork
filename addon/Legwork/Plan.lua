@@ -1,4 +1,4 @@
--- Legwork: plans from the inbox, step completion, and where the arrow points.
+-- Legwork: plans from the inbox and step completion. (Polestar shows the steps; see Polestar.lua.)
 local ADDON, ns = ...
 local C = ns.C
 local P = {}
@@ -57,7 +57,7 @@ function P.SetActive(planId)
   P.activeStep = nil
 end
 
--- When the plan on the card became the one you follow: picked, or saved (whichever is later).
+-- When the plan you follow became the one you follow: picked, or saved (whichever is later).
 function P.ActiveSince()
   local d, plan = db(), P.Active()
   if not plan then return nil end
@@ -86,7 +86,7 @@ local function progress(plan)
 end
 
 -- How many steps of a plan are still open, without ticking anything ("be somewhere" steps count as open
--- unless they were already ticked). Only for plans other than the one on the card.
+-- unless they were already ticked). Only for plans other than the one you follow.
 function P.OpenSteps(plan)
   if not plan then return 0 end
   log = log or C.QuestLog()
@@ -98,7 +98,7 @@ function P.OpenSteps(plan)
   return n
 end
 
--- The plan to follow when the one on the card is done: the newest other plan with steps left.
+-- The plan to follow when the one you follow is done: the newest other plan with steps left.
 function P.UpNext()
   local cur = P.Active()
   for _, p in ipairs(P.Plans()) do
@@ -106,8 +106,8 @@ function P.UpNext()
   end
 end
 
--- A plan that just arrived: it goes on the card, unless it's a side plan (switch = false, like the
--- connector's own Up next) and the plan on the card still has steps left. Then it waits in the list.
+-- A plan that just arrived: it becomes the one you follow, unless it's a side plan (switch = false, like the
+-- connector's own Up next) and the plan you follow still has steps left. Then it waits in the list.
 function P.Arrived(plan)
   local cur = P.Active()
   if cur and cur.id ~= plan.id and plan.switch == false and P.OpenSteps(cur) > 0 then return false end
@@ -115,8 +115,8 @@ function P.Arrived(plan)
   return true
 end
 
--- The plan on the card is done. The first time, a plan the player asked for carries on by itself;
--- the connector's suggestion (auto) waits for a click on the card. Returns the plan it moved to.
+-- The plan you follow is done. The first time, a plan the player asked for carries on by itself;
+-- the connector's suggestion (auto) waits for a click in the Legwork window. Returns the plan it moved to.
 function P.Finished(plan)
   local pr = progress(plan)
   -- Keyed to when the plan was saved: an Up next plan rebuilt under the same id can finish again.
@@ -125,6 +125,7 @@ function P.Finished(plan)
   if ns.Journal then ns.Journal.Add("plan_done", { plan = plan.id }) end
   local nxt = P.UpNext()
   if nxt and not nxt.auto then P.SetActive(nxt.id); return nxt end
+  return nil, nxt -- the connector's suggestion: offered, not started
 end
 
 -- Evaluate one step's completion test against live game state.
@@ -235,8 +236,8 @@ local function openSteps(plan, n)
   return open
 end
 
--- Taking off on a flight ticks one flight step: the card's, or the one right after a click or
--- "be somewhere" step on the card (that one is passed: you clearly moved on). One flight ticks
+-- Taking off on a flight ticks one flight step: the current one, or the one right after a click or
+-- "be somewhere" step before it (that one is passed: you clearly moved on). One flight ticks
 -- one step: the latch clears only once you're back on the ground.
 local flown = false
 local function checkFlight(plan, pr)
@@ -273,8 +274,8 @@ local function within(wp, yards)
   return math.sqrt(dx * dx + dy * dy) <= yards
 end
 
--- You opened a vendor ("merchant") or a trainer: tick the card's step if it waits for one. Only the
--- card's step, once per window. When the step names its NPC and the game says who you're talking to,
+-- You opened a vendor ("merchant") or a trainer: tick the current step if it waits for one. Only the
+-- current step, once per window. When the step names its NPC and the game says who you're talking to,
 -- they must match; else you must be within 40 yards of the step's place (or it names no place).
 -- Returns the step it ticked.
 function P.Visited(kind, guid)
@@ -294,21 +295,6 @@ function P.Visited(kind, guid)
   return s
 end
 
--- What the arrow follows for a step: the step itself, or, when it has no place of its own
--- ("Reach level 30", a vendor stop with no vendor known), the next open step that has one.
-function P.ArrowStep(step)
-  if not step or not ns.Arrow or #ns.Arrow.Places(step) > 0 then return step end
-  if C.Unconverted(step.wp) then return step end -- its place is on a map Forever moved: no arrow, not the next step's
-  local plan, found = P.Active(), false
-  for _, s in ipairs(plan and plan.steps or {}) do
-    if found and not s._done and #ns.Arrow.Places(s) > 0 then
-      local wp = s.wp and { m = s.wp.m, x = s.wp.x, y = s.wp.y, f = s.wp.f, title = "Next: " .. (s.wp.title or s.text or "") }
-      return { id = step.id, q = s.q, done = s.done, pts = s.pts, sp = s.sp, wp = wp, text = step.text, ahead = s.id }
-    end
-    if s.id == step.id then found = true end
-  end
-  return step
-end
 -- Only finishing a quest step proves you went somewhere. Dinging a level, a rep tick or a skill-up
 -- can happen anywhere, so they never pass the steps before them.
 local PROVES = { quest_done = true, quest_ready = true, quest_accepted = true, objective = true, boss = true, item = true, all = true }
@@ -339,28 +325,7 @@ function P.Unblocked(plan, index)
   return true
 end
 
--- A step you could do now that is much closer than the current one (same map, under half the distance).
-function P.Closer(plan, cur)
-  if not (plan and cur) then return nil end
-  local m, x, y = C.Position()
-  if not (m and x) then return nil end
-  local function d(s)
-    local wp = s.wp
-    if wp and wp.m == m and not C.Unconverted(wp) then local dx, dy = wp.x - x, wp.y - y; return math.sqrt(dx * dx + dy * dy) end
-  end
-  local limit = d(cur)
-  limit = limit and limit * 0.5 or 0.25
-  local best, bestD
-  for i, s in ipairs(plan.steps or {}) do
-    if s ~= cur and not s._done and s.wp and s.wp.m == m then
-      local ds = d(s)
-      if ds and ds < limit and (not bestD or ds < bestD) and P.Unblocked(plan, i) then best, bestD = s, ds end
-    end
-  end
-  return best
-end
-
--- The step the card shows, for notes and the target button.
+-- The first open step, for notes.
 function P.CurrentStepId(plan)
   local pr = plan and progress(plan)
   return pr and pr.cur
@@ -443,32 +408,4 @@ end
 
 function P.MarkSeen(plan)
   db().seen[C.CharKey()] = plan.created or 0
-end
-
--- The arrow is Legwork's own (Arrow.lua). The game's own map pin marks the same place on the map.
-local pinned
-function P.ClearWaypoint()
-  if pinned and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
-  pinned = nil
-end
-
-function P.PointAt(step)
-  P.ClearWaypoint()
-  step = P.ArrowStep(step)
-  if ns.Arrow then ns.Arrow.Set(step) end
-  if ns.Settings and not ns.Settings.On("arrow") then return false end
-  if ns.PolestarLeads and ns.PolestarLeads() then return false end -- Polestar's guide has the map pin
-  local wp = step and step.wp
-  if not (wp and wp.m and wp.x and wp.y) or C.Unconverted(wp) then return false end
-  if C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(wp.m) then
-    pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(wp.m, wp.x, wp.y))
-    pinned = true
-    return true
-  end
-  return false
-end
-
--- Yards to where the arrow points, and that place's name.
-function P.Distance()
-  if ns.Arrow then return ns.Arrow.Yards() end
 end

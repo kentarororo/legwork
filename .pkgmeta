@@ -1,5 +1,5 @@
 # For the CurseForge packager (BigWigsMods/packager), used once Legwork is published there.
-# Questie and OneForAll - Forever are required: the CurseForge app installs them with Legwork.
+# Polestar, Questie and OneForAll - Forever are required: the CurseForge app installs them with Legwork.
 package-as: Legwork
 
 move-folders:
@@ -15,12 +15,12 @@ ignore:
   - sim
 
 required-dependencies:
+  - polestar
   - questie
   - oneforall-forever
 
 optional-dependencies:
   - auctionator
-  - polestar
   - restedxp-guide
   - big-wigs
   - deadly-boss-mods
