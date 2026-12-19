@@ -377,7 +377,9 @@ local function drawCard(plan, done, total, cur)
   end
   local line
   local waiting = ns.Window and ns.Window.Waiting and ns.Window.Waiting()
-  if waiting then
+  if ns.Restart and ns.Restart() then
+    line = "|cffff6060Legwork updated: quit and restart the game.|r"
+  elseif waiting then
     line = "|cffffd14d" .. waiting .. "|r"
   elseif closer then
     line = "|cffffd14dNearby:|r " .. (closer.text or "")

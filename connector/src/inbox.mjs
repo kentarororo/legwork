@@ -8,13 +8,27 @@ import { VERSION } from './version.mjs';
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
 export const meta = { latest: null, url: null, app: null, addonUpdated: null, ready: null };
 
+// The inbox addon's .toc. Catalog.lua is listed now (an empty placeholder) so the guide catalogue can
+// arrive later without another game restart: the game only picks up files a .toc listed at startup.
 const TOC = `## Interface: 16001
 ## Title: Legwork Inbox
-## Notes: Plans written by the Legwork Claude connector. Managed by the connector; you never need to edit it.
-## Version: 0.1.0
+## Notes: Plans written by the Legwork connector. Managed by the connector; you never need to edit it.
+## Version: ${VERSION}
 
 Inbox.lua
+Catalog.lua
 `;
+const CATALOG = '-- Written by the Legwork connector. Guides you can pick in game, filled in by a later version.\n';
+
+// Windows can refuse a rename for a moment while the game or a virus scanner has the file open.
+function renameRetry(from, to) {
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(from, to); return; } catch (e) {
+      if (i >= 3 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      const until = Date.now() + 100; while (Date.now() < until) { /* wait 100 ms */ }
+    }
+  }
+}
 
 function hasPlans(inbox) {
   const p = inbox?.plans;
@@ -28,19 +42,27 @@ export function readMirror(p) {
   try { return JSON.parse(fs.readFileSync(p.mirror, 'utf8')); } catch { return null; }
 }
 
-// Creates Legwork_Inbox if it's missing. Returns true when it had to (the game needs one restart to see it).
+// Creates Legwork_Inbox if it's missing, and rewrites its .toc when it differs (an older connector's
+// .toc doesn't list Catalog.lua). Returns true when the game needs one restart to see the change.
 export function ensureInboxAddon(p) {
   let created = false;
   if (!fs.existsSync(p.inboxDir)) { fs.mkdirSync(p.inboxDir, { recursive: true }); created = true; }
   const toc = path.join(p.inboxDir, 'Legwork_Inbox.toc');
-  if (!fs.existsSync(toc)) { fs.writeFileSync(toc, TOC, 'utf8'); created = true; }
+  let old = null; try { old = fs.readFileSync(toc, 'utf8'); } catch {}
+  if (old !== TOC) {
+    fs.writeFileSync(toc, TOC, 'utf8');
+    const files = l => (l || '').split(/\r?\n/).filter(x => x && !x.startsWith('#')).join('|');
+    if (files(old) !== files(TOC)) created = true;
+  }
+  const cat = path.join(p.inboxDir, 'Catalog.lua');
+  if (!fs.existsSync(cat)) fs.writeFileSync(cat, CATALOG, 'utf8');
   return created;
 }
 
 function writeLua(p, inbox) {
   const tmp = p.inbox + '.tmp';
   fs.writeFileSync(tmp, '-- Written by the Legwork connector. Loaded by the game on /reload.\nLegwork_Inbox = ' + toLua(inbox) + '\n', 'utf8');
-  fs.renameSync(tmp, p.inbox);
+  renameRetry(tmp, p.inbox);
 }
 
 export function writeInbox(p, inbox) {
@@ -54,7 +76,7 @@ export function writeInbox(p, inbox) {
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });
     fs.writeFileSync(p.mirror + '.tmp', JSON.stringify(inbox), 'utf8');
-    fs.renameSync(p.mirror + '.tmp', p.mirror);
+    renameRetry(p.mirror + '.tmp', p.mirror);
   } catch {}
   return { created };
 }
@@ -86,7 +108,10 @@ export function installAddon(p, bundledDir) {
   if (process.env.LEGWORK_NO_ADDON_INSTALL) return { skipped: 'LEGWORK_NO_ADDON_INSTALL is set' };
   const src = path.join(bundledDir, 'Legwork');
   let bundled; try { bundled = /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(src, 'Legwork.toc'), 'utf8'))[1].trim(); } catch { return { skipped: 'no addon in this build' }; }
-  let installed = null; try { installed = /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'))[1].trim(); } catch {}
+  let toc = ''; try { toc = fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'); } catch {}
+  // Installed by CurseForge, Wago or WoWInterface: their app keeps it up to date, so hands off.
+  if (/^##\s*X-(Curse-Project-ID|Wago-ID|WoWI-ID):/mi.test(toc)) return { skipped: 'installed by an addon manager' };
+  let installed = null; try { installed = /^## Version:\s*(.+)$/m.exec(toc)[1].trim(); } catch {}
   if (installed && !newer(bundled, installed)) return { installed, upToDate: true };
   const before = new Set(); try { for (const f of fs.readdirSync(p.legwork)) before.add(f); } catch {}
   fs.mkdirSync(p.legwork, { recursive: true });

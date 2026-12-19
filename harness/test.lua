@@ -997,5 +997,22 @@ do
   check("lint: the mock has no Classic quest log or skill globals", GetQuestLogTitle == nil and GetSkillLineInfo == nil)
 end
 
+-- 41. Updates: the connector replaced the addon files, so the card says to restart; downloading
+-- updates by itself is off unless switched on; the "new version" note says how to get it.
+do
+  local inbox = { plans = { [KEY] = { plan("p", 1000, { { id = "a", text = "A", done = { t = "manual" } } }) } },
+                  legwork = { connector = "0.14.2", addonUpdated = "0.14.2" } }
+  local ns = boot(char({ now = 10100, version = "0.14.1" }), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("restart: the card says so", (LegworkBar.after:GetText() or ""):find("Legwork updated: quit and restart the game.", 1, true) ~= nil, LegworkBar.after:GetText())
+  check("auto download is off by default", ns.Settings.On("autoupdate") == false and ns.Settings.On("updates") == true)
+  ns.Settings.Toggle("autoupdate")
+  check("and can be switched on", ns.Settings.On("autoupdate") == true and LegworkDB.settings.autoupdate == true)
+  local n2 = boot(char({ now = 10101, version = "0.14.1" }), { plans = {}, legwork = { connector = "0.14.1", latest = "0.15.0" } }, {})
+  n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("new version note says how to get it", (n2.VersionNotes().update or ""):find("Download updates by itself", 1, true) ~= nil, n2.VersionNotes().update)
+  check("no restart line when versions match", not n2.Restart())
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

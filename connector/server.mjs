@@ -47,15 +47,16 @@ function ctx() {
   return state;
 }
 // Daily check for a newer Legwork; when there is one, the game hears about it through the inbox.
+// Notify only, unless the player switched on "Download updates by itself" (or LEGWORK_SELF_UPDATE=1).
 function updateCheck(s, force = false) {
-  let enabled = true;
-  try { enabled = readLegworkDB(s.game)?.db?.settings?.updates !== false; } catch {}
+  let enabled = true, auto = process.env.LEGWORK_SELF_UPDATE === '1';
+  try { const set = readLegworkDB(s.game)?.db?.settings || {}; enabled = set.updates !== false; auto = auto || set.autoupdate === true; } catch {}
   return checkUpdate(s.p, { force, enabled }).then(u => {
     if (u.available) {
       inboxMeta.latest = u.latest; inboxMeta.url = DOWNLOAD_URL;
       try { const { inbox } = readInbox(s.p); if (inbox.legwork?.latest !== u.latest) writeInbox(s.p, inbox); } catch {}
       // Fetch it now; it runs the next time the AI app starts the extension.
-      if (!u.off) {
+      if (!u.off && auto) {
         // In the background: nothing waits for the download.
         s.selfUpdate = s.selfUpdate || fetchUpdate({ running: VERSION }).then(r => {
           s.selfResult = r;

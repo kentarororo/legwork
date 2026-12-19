@@ -117,6 +117,12 @@ local function newer(a, b)
   for i = 1, 3 do if (pa[i] or 0) ~= (pb[i] or 0) then return (pa[i] or 0) > (pb[i] or 0) end end
   return false
 end
+-- The connector put newer addon files in place: the game only loads them after a restart.
+function ns.Restart()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  return lw and lw.addonUpdated and lw.addonUpdated == lw.connector and newer(lw.addonUpdated, C.AddonVersion()) or false
+end
+
 function ns.VersionNotes()
   local mine = C.AddonVersion()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
@@ -133,7 +139,7 @@ function ns.VersionNotes()
     -- The connector downloaded the new version itself; it runs the next time the AI app starts it.
     out.update = ("Legwork %s is downloaded. It switches on the next time you start %s, then restart the game once."):format(lw.ready, ns.AppName())
   elseif lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
-    out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork"):format(lw.latest, mine or "?")
+    out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork, or switch on \"Download updates by itself\" in Settings."):format(lw.latest, mine or "?")
   end
   return out
 end

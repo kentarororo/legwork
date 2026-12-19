@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { findGameDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
-import { readInbox, writeInbox, plansOf, ensureInboxAddon } from '../src/inbox.mjs';
+import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon } from '../src/inbox.mjs';
 import { parseAssignments } from '../src/lua.mjs';
 import { VERSION } from '../src/version.mjs';
 
@@ -95,4 +95,40 @@ test('versions agree across connector, manifest and addon', () => {
   assert.equal(manifest.version, VERSION);
   assert.equal(pkg.version, VERSION);
   assert.match(toc, new RegExp(`## Version: ${VERSION.replace(/\./g, '\\.')}`));
+});
+
+test('an old inbox .toc is rewritten to list Catalog.lua, and that needs one restart', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  fs.mkdirSync(p.inboxDir, { recursive: true });
+  fs.writeFileSync(path.join(p.inboxDir, 'Legwork_Inbox.toc'), '## Interface: 16001\n## Title: Legwork Inbox\n## Version: 0.1.0\n\nInbox.lua\n');
+  assert.equal(ensureInboxAddon(p), true, 'a new file in the .toc needs a restart');
+  const toc = fs.readFileSync(path.join(p.inboxDir, 'Legwork_Inbox.toc'), 'utf8');
+  assert.match(toc, /^Catalog\.lua$/m);
+  assert.match(toc, new RegExp(`## Version: ${VERSION.replace(/\./g, '\\.')}`));
+  assert.ok(fs.existsSync(path.join(p.inboxDir, 'Catalog.lua')), 'an empty catalogue placeholder');
+  assert.equal(ensureInboxAddon(p), false, 'nothing to do the second time');
+});
+
+test('an addon installed by CurseForge or Wago is never overwritten', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  fs.writeFileSync(path.join(p.legwork, 'Legwork.toc'), '## Title: Legwork\n## Version: 0.1.0\n## X-Curse-Project-ID: 12345\n');
+  const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-bundle-'));
+  fs.mkdirSync(path.join(bundled, 'Legwork'));
+  fs.writeFileSync(path.join(bundled, 'Legwork', 'Legwork.toc'), '## Version: 9.9.9\n');
+  const r = installAddon(p, bundled);
+  assert.equal(r.skipped, 'installed by an addon manager');
+  assert.match(fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'), /0\.1\.0/);
+});
+
+test('the inbox write retries a rename Windows refuses for a moment', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  const real = fs.renameSync;
+  let fails = 2;
+  fs.renameSync = (a, b) => { if (fails-- > 0) { const e = new Error('busy'); e.code = 'EPERM'; throw e; } return real(a, b); };
+  try { writeInbox(p, { plans: { 'Hunter-Realm': [{ id: 'x', goal: 'X', steps: [] }] } }); }
+  finally { fs.renameSync = real; }
+  assert.equal(readInbox(p).inbox.plans['Hunter-Realm'][0].id, 'x');
 });
