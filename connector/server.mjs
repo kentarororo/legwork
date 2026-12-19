@@ -15,6 +15,7 @@ import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extra
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
+import { fetchUpdate, markGood } from './src/selfupdate.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
@@ -51,6 +52,19 @@ function updateCheck(s, force = false) {
     if (u.available) {
       inboxMeta.latest = u.latest; inboxMeta.url = DOWNLOAD_URL;
       try { const { inbox } = readInbox(s.p); if (inbox.legwork?.latest !== u.latest) writeInbox(s.p, inbox); } catch {}
+      // Fetch it now; it runs the next time the AI app starts the extension.
+      if (!CHILD && !u.off) {
+        // In the background: nothing waits for the download.
+        s.selfUpdate = s.selfUpdate || fetchUpdate({ running: VERSION }).then(r => {
+          s.selfResult = r;
+          if (r.error) s.selfUpdate = null; // try again at the next check
+          appendLog(s.p, { e: 'self_update', ...r });
+          if (r.ready) { inboxMeta.ready = r.ready; try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {} }
+        });
+        const r = s.selfResult;
+        if (r?.ready) return { ...u, self: r, text: `Legwork ${r.ready} is downloaded and switches on the next time this app starts (now ${VERSION}).` };
+        if (r?.error) return { ...u, self: r };
+      }
     }
     return u;
   });
@@ -852,6 +866,7 @@ const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/code
 let answerer = null;
 server.server.oninitialized = () => {
   if (CHILD) return;
+  try { markGood(VERSION); } catch {}
   setTimeout(() => startAnswering(), 1500); // the AI app's capabilities are known now
   try {
     const name = server.server.getClientVersion()?.name || '';
@@ -895,6 +910,8 @@ function startAnswering() {
   };
   tick(true); // questions asked while the app was closed
   setInterval(() => tick(false), 3000);
+  // The AI app can stay open for days: look for updates again (the check itself runs once a day).
+  setInterval(() => { try { s.update = updateCheck(s); } catch {} }, 6 * 3600 * 1000);
 }
 
 await server.connect(new StdioServerTransport());

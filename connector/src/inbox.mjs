@@ -6,7 +6,7 @@ import { parseAssignments, toLua } from './lua.mjs';
 import { VERSION } from './version.mjs';
 
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
-export const meta = { latest: null, url: null, app: null, addonUpdated: null, auto: undefined };
+export const meta = { latest: null, url: null, app: null, addonUpdated: null, auto: undefined, ready: null };
 
 const TOC = `## Interface: 16001
 ## Title: Legwork Inbox
@@ -50,7 +50,8 @@ export function writeInbox(p, inbox) {
   inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined,
     addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined,
     // {via, secs}: questions typed in game get answered by themselves. undefined = leave as it is (a helper process writing).
-    auto: meta.auto === undefined ? inbox.legwork?.auto : meta.auto || undefined };
+    auto: meta.auto === undefined ? inbox.legwork?.auto : meta.auto || undefined,
+    ready: meta.ready || undefined }; // a newer connector is downloaded and runs next time the app starts
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });

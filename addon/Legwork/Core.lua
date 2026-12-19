@@ -133,7 +133,10 @@ function ns.VersionNotes()
       out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Install both from the same download, then restart the game."):format(mine, ns.AppName(), lw.connector)
     end
   end
-  if lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
+  if lw and lw.ready and Set.On("updates") and newer(lw.ready, lw.connector or mine) then
+    -- The connector downloaded the new version itself; it runs the next time the AI app starts it.
+    out.update = ("Legwork %s is downloaded. It switches on the next time you start %s, then restart the game once."):format(lw.ready, ns.AppName())
+  elseif lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
     out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork"):format(lw.latest, mine or "?")
   end
   return out

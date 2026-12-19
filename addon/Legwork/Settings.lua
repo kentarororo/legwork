@@ -24,7 +24,7 @@ Set.LIST = {
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "deps",     label = "Warn at login if QuestieDB is missing", help = "Legwork can't plan without QuestieDB." },
   { key = "tomtomTip", label = "Daily tip to install TomTom",       help = "Only while TomTom isn't installed or is switched off." },
-  { key = "updates",  label = "Check for Legwork updates",          help = "Once a day the connector reads Legwork's version number on GitHub and the card tells you when a new one is out. Nothing about you is sent." },
+  { key = "updates",  label = "Update Legwork by itself",            help = "Once a day the connector looks for a newer Legwork on GitHub and downloads it by itself; it switches on the next time your AI app starts. Nothing about you is sent." },
   { key = "minimap",  label = "Minimap button",                     help = "Left-click opens the Legwork window, right-click syncs. Drag it around the minimap." },
 }
 

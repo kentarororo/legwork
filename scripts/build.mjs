@@ -42,7 +42,7 @@ run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(roo
 
 // Extension: manifest, server, sources and production dependencies.
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
-for (const f of ['manifest.json', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
+for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
 // The addon rides along: the connector installs or updates it in the game folder by itself.
@@ -61,5 +61,8 @@ fs.rmSync(mcpb, { force: true });
 run('zip', ['-qr', '-X', mcpb, '.'], stage);
 fs.rmSync(stage, { recursive: true, force: true });
 
+// What the connectors in the wild download to update themselves (src/selfupdate.mjs).
+const sha256 = (await import('crypto')).createHash('sha256').update(fs.readFileSync(mcpb)).digest('hex');
+fs.writeFileSync(path.join(dist, 'latest.json'), JSON.stringify({ version: VERSION, path: 'dist/legwork.mcpb', sha256, size: fs.statSync(mcpb).size }, null, 1) + '\n');
 for (const f of [addonZip, mcpb]) console.log(`${path.relative(root, f)}  ${(fs.statSync(f).size / 1024).toFixed(0)} KB`);
 console.log(`Built Legwork ${VERSION}`);

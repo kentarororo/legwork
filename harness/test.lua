@@ -672,5 +672,13 @@ do
   check("auto: gear ask loads after a few seconds", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "gear" and LegworkDB.ui.autoload.at == 9208)
 end
 
+-- 32. A newer connector downloaded itself: the login note says it switches on with the app, not "go download".
+do
+  local ns = boot(char({ now = 9300 }), { plans = {}, legwork = { connector = "0.10.0", app = "Claude", latest = "0.11.0", ready = "0.11.0" } }, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local v = ns.VersionNotes()
+  check("self-update: says the download is ready", (v.update or ""):find("0.11.0 is downloaded", 1, true) ~= nil and (v.update or ""):find("Claude", 1, true) ~= nil, v.update)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
