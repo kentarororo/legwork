@@ -265,7 +265,7 @@ export class Gear {
     for (const u of out) { counts[u.slot] = (counts[u.slot] || 0) + 1; if (counts[u.slot] <= perSlot) picked.push(u); }
     return {
       role: `${ROLE_NAMES[r.role]} (${r.why})`, weights: w,
-      gearKnown: hasGear ? `${Object.keys(eq).length} equipped items` : 'none: press Sync in game once with Legwork 0.5.0 so it can read your gear',
+      gearKnown: hasGear ? `${Object.keys(eq).length} equipped items` : 'none: press Sync in game once so Legwork can read your gear',
       upgrades: picked.slice(0, opts.limit ?? 15), considered,
       waitingForStats: lookup.length,
       lookup: lookup.slice(0, 400),

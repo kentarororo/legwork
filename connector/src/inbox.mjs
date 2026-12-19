@@ -51,7 +51,11 @@ export function writeInbox(p, inbox) {
     addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined,
     // {via, secs}: questions typed in game get answered by themselves. undefined = leave as it is (a helper process writing).
     auto: meta.auto === undefined ? inbox.legwork?.auto : meta.auto || undefined,
-    ready: meta.ready || undefined }; // a newer connector is downloaded and runs next time the app starts
+    ready: meta.ready || undefined, // a newer connector is downloaded and runs next time the app starts
+    // Heartbeat: when the connector that answers in game last said it was running, and when it stopped.
+    // The game trusts auto only while alive is recent, so a closed app never looks like it's working.
+    alive: meta.alive === undefined ? inbox.legwork?.alive : meta.alive || undefined,
+    closed: meta.alive === undefined ? inbox.legwork?.closed : meta.closed || undefined };
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });

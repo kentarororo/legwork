@@ -56,11 +56,27 @@ export function pickBackend({ env = process.env, caps = null, claude } = {}) {
   return options.api || options.claude || options.app || null;
 }
 
-export function questionPrompt(q, ch) {
+// What the player asked before, and the plan on their card, so a follow-up ("and after that?") makes sense.
+// Each answer starts a fresh session, so this is the only memory it has.
+export function recentContext(q, ch, inbox = {}) {
+  const answers = inbox.answers?.[ch.key] || [];
+  const byQt = new Map((Array.isArray(answers) ? answers : Object.values(answers)).map(a => [a.qt, a.a]));
+  const chat = Array.isArray(ch.asks?.chat) ? ch.asks.chat : Object.values(ch.asks?.chat || {});
+  const before = chat.filter(x => x?.t && x.t < q.t && byQt.has(x.t)).slice(-3)
+    .map(x => `- They asked: "${String(x.text).slice(0, 200)}"\n  You replied: "${String(byQt.get(x.t)).slice(0, 300)}"`);
+  const plans = Array.isArray(inbox.plans?.[ch.key]) ? inbox.plans[ch.key] : Object.values(inbox.plans?.[ch.key] || {});
+  const act = plans.find(p => p.id === ch.activePlan);
+  const lines = [];
+  if (before.length) lines.push('Earlier in game (oldest first):', ...before);
+  if (act) lines.push(`The plan on their card: "${act.goal}" (${(act.steps || []).length} steps).`);
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+
+export function questionPrompt(q, ch, inbox) {
   return `The player typed this into the Legwork window in World of Warcraft, as ${ch.key}: "${q.text}"
 They are in the game and only see your reply there. They will not read this chat.
-1. Start from exactly where they stand: call from_here (or get_character) first, as the Legwork instructions say. Never give steps from memory.
-2. Use the Legwork tools to answer. If the answer is a route or a list of steps, save it as a plan (resolve_goal then save_plan, or plan_from_quests) so it shows on their card, and say so in the reply.
+${recentContext(q, ch, inbox)}1. Start from exactly where they stand: call from_here (or get_character) first, as the Legwork instructions say. Never give steps from memory.
+2. Use the Legwork tools to answer. If the answer is a route or a list of steps, save it as a plan (resolve_goal then save_plan, or plan_from_quests) so it shows on their card, and say so in the reply. If it's a side question and they're partway through the plan on their card, save with switch false so their plan stays on the card.
 3. Then call reply_in_game with question_time ${q.t} and character "${ch.key}". The reply: plain text, under 500 characters, no markdown, the answer first.
 Your final message here is not shown to anyone; keep it to one line.`;
 }
@@ -175,6 +191,7 @@ export function createAnswerer(deps) {
   const tried = new Map();
   let lastMtime = 0, busy = false;
   const secs = [];
+  const gearSig = new Map();
   const now = () => Math.floor(Date.now() / 1000);
   const once = (k, max = 1) => { const n = tried.get(k) || 0; if (n >= max) return false; tried.set(k, n + 1); return true; };
 
@@ -202,8 +219,30 @@ export function createAnswerer(deps) {
       // Refreshed when the game has saved a newer snapshot, at most every FILL_GAP seconds per tab.
       if (settings.autofill === false || settings[kind] === false) continue;
       if (kind === 'dungeon' && !a?.arg) continue; // the last dungeon asked about, if any
-      if (!ch.time || ch.time <= had || now() - had < FILL_GAP) continue;
-      if (once(`${kind}:fill:${ch.time}`)) await run(kind, tool, args, false);
+      // Gear also refills straight away when what the player wears, their level or role changed.
+      const sig = kind === 'gear' ? JSON.stringify([ch.raw?.gear || {}, ch.level, ch.role]) : null;
+      const changed = sig !== null && gearSig.has(ch.key) && gearSig.get(ch.key) !== sig;
+      if (sig !== null && !gearSig.has(ch.key)) gearSig.set(ch.key, sig);
+      if (!ch.time || ch.time <= had || (now() - had < FILL_GAP && !changed)) continue;
+      if (once(`${kind}:fill:${ch.time}`)) { await run(kind, tool, args, false); if (sig !== null) gearSig.set(ch.key, sig); }
+    }
+    // Up next: a plan lined up for when this one ends, built without the AI. On a press of Line up next,
+    // and by itself when the plan on the card is down to its last two steps and nothing newer waits.
+    const plans = Array.isArray(inbox.plans?.[ch.key]) ? inbox.plans[ch.key] : Object.values(inbox.plans?.[ch.key] || {});
+    const un = plans.find(p => p.id === 'up-next');
+    const ua = ch.asks?.upnext;
+    if (ua?.t && now() - ua.t <= MAX_AGE && (un?.created || 0) < ua.t && (rep.upnext?.t || 0) < ua.t) {
+      if (once(`upnext:${ua.t}`)) await run('upnext', 'up_next', {}, true);
+    } else if (settings.autofill !== false && settings.upnext !== false && plans.length) {
+      const newest = [...plans].sort((a, b) => (b.created || 0) - (a.created || 0))[0];
+      const act = plans.find(p => p.id === ch.activePlan) || newest;
+      const pr = ch.progress?.[act.id] || {};
+      const ticked = new Set([...Object.keys(pr.doneAt || {}), ...Object.keys(pr.manual || {}), ...Object.keys(pr.skipped || {}), ...Object.keys(pr.passed || {})]);
+      const open = (act.steps || []).filter(st => !ticked.has(st.id)).length;
+      const waiting = plans.some(p => p.id !== act.id && (p.created || 0) > (act.created || 0));
+      // A finished Up next plan is replaced by the next one (same id, so the card just carries on).
+      const due = act.id === 'up-next' ? open === 0 : open <= 2 && !waiting;
+      if (due && pr.started && once(`upnext:${act.id}:${act.created}:${open === 0}`)) await run('upnext', 'up_next', {}, false);
     }
     return done;
   }
@@ -222,7 +261,7 @@ export function createAnswerer(deps) {
 
   async function answer(b, job, ch) {
     const started = Date.now();
-    const prompt = job.kind === 'chat' ? questionPrompt(job.q, ch) : nextPrompt(ch);
+    const prompt = job.kind === 'chat' ? questionPrompt(job.q, ch, deps.readInbox()) : nextPrompt(ch);
     let r;
     try {
       if (b.kind === 'claude') r = await runClaude(b.bin, prompt, { serverPath: deps.serverPath, env: deps.env || process.env, game: deps.game, spawnFn: deps.spawnFn });

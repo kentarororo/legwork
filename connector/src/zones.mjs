@@ -81,7 +81,7 @@ const ALIASES = {
   rfc: 'Ragefire Chasm', wc: 'Wailing Caverns', dm: 'Deadmines', vc: 'Deadmines', sfk: 'Shadowfang Keep', bfd: 'Blackfathom Deeps',
   stocks: 'Stormwind Stockade', stockade: 'Stormwind Stockade', gnomer: 'Gnomeregan', rfk: 'Razorfen Kraul', rfd: 'Razorfen Downs',
   sm: 'Scarlet Monastery', scarlet: 'Scarlet Monastery', uld: 'Uldaman', ulda: 'Uldaman', zf: "Zul'Farrak", mara: 'Maraudon',
-  st: 'Sunken Temple', 'temple of atal hakkar': 'Sunken Temple', brd: 'Blackrock Depths', lbrs: 'Blackrock Spire', ubrs: 'Blackrock Spire',
+  st: "Temple of Atal'Hakkar", 'sunken temple': "Temple of Atal'Hakkar", sunken: "Temple of Atal'Hakkar", 'temple of atal hakkar': "Temple of Atal'Hakkar", brd: 'Blackrock Depths', lbrs: 'Blackrock Spire', ubrs: 'Blackrock Spire',
   brs: 'Blackrock Spire', dme: 'Dire Maul', dmw: 'Dire Maul', dmn: 'Dire Maul', scholo: 'Scholomance', strat: 'Stratholme', strath: 'Stratholme',
   mc: 'Molten Core', ony: 'Onyxia', bwl: 'Blackwing Lair', zg: "Zul'Gurub", aq20: "Ruins of Ahn'Qiraj", aq40: "Ahn'Qiraj Temple", naxx: 'Naxxramas',
 };

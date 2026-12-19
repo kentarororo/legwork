@@ -211,3 +211,52 @@ test('The question prompt starts from where the player stands', () => {
   assert.match(p, /Never give steps from memory/);
   assert.match(p, /reply_in_game with question_time 5/);
 });
+
+test('Up next: lined up by itself near the end of a plan, once, and on a press of Line up next', async () => {
+  const steps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  const plans = { 'Hunter-Realm': [{ id: 'main', created: now() - 600, steps }] };
+  const w = world({}, { backend: null, settings: { autofill: false }, inbox: { plans } });
+  w.ch.activePlan = 'main';
+  w.ch.progress = { main: { started: now() - 500, doneAt: { a: 1 } } };
+  const a = createAnswerer({ ...w.deps, readDB: () => ({ db: { settings: { upnext: true } }, mtime: 1 }) });
+  await a.check(true);
+  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 0, 'three steps left: not yet');
+  w.ch.progress.main.doneAt.b = 2;
+  await a.check(true);
+  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 1, 'two left: lined up');
+  await a.check(true);
+  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 1, 'only once per plan');
+  // A newer plan already waits: nothing to line up.
+  const w2 = world({}, { backend: null, inbox: { plans: { 'Hunter-Realm': [{ id: 'main', created: 100, steps }, { id: 'other', created: 200, steps }] } } });
+  w2.ch.activePlan = 'main'; w2.ch.progress = { main: { started: 1, doneAt: { a: 1, b: 1, c: 1 } } };
+  await createAnswerer(w2.deps).check(true);
+  assert.equal(w2.calls.filter(c => c[0] === 'up_next').length, 0);
+  // Pressed in game: built even with autofill off.
+  const w3 = world({ upnext: { t: now() - 5 } }, { backend: null, settings: { autofill: false } });
+  const r = await createAnswerer(w3.deps).check(true);
+  assert.equal(w3.calls.filter(c => c[0] === 'up_next').length, 1);
+  assert.ok(r.buttons.includes('upnext'));
+});
+
+test('A follow-up question carries the last answers and the plan on the card', () => {
+  const ch = { key: 'A-B', activePlan: 'p', asks: { chat: [{ t: 1, text: 'first?' }, { t: 2, text: 'second?' }, { t: 3, text: 'and then?' }] } };
+  const inbox = { answers: { 'A-B': [{ qt: 1, a: 'one' }, { qt: 2, a: 'two' }] }, plans: { 'A-B': [{ id: 'p', goal: 'Blackmaw prep', steps: [{}, {}] }] } };
+  const p = questionPrompt({ t: 3, text: 'and then?' }, ch, inbox);
+  assert.match(p, /They asked: "first\?"\n  You replied: "one"/);
+  assert.match(p, /You replied: "two"/);
+  assert.match(p, /The plan on their card: "Blackmaw prep" \(2 steps\)/);
+  assert.match(p, /switch false/);
+  assert.doesNotMatch(questionPrompt({ t: 1, text: 'first?' }, ch, inbox), /Earlier in game/);
+});
+
+test('Gear refills at once after the player equips something, even inside the 10 minutes', async () => {
+  const w = world({}, { backend: null, time: now() - 5 });
+  w.ch.raw = { gear: { 1: 100 } }; w.ch.level = 30;
+  const a = createAnswerer(w.deps);
+  await a.check(true);
+  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
+  w.ch.time = now(); w.touch(); await a.check();
+  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1, 'same gear: waits');
+  w.ch.raw = { gear: { 1: 200 } }; w.ch.time = now() + 1; w.touch(); await a.check();
+  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 2, 'new helmet: refilled');
+});

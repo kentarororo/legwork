@@ -308,3 +308,37 @@ test('0.11: faction-right goals, attunement names, dungeon short names, guide pl
     assert.equal(again.steps, saved.steps);
   } finally { await client.close(); }
 });
+
+test('0.12: Up next is built from where the player stands, and side plans wait', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    const r = await call('up_next', {});
+    assert.match(r.saved, /^Up next: /);
+    // Heartbeat: while the app is open the inbox says so, so the game knows something will answer.
+    await new Promise(r => setTimeout(r, 2500)); // the watcher starts 1.5 s after the app connects
+    const alive = readInbox(paths(game)).inbox.legwork;
+    assert.ok(alive.alive > Date.now() / 1000 - 60 && alive.auto, 'alive and answering');
+    assert.ok(r.steps >= 2, 'at least one quest to pick up and do');
+    const { inbox } = readInbox(paths(game));
+    const un = inbox.plans['Hunter-Realm'].find(p => p.id === 'up-next');
+    assert.equal(un.switch, false, 'it waits behind the plan on the card');
+    assert.equal(un.auto, true);
+    assert.equal(un.src.kind, 'list', 'replan can rebuild it');
+    // A plan saved as a side plan keeps the flag; a normal one doesn't carry it.
+    await call('plan_from_quests', { goal: 'Side job', items: [{ text: 'Buy arrows' }], switch: false });
+    await call('plan_from_quests', { goal: 'Main job', items: [{ text: 'Sell junk' }] });
+    const plans = readInbox(paths(game)).inbox.plans['Hunter-Realm'];
+    assert.equal(plans.find(p => p.goal === 'Side job').switch, false);
+    assert.equal(plans.find(p => p.goal === 'Main job').switch, undefined);
+    // "st" and "Sunken Temple" are the Temple of Atal'Hakkar.
+    for (const q of ['st', 'Sunken Temple']) {
+      const b = await call('dungeon_brief', { dungeon: q });
+      assert.match(JSON.stringify(b), /Atal'Hakkar/, q);
+    }
+  } finally { await client.close(); }
+  // Closed: the game is told, so it stops reloading for answers that won't come.
+  await new Promise(r => setTimeout(r, 800));
+  const bye = readInbox(paths(game)).inbox.legwork;
+  assert.ok(bye.closed && !bye.auto, JSON.stringify(bye));
+});

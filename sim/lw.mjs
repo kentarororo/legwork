@@ -253,7 +253,8 @@ async function connector(dir, extraEnv = {}) {
 // "$draft" in a later call's JSON is replaced by the last draft_id returned.
 async function cmdAi(dir, args) {
   load(dir);
-  const c = await connector(dir);
+  // You as the player's AI: no watcher of its own (that's the app command), so it can't mark the app closed.
+  const c = await connector(dir, { LEGWORK_CHILD: '1' });
   try {
     if (args[0] === 'list') { for (const t of (await c.listTools()).tools) console.log(`${t.name}: ${t.description.slice(0, 160)}\n    args: ${Object.keys(t.inputSchema?.properties || {}).join(', ')}`); return; }
     let draft = null;

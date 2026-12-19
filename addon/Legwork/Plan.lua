@@ -4,6 +4,9 @@ local C = ns.C
 local P = {}
 ns.Plan = P
 
+local WHERE_LATE = { zone = true, near = true, continent = true }
+local log, test
+
 local function db()
   LegworkDB = LegworkDB or {}
   LegworkDB.progress = LegworkDB.progress or {}
@@ -58,12 +61,54 @@ local function progress(plan)
   return pr
 end
 
+-- How many steps of a plan are still open, without ticking anything ("be somewhere" steps count as open
+-- unless they were already ticked). Only for plans other than the one on the card.
+function P.OpenSteps(plan)
+  if not plan then return 0 end
+  log = log or C.QuestLog()
+  local pr, n = progress(plan), 0
+  for _, step in ipairs(plan.steps or {}) do
+    local t = step.done and step.done.t
+    if not (pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id]) and (WHERE_LATE[t] or not test(step.done, plan)) then n = n + 1 end
+  end
+  return n
+end
+
+-- The plan to follow when the one on the card is done: the newest other plan with steps left.
+function P.UpNext()
+  local cur = P.Active()
+  for _, p in ipairs(P.Plans()) do
+    if (not cur or p.id ~= cur.id) and P.OpenSteps(p) > 0 then return p end
+  end
+end
+
+-- A plan that just arrived: it goes on the card, unless it's a side plan (switch = false, like the
+-- connector's own Up next) and the plan on the card still has steps left. Then it waits in the list.
+function P.Arrived(plan)
+  local cur = P.Active()
+  if cur and cur.id ~= plan.id and plan.switch == false and P.OpenSteps(cur) > 0 then return false end
+  P.SetActive(plan.id)
+  return true
+end
+
+-- The plan on the card is done. The first time, a plan the player asked for carries on by itself;
+-- the connector's suggestion (auto) waits for a click on the card. Returns the plan it moved to.
+function P.Finished(plan)
+  local pr = progress(plan)
+  -- Keyed to when the plan was saved: an Up next plan rebuilt under the same id can finish again.
+  if pr.finished == (plan.created or 0) then return nil end
+  pr.finished = plan.created or 0
+  if ns.Journal then ns.Journal.Add("plan_done", { plan = plan.id }) end
+  local nxt = P.UpNext()
+  if nxt and not nxt.auto then P.SetActive(nxt.id); return nxt end
+end
+
 -- Evaluate one step's completion test against live game state.
-local log, reps
+local reps
 -- "Be somewhere" tests: they only count for the step you're on, never for one further down the list.
 local WHERE = { zone = true, near = true, continent = true }
 P.WHERE = WHERE
-local function test(t, plan)
+function test(t, plan)
   t = t or {}
   local kind, id = t.t, t.id
   if kind == "all" then

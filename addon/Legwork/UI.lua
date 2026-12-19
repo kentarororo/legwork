@@ -158,7 +158,9 @@ function UI.Build()
 
   card:SetScript("OnClick", function(_, button)
     if button == "RightButton" and IsShiftKeyDown() and closer then P.activeStep = closer.id; UI.Refresh(true)
-    elseif button == "RightButton" then UI.SkipStep() else UI.Toggle() end
+    elseif button == "RightButton" then UI.SkipStep()
+    elseif not UI.CurrentStep() and P.Active() and P.UpNext() then UI.Follow(P.UpNext())
+    else UI.Toggle() end
   end)
   card:SetScript("OnEnter", function(self)
     local s = UI.CurrentStep()
@@ -166,6 +168,10 @@ function UI.Build()
     if s then
       lines[#lines + 1] = { s.text, 1, 1, 1 }
       if s.why then lines[#lines + 1] = { s.why, 0.8, 0.8, 0.8 } end
+    elseif P.Active() then
+      lines[#lines + 1] = { "Every step is done.", 1, 1, 1 }
+      local nxt = P.UpNext()
+      if nxt then lines[#lines + 1] = { "Click to start " .. (nxt.goal or "the next plan") .. ".", 0.8, 0.8, 0.8 } end
     else
       lines[#lines + 1] = { "No plan yet.", 1, 1, 1 }
     end
@@ -334,7 +340,13 @@ local function drawCard(plan, done, total, cur)
     card.step:SetText(UI.SetupHelp())
   elseif not cur then
     card.leg:SetText("Done")
-    card.step:SetText("Every step is done. Tell " .. ns.AppName() .. " what you want next.")
+    local nxt = P.UpNext()
+    if nxt then
+      local goal = (nxt.goal or "the next plan"):gsub("^Up next: ", "")
+      card.step:SetText(("Up next: %s, %d steps. Click to start."):format(goal, P.OpenSteps(nxt)))
+    else
+      card.step:SetText(("Every step is done. Tell %s your next goal, or press Line up next on the Plans tab."):format(ns.AppName()))
+    end
   else
     local leg = cur.leg or "Next step"
     if cur.travel then leg = leg .. ", " .. cur.travel end
@@ -427,11 +439,26 @@ local function drawPanel(plan, cur)
   panel:SetHeight(40 + math.max(shown, 1) * ROW_H)
 end
 
+function UI.Follow(plan)
+  P.SetActive(plan.id)
+  UI.Toast(("following %s."):format(plan.goal or "the next plan"))
+  UI.Refresh(true)
+end
+
 local lastStepId
 function UI.Refresh(repoint)
   if not card then return end
   card:SetShown(not ns.Settings or ns.Settings.On("card"))
   local plan, done, total = P.Evaluate()
+  -- Done: a plan the player asked for carries on by itself, with no reload.
+  if plan and total > 0 and done == total then
+    local nxt = P.Finished(plan)
+    if nxt then
+      UI.Toast(("%s is done. On to %s."):format(plan.goal or "That plan", nxt.goal or "the next plan"))
+      plan, done, total = P.Evaluate()
+      repoint = true
+    end
+  end
   local cur = UI.CurrentStep()
   closer = P.Closer(plan, cur)
   drawCard(plan, done or 0, total or 0, cur)

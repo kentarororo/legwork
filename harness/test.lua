@@ -429,7 +429,7 @@ do
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Ask("gear")
-  check("ask saved and synced", LegworkDB.asks[KEY].gear.t == 5000 and RELOADS == before + 1)
+  check("ask saved, no reload while nothing can answer it", LegworkDB.asks[KEY].gear.t == 5000 and RELOADS == before)
   check("ask pending until answered", ns.Window.Pending("gear") ~= nil)
   inbox.reports[KEY].gear.t = 5100
   check("answered when the report is newer", ns.Window.Pending("gear") == nil)
@@ -493,9 +493,9 @@ end
 -- 25. The Ask tab: a typed question is saved and synced, the window reopens on Ask after the
 -- reload with a note in chat, the card says a reply is waiting, and the reply shows in the tab.
 do
-  local inbox = { plans = {}, legwork = { connector = "0.6.1", app = "Claude" } }
+  local inbox = { plans = {}, legwork = { connector = "0.12.0", app = "Claude", auto = { via = "Claude Code", secs = 40 }, alive = 6990 } }
   local st = char({ now = 7000 })
-  local ns = boot(st, inbox, {})
+  local ns = boot(st, inbox, { ui = { } })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   ns.Window.Show("ask")
   local before = RELOADS
@@ -504,18 +504,15 @@ do
   local q = LegworkDB.asks[KEY].chat[1]
   check("question saved with its time", q.text == "What should I do next?" and q.t == 7000)
   check("window reopens on Ask", LegworkDB.ui.reopen == "ask")
-  check("note kept for after the reload, no check-Legwork chore", (LegworkDB.ui.notice or ""):find("Claude Code or an API key", 1, true) ~= nil and not (LegworkDB.ui.notice or ""):find("check Legwork", 1, true), LegworkDB.ui.notice)
+  check("reply loads by itself", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "chat")
   ns.Window.AskText("And gear?")
   check("two questions in one second get different times", LegworkDB.asks[KEY].chat[2].t == 7001)
-  -- The reload: the window opens itself on Ask and the note prints.
+  -- The reload: the window opens itself on Ask.
   local db = LegworkDB
+  MOCK.now = 7005
   local ns2 = boot(st, inbox, db)
-  local lines = {}
-  print = function(m) lines[#lines + 1] = tostring(m) end
-  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  print = say
+  ns2.fire("PLAYER_LOGIN")
   check("window open on Ask after reload", ns2.Window.IsShown() and ns2.Window.Tab() == "ask")
-  check("note printed after reload", table.concat(lines, "\n"):find("Question saved", 1, true) ~= nil)
   check("card says a reply is waiting", (LegworkBar.after:GetText() or ""):find("Question sent", 1, true) ~= nil, LegworkBar.after:GetText())
   check("sync button says Load reply", LegworkWindow.sync.label == "Load reply", LegworkWindow.sync.label)
   inbox.answers = { [KEY] = { { qt = 7000, q = "What should I do next?", a = "Hand in two quests in Orgrimmar, then go to the Barrens.", t = 7100 },
@@ -694,14 +691,23 @@ do
   -- Switched off in Settings: says to ask the app instead, never "check Legwork".
   local n6 = boot(char({ now = 9100 }), { plans = {}, legwork = { connector = "0.9.0", app = "Claude", auto = { via = "Claude Code" } } }, { settings = { autoanswer = false } })
   n6.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local said = {}
+  print = function(m) said[#said + 1] = tostring(m) end
+  local r6 = RELOADS
   n6.Window.AskText("hello")
-  check("auto off: says ask Claude instead", (LegworkDB.ui.notice or ""):find("ask Claude instead", 1, true) ~= nil and LegworkDB.ui.autoload == nil, LegworkDB.ui.notice)
+  print = say
+  check("auto off: says ask Claude directly, no reload", table.concat(said, " "):find("ask Claude directly", 1, true) ~= nil and LegworkDB.ui.autoload == nil and RELOADS == r6, table.concat(said, " "))
   -- No Claude Code or API key: the buttons still answer and load by themselves; typed questions say why not.
   local n8 = boot(char({ now = 9150 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, {})
   n8.fire("PLAYER_LOGIN"); RUN_TIMERS()
   n8.Window.Ask("gold")
   check("buttons only: gold ask loads by itself", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "gold")
-  check("buttons only: card says what's happening, no chore", (n8.Window.Waiting() or "") == "Working out a gold plan.", n8.Window.Waiting())
+  check("buttons only: before the reload the card says it goes out with it", (n8.Window.Waiting() or "") == "Goes out with your next reload.", n8.Window.Waiting())
+  MOCK.now = 9152
+  local n8b = boot(char({ now = 9152 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, LegworkDB)
+  n8b.fire("PLAYER_LOGIN")
+  check("buttons only: after it, says what's happening, no chore", (n8b.Window.Waiting() or "") == "Working out a gold plan.", n8b.Window.Waiting())
+  n8 = n8b
   LegworkDB.ui.autoload = nil
   n8.Window.AskText("hello")
   check("buttons only: typed question isn't armed", LegworkDB.ui.autoload == nil)
@@ -742,6 +748,53 @@ do
   check("town step: ticks in the town", ns.Plan.IsDone(plan, { id = "go2", done = step.done }, true))
   check("zone step: ticks anywhere in the zone", ns.Plan.IsDone(plan, { id = "go3", done = { t = "zone", map = 1449, name = "Un'Goro Crater" } }, true))
   check("zone step without a name still works", ns.Plan.IsDone(plan, { id = "go4", done = { t = "zone", map = 1449 } }, true))
+end
+
+-- 34. Up next: a side plan waits while the card's plan has steps left; at "Done" a plan the player asked for
+-- carries on by itself, and the connector's own suggestion is offered on the card for one click. No reload.
+do
+  local cur = plan("main", 1000, { { id = "m1", text = "Hand in", done = { t = "quest_done", id = 200 } } })
+  local side = plan("up-next", 2000, { { id = "u1", text = "Next quest", done = { t = "quest_done", id = 300 } } }, { switch = false, auto = true })
+  local ns = boot(char({ now = 9600 }), { plans = { [KEY] = { cur, side } } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
+  local said = {}; local say0 = print
+  print = function(m) said[#said + 1] = tostring(m) end
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  print = say0
+  check("side plan doesn't take over", LegworkBar.goal:GetText() == "main", LegworkBar.goal:GetText())
+  check("and says it's ready", table.concat(said, " "):find("up-next is ready", 1, true) ~= nil, table.concat(said, " "))
+  -- The quest gets handed in: the card offers the suggestion instead of a dead end.
+  MOCK.completed = { 100, 200 }
+  ns.UI.Refresh()
+  check("done: card offers up next", (LegworkBar.step:GetText() or ""):find("Up next:", 1, true) ~= nil, LegworkBar.step:GetText())
+  check("done: suggestion doesn't start by itself", LegworkBar.goal:GetText() == "main")
+  local r0 = RELOADS
+  LegworkBar._scripts.OnClick(LegworkBar, "LeftButton")
+  check("click starts it, no reload", LegworkBar.goal:GetText() == "up-next" and RELOADS == r0, LegworkBar.goal:GetText())
+
+  -- A plan the player asked for (no switch flag) waiting behind: it carries on by itself at Done.
+  local a = plan("first", 1000, { { id = "f1", text = "Do it", done = { t = "quest_done", id = 400 } } })
+  local b = plan("second", 900, { { id = "s1", text = "Then this", done = { t = "quest_done", id = 500 } } })
+  local ns2 = boot(char({ now = 9700 }), { plans = { [KEY] = { a, b } } }, { active = { [KEY] = "first" }, seen = { [KEY] = 1000 } })
+  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  MOCK.completed = { 100, 400 }
+  ns2.UI.Refresh()
+  check("done: asked-for plan carries on", LegworkBar.goal:GetText() == "second", LegworkBar.goal:GetText())
+  -- Picking the finished plan again from the list doesn't bounce straight back.
+  ns2.Plan.SetActive("first"); ns2.UI.Refresh()
+  check("finished plan picked again stays", LegworkBar.goal:GetText() == "first", LegworkBar.goal:GetText())
+
+  -- A new plan the player asked for still replaces the one on the card.
+  local c = plan("asked", 3000, { { id = "c1", text = "New goal", done = { t = "quest_done", id = 600 } } })
+  local ns3 = boot(char({ now = 9800 }), { plans = { [KEY] = { cur, c } } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
+  ns3.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("asked-for plan takes over", LegworkBar.goal:GetText() == "asked", LegworkBar.goal:GetText())
+
+  -- Plans tab: Line up next asks the connector, which answers with no AI.
+  local ns4 = boot(char({ now = 9900 }), { plans = { [KEY] = { cur } }, legwork = { connector = "0.12.0", app = "Claude", auto = { buttons = true }, alive = 9890 } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
+  ns4.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns4.Window.Show("plans")
+  ns4.Window.AskTab()
+  check("line up next: asked and armed", LegworkDB.asks[KEY].upnext ~= nil and LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "upnext")
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

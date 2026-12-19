@@ -178,10 +178,14 @@ f:SetScript("OnEvent", function(self, event, ...)
     if ns.Window then ns.Window.BuildMinimap() end
     if ns.Arrow then ns.Arrow.Build() end
     -- A plan that arrived since last time becomes the active one.
+    -- A side plan (Up next, or one saved with switch false) waits while the plan on the card has steps left.
     local newest = P.Plans()[1]
-    if newest and P.IsNew(newest) then P.SetActive(newest.id) end
+    local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
     local plan, done, total = P.Evaluate()
-    if plan and P.IsNew(plan) then
+    if waits then
+      UI.Toast(("%s is ready. It's offered when this plan is done, or pick it on the Plans tab."):format(newest.goal or "A new plan"))
+      P.MarkSeen(newest)
+    elseif plan and P.IsNew(plan) then
       UI.Toast(("new plan, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done))
       P.MarkSeen(plan)
     end

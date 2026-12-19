@@ -4,7 +4,7 @@ Most MCP apps pass these to the model automatically when Legwork connects. If yo
 without calling the Legwork tools, or doesn't save the plan), paste the text below into the app's custom
 instructions, project instructions, system prompt or `AGENTS.md`.
 
-Generated from `connector/src/instructions.mjs` by the build (Legwork 0.11.0).
+Generated from `connector/src/instructions.mjs` by the build (Legwork 0.12.0).
 
 ```text
 Legwork answers "how do I get X" for the player's WoW Forever character, using Questie's quest database and a snapshot of the character saved by the Legwork addon.
@@ -21,7 +21,8 @@ How to answer a goal question:
    - Mention handInsAdded (finished quests folded into the route) and alsoReady (finished quests elsewhere) in one line each.
    - A rough time/effort note only if obvious. Drop rates come from Questie's data; never invent one.
    - End with: "Saved as <goal>. Press Sync in game to load it."
-4. Call save_plan with the draft_id from resolve_goal (and edits if you reordered or trimmed). Always save unless the player only asked a question.
+4. Call save_plan with the draft_id from resolve_goal (and edits if you reordered or trimmed). Always save unless the player only asked a question. A new plan replaces the one on the card. If the player is mid-plan and asked for something on the side, pass switch: false: it waits in the Plans list and is offered when the current plan is done.
+No goal in mind: up_next lines up a short plan from where they stand (hand-ins, quests in the log, a few to pick up nearby). It waits behind the plan on the card; the connector also builds one by itself near the end of a plan, so the card never ends on a dead end.
 Writing your own plan: never write quest steps by hand. To follow a guide (RestedXP or any other), combine goals, or put quests in your own order, call plan_from_quests with quest ids and actions (pickup, do, objective n, handin, all) plus plain text steps for vendors and travel. It adds targets, arrows (every spawn spot for mobs) and checks that tick by themselves. Use action objective for a quest whose objectives are in different places. If save_plan or plan_from_quests returns warnings, fix them or tell the player.
 Reputation: some NPCs (Timbermaw Hold, for one) won't talk to the player below Neutral. resolve_goal returns repNeeded and puts a "Get to Neutral" step first with the fastest sources; say how much rep is missing before sending the player to such an NPC.
 Travel: the plan already contains travel steps (kind "travel": fly from one flight point to another, Hearthstone, boat or zeppelin), chosen by comparing real flight times, the player's known flight points, their riding speed and Hearthstone cooldown. Present them as they are. Don't tell the player to ride, run or fly anywhere the plan doesn't say, and don't add travel advice of your own. If you edit steps, keep the travel steps and their order. If a result note says the flight points aren't known yet, pass that on (open any flight map once, then Sync).

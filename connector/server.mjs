@@ -141,7 +141,7 @@ server.registerTool('get_character', {
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
     role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
-    gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet (needs addon 0.5.0 and a Sync)',
+    gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet: press Sync in game once',
     recorded: { mobsLooted: Object.keys(ch.loot).length, professionsOpened: Object.keys(ch.recipes), bossKills: Object.keys(ch.bossKills).length },
     reputations: (ch.reps || []).filter(r => r && r.name && Number(r.value) !== 0).slice(0, 40).map(r => `${r.name}: ${standingName(Number(r.value) || 0)} (${Number(r.value) || 0})`),
     addonInstall: addonNote(),
@@ -155,7 +155,7 @@ function addonNote() {
   return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.`;
 }
 // Buttons and the Ask tab in the in-game window queue asks; the next AI turn answers them.
-const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps' };
+const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'from_here, then resolve_goal and save_plan', upnext: 'up_next' };
 function pendingAsks(ch) {
   const out = [];
   let inbox = {}; try { inbox = readInbox(ctx().p).inbox; } catch {}
@@ -164,7 +164,7 @@ function pendingAsks(ch) {
   const newestPlan = Math.max(0, ...plans.map(p => p.created || 0));
   for (const [k, a] of Object.entries(ch.asks || {})) {
     if (k === 'chat' || k === 'replan' || !a || !a.t) continue;
-    const answered = k === 'next' ? newestPlan : rep[k]?.t;
+    const answered = k === 'next' ? newestPlan : k === 'upnext' ? Math.max(plans.find(p => p.id === 'up-next')?.created || 0, rep[k]?.t || 0) : rep[k]?.t;
     if (answered && answered >= a.t) continue;
     out.push(`${k}${a.arg ? ` (${a.arg})` : ''}, asked ${ago(a.t)}: call ${ASK_TOOL[k] || k}`);
   }
@@ -449,7 +449,7 @@ server.registerTool('gold_plan', {
   return {
     character: `${ch.key}, level ${ch.level}`, prices: fresh.text, pricesStale: fresh.stale ? 'Prices are more than 3 days old: open the auction house, Full Scan in Auctionator, then Sync.' : undefined,
     sell, gather: gather?.map(({ center, zoneId, itemId, ...g }) => g), farm,
-    farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork 0.5.0 records what each mob drops as you loot. Farm a little, Sync, and ask again.' : undefined,
+    farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork records what each mob drops as you loot. Farm a little, Sync, and ask again.' : undefined,
     craft, craftNote: craft && !Object.keys(ch.recipes).length ? 'Open each profession window once in game, then Sync, so Legwork knows your recipes.' : undefined,
     draft_id: draft, shownInGame: 'Gold tab of the Legwork window after the next Sync.',
   };
@@ -612,8 +612,9 @@ server.registerTool('save_plan', {
   inputSchema: {
     draft_id: z.string().optional(), goal: z.string().optional().describe('Short title shown on the bar, e.g. "Onyxia attunement"'),
     steps: z.array(StepSchema).optional(), character: z.string().optional(),
+    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it becomes the plan on the card).'),
   },
-}, wrap(({ draft_id, goal, steps, character }) => {
+}, wrap(({ draft_id, goal, steps, character, switch: sw }) => {
   const s = ctx();
   const d = draft_id ? s.drafts.get(draft_id) : null;
   if (draft_id && !d) throw new Error(`Unknown draft_id ${draft_id}. Run resolve_goal again.`);
@@ -626,7 +627,7 @@ server.registerTool('save_plan', {
   const clean = list.map(cleanStep);
   list.splice(0, list.length, ...clean);
   const title = (goal || d?.goal || 'Plan').slice(0, 48);
-  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined };
   if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, items: d.src.items, edited: steps ? true : undefined };
   const r = storePlan(s, charKey, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, draftSteps: d?.steps?.length, edited: !!steps });
@@ -709,8 +710,9 @@ server.registerTool('plan_from_quests', {
     })).min(1),
     save: z.boolean().optional(),
     character: z.string().optional(),
+    switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it becomes the plan on the card).'),
   },
-}, wrap(({ goal, items, save, character }) => {
+}, wrap(({ goal, items, save, character, switch: sw }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
   const { list, skipped, check } = buildFromList(s, ch, items);
@@ -719,7 +721,7 @@ server.registerTool('plan_from_quests', {
     const draft = keepDraft({ goal: title, steps: list }, ch, { goal: title, kind: 'list', items: listSource(items) });
     return { draft_id: draft, steps: list.length, firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings };
   }
-  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: title, kind: 'list', items: listSource(items) } };
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined, src: { goal: title, kind: 'list', items: listSource(items) } };
   const r = storePlan(s, ch.key, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, fromList: items.length });
   return {
@@ -729,6 +731,56 @@ server.registerTool('plan_from_quests', {
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: 'Press Sync in game to load it.',
   };
+}));
+
+// ---------- Up next: a plan ready for when the current one ends ----------
+// Built by the connector itself (no AI): finished quests to hand in, quests already in the log, and a few
+// to pick up near the player. It waits in the plan list (switch false) and the card offers it at "Done".
+const UP_NEXT_ID = 'up-next';
+function upNextItems(s, ch) {
+  s.planner.use(ch);
+  const items = [];
+  const solo = id => { const q = s.planner.quest(id); return q && !s.planner.z.dungeon(q.zoneOrSort); };
+  const logQs = [...ch.log.values()].filter(q => q.id && solo(Number(q.id)));
+  for (const q of logQs.filter(q => q.complete)) items.push({ quest: Number(q.id), action: 'handin' });
+  const open = logQs.filter(q => !q.complete && (q.level || 0) <= ch.level + 2).sort((a, b) => (b.level || 0) - (a.level || 0));
+  for (const q of open.slice(0, 3)) items.push({ quest: Number(q.id), action: 'all' });
+  let near = []; try { near = s.planner.available(ch, { zone: ch.zone, limit: 8 }); } catch {}
+  for (const q of near.filter(q => !q.group).slice(0, Math.max(1, 4 - Math.min(open.length, 3)))) items.push({ quest: q.id, action: 'all' });
+  return items.slice(0, 8);
+}
+function upNextTitle(s, items) {
+  const handIns = items.filter(i => i.action === 'handin').length;
+  const first = items.find(i => i.action !== 'handin');
+  const name = first ? s.planner.quest(first.quest)?.name : null;
+  const more = items.filter(i => i.action !== 'handin').length - 1;
+  const t = name ? `Up next: ${name}${more > 0 ? ` +${more}` : ''}` : `Up next: hand in ${handIns} quest${handIns === 1 ? '' : 's'}`;
+  return t.slice(0, 48);
+}
+function buildUpNext(s, ch) {
+  const items = upNextItems(s, ch);
+  if (!items.length) throw new Error('Nothing to suggest from here: no finished quests, nothing in the log near your level, and nothing to pick up in this zone. Ask for a goal instead.');
+  // Quests that fail to build (missing from Questie) are dropped rather than failing the whole plan.
+  const ok = items.filter(it => { try { buildFromList(s, ch, [it]); return true; } catch { return false; } });
+  if (!ok.length) throw new Error('Nothing to suggest from here. Ask for a goal instead.');
+  const { list } = buildFromList(s, ch, ok);
+  const goal = upNextTitle(s, ok);
+  const plan = { id: UP_NEXT_ID, goal, created: Math.floor(Date.now() / 1000), steps: list, switch: false, auto: true, src: { goal, kind: 'list', items: listSource(ok) } };
+  storePlan(s, ch.key, plan);
+  appendLog(s.p, { e: 'up_next', steps: list.length, items: ok.length });
+  return plan;
+}
+
+server.registerTool('up_next', {
+  title: 'Line up the next plan',
+  description: 'Builds a short plan from where the player stands, with no goal needed: finished quests to hand in, quests already in the log, and a few to pick up in this zone. It is saved as "Up next" and waits: the current plan stays on the card, and the card offers this one when the current plan is done. The connector also does this by itself near the end of a plan. Use it for "what now" when the player has no goal in mind.',
+  inputSchema: { character: z.string().optional() },
+}, wrap(({ character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const plan = buildUpNext(s, ch);
+  return { startingPoint: standing(ch), saved: plan.goal, steps: plan.steps.length, firstSteps: plan.steps.slice(0, 6).map(x => x.text),
+    next: 'It shows as Up next on the card when the current plan is done (after the next Sync).' };
 }));
 
 server.registerTool('replan', {
@@ -947,7 +999,19 @@ function startAnswering() {
   const b = answerBackend();
   // Buttons are always answered while the app is open; typed questions need a backend.
   inboxMeta.auto = b ? { via: b.via } : { buttons: true };
+  inboxMeta.alive = Math.floor(Date.now() / 1000); inboxMeta.closed = 0;
   try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
+  // Heartbeat every minute, and "closed" when the app quits, so the game knows whether anyone is answering.
+  setInterval(() => { try { inboxMeta.alive = Math.floor(Date.now() / 1000); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {} }, 60 * 1000).unref?.();
+  const closing = () => {
+    try { inboxMeta.auto = null; inboxMeta.closed = Math.floor(Date.now() / 1000); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
+  };
+  let closed = false;
+  const bye = () => { if (closed) return; closed = true; closing(); };
+  process.once('exit', bye);
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { bye(); process.exit(0); });
+  process.stdin.once('end', () => { bye(); process.exit(0); });
+  process.stdin.once('close', () => { bye(); process.exit(0); });
   appendLog(s.p, { e: 'auto_start', via: b?.kind || 'none' });
   const tick = async (force) => {
     try {
