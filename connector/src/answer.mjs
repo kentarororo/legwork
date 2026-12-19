@@ -70,12 +70,18 @@ Call from_here first. Then pick one goal that fits where they stand (hand in fin
 const SYSTEM = 'You answer World of Warcraft questions for the Legwork addon, using only the Legwork tools. Be concrete: names, places, levels. No markdown in anything the player sees.';
 
 // ---------- Claude Code ----------
-function runClaude(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, spawnFn = spawn }) {
+// Older Claude Code versions don't know --tools; then it runs again without it (no built-in tool is allowed anyway).
+async function runClaude(bin, prompt, o) {
+  const r = await runClaudeOnce(bin, prompt, o, true);
+  if (!r.ok && /unknown option|--tools/i.test(r.error || '')) return runClaudeOnce(bin, prompt, o, false);
+  return r;
+}
+function runClaudeOnce(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, spawnFn = spawn }, tools) {
   const childEnv = { LEGWORK_CHILD: '1', LEGWORK_WOW_PATH: game, LEGWORK_NO_ADDON_INSTALL: '1', LEGWORK_NO_UPDATE_CHECK: '1' };
   // Claude desktop runs extensions with its own Node (Electron in Node mode); the child needs the same switch.
   if (env.ELECTRON_RUN_AS_NODE) childEnv.ELECTRON_RUN_AS_NODE = env.ELECTRON_RUN_AS_NODE;
   const mcp = JSON.stringify({ mcpServers: { legwork: { command: process.execPath, args: [serverPath], env: childEnv } } });
-  const args = ['-p', prompt, '--mcp-config', mcp, '--strict-mcp-config', '--tools', '', '--allowedTools', 'mcp__legwork',
+  const args = ['-p', prompt, '--mcp-config', mcp, '--strict-mcp-config', ...(tools ? ['--tools', ''] : []), '--allowedTools', 'mcp__legwork',
     '--output-format', 'json', '--no-session-persistence', '--append-system-prompt', SYSTEM];
   const e = { ...env };
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT']) delete e[k]; // not a nested session
@@ -93,6 +99,7 @@ function runClaude(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, spaw
       let j = null; try { j = JSON.parse(out.trim().split('\n').pop()); } catch {}
       if (j && !j.is_error) return finish({ ok: true, text: String(j.result || ''), cost: j.total_cost_usd });
       const msg = (j?.result || err || out || `exit ${code}`).toString().trim().split('\n').slice(-2).join(' ');
+      if (/unknown option/i.test(msg)) return finish({ ok: false, error: msg.slice(0, 200) });
       finish({ ok: false, error: /log ?in|auth|credential|sign/i.test(msg) ? 'Claude Code is not signed in. Open a terminal, run claude once and sign in.' : msg.slice(0, 200) });
     });
   });
