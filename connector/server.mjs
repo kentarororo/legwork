@@ -10,7 +10,7 @@ import { INSTRUCTIONS } from './src/instructions.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
-import { findGameDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
+import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
@@ -728,6 +728,7 @@ server.registerTool('plan_from_quests', {
 // Saved straight onto the card: no draft, no planning questions.
 // Read every time: loadOneForAll keeps its own cache keyed to the .toc's date, so installing or
 // updating OneForAll while the app runs is picked up (0.14.0 remembered "not installed" forever).
+const OFA_URL = 'https://www.curseforge.com/wow/addons/oneforall-forever';
 function oneForAll(s) {
   try { s.ofa = loadOneForAll(s.addonsDir); s.ofaError = undefined; } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); }
   return s.ofa;
@@ -769,7 +770,7 @@ function runGuide(goal, ch, sw) {
 
 server.registerTool('guide', {
   title: 'Guide me to a goal',
-  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step straight onto the Legwork card: every quest step gets its target, arrow and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find).',
+  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step straight onto the Legwork card: every quest step gets its target, arrow and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find). Needs OneForAll - Forever installed (required, like Questie): when the result has missing, tell the player to install it and stop.',
   inputSchema: {
     goal: z.string().describe('What the player wants, in their words, e.g. "Onyxia attunement", "Scholomance key", "Summon Warhorse", "Rhok\'delar"'),
     character: z.string().optional(),
@@ -778,14 +779,20 @@ server.registerTool('guide', {
 }, wrap(({ goal, character, switch: sw }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
+  // OneForAll is required (with Questie): Guide me doesn't run on Questie alone.
+  if (!oneForAll(s)) return {
+    found: false, missing: 'OneForAll - Forever',
+    error: s.ofaError ? `Couldn't read OneForAll: ${s.ofaError}` : 'OneForAll - Forever is not installed. Legwork needs it (with Questie) for Guide me.',
+    next: `Tell the player to install "OneForAll - Forever" by Smoergi from CurseForge (${OFA_URL}), restart the game and press Sync, then ask again. Don't build this guide another way.`,
+  };
   const r = runGuide(goal, ch, sw);
   if (r) return { startingPoint: standing(ch), ...r, next: 'Press Sync in game to load it.' };
   const ofa = oneForAll(s);
   return {
     found: false, startingPoint: standing(ch),
-    oneForAll: ofa ? `OneForAll ${ofa.version} has no guide for "${goal}".` : 'OneForAll is not installed, so only Questie was checked.',
+    oneForAll: `OneForAll ${ofa.version} has no guide for "${goal}".`,
     next: 'Search the web for the steps (Wowhead or a guide site), then build the plan with plan_from_quests using quest ids from find. Tell the player where the steps came from.',
-    oneForAllGuides: ofa ? guideList(ofa, ch, s.db).slice(0, 40) : undefined,
+    oneForAllGuides: guideList(ofa, ch, s.db).slice(0, 40),
   };
 }));
 
@@ -899,7 +906,7 @@ server.registerTool('doctor', {
     // The guide sources, each found / loaded / failed.
     const ofa = oneForAll(s);
     r.oneForAll = s.ofaError ? `FAILED to read: ${s.ofaError}`
-      : !ofa ? 'not installed: Guide me then uses Questie only (OneForAll on CurseForge adds hand-checked attunement, key and class quest guides)'
+      : !ofa ? `MISSING (required): install "OneForAll - Forever" by Smoergi from CurseForge (${OFA_URL}), then restart the game. Guide me won't run without it.`
       : ofa.failed.length ? `loaded ${ofa.version}, but ${ofa.failed.length} file(s) failed: ${ofa.failed.join(', ')}`
       : `loaded ${ofa.version}: ${guideList(ofa, { faction: 'Horde', classFile: '' }, s.db).length}+ guides`;
     r.questie = r.questieData.startsWith('ok') ? `loaded (${r.questieData.slice(4)})` : r.questieData;
@@ -990,7 +997,8 @@ server.server.oninitialized = () => {
 // No AI and no other program; the plan shows after the player's next Sync.
 function startGuideWatch() {
   if (watcher) return;
-  let s; try { s = ctx(); } catch { return; }
+  // Questie not installed yet: look again every minute, so installing it needs no app restart.
+  let s; try { s = ctx(); } catch { setTimeout(() => startGuideWatch(), 60000).unref?.(); return; }
   watcher = createGuideWatch({
     readDB: () => readLegworkDB(s.game),
     loadCharacter: () => loadCharacter(s.game),
@@ -1014,15 +1022,20 @@ function startGuideWatch() {
 await server.connect(new StdioServerTransport());
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
 // restart), put back plans an update or reinstall lost, and install the addon that came with this version.
+// Works before Questie is installed too: then only the addon and the inbox go in, and the rest waits.
 try {
-  const s = ctx();
-  ensureInboxAddon(s.p);
-  readInbox(s.p); // restores lost plans from the backup
-  const a = installAddon(s.p, path.join(HERE, 'addon'));
-  s.addon = a;
-  if (a.updated) {
-    inboxMeta.addonUpdated = a.to;
-    const { inbox } = readInbox(s.p); writeInbox(s.p, inbox);
-    appendLog(s.p, { e: 'addon_installed', from: a.from, to: a.to });
+  let s = null; try { s = ctx(); } catch {}
+  const game = s ? s.game : findForeverDir(cfgPath);
+  if (game) {
+    const p = s ? s.p : paths(game);
+    ensureInboxAddon(p);
+    readInbox(p); // restores lost plans from the backup
+    const a = installAddon(p, path.join(HERE, 'addon'));
+    if (s) s.addon = a;
+    if (a.updated) {
+      inboxMeta.addonUpdated = a.to;
+      const { inbox } = readInbox(p); writeInbox(p, inbox);
+      appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
+    }
   }
 } catch {}

@@ -63,12 +63,30 @@ local function refreshSoon()
   C_Timer.After(0.5, function() pending = false; UI.Refresh() end)
 end
 
--- What Legwork needs from other addons. QuestieDB is required: the connector reads its quest
--- data from the AddOns folder (it can stay switched off in game). Everything else is optional.
+-- What Legwork needs from other addons. Two are required: the connector reads Questie's quest data
+-- and OneForAll's guides from the AddOns folder (both can stay switched off in game). Legwork says so at
+-- every login until they're installed, the card shows it, and Guide me waits for them.
 local L = "|cffffd14dLegwork:|r "
+ns.REQUIRED = {
+  { "QuestieDB", "Questie", "Install Questie from CurseForge (QuestieDB comes with it)", "quest, NPC and drop data for every plan" },
+  { "OneForAll", "OneForAll - Forever", "Install OneForAll - Forever by Smoergi from CurseForge", "the hand-checked guides Guide me builds from" },
+}
+-- The required addons that aren't installed, as display names (empty when all are there).
+function ns.MissingRequired()
+  local out = {}
+  for _, r in ipairs(ns.REQUIRED) do
+    if C.AddonState(r[1]) == "missing" then out[#out + 1] = r[2] end
+  end
+  return out
+end
+-- One line for the card and the Guide tab, or nil when nothing is missing.
+function ns.MissingLine()
+  local m = ns.MissingRequired()
+  if #m == 0 then return nil end
+  return ("Legwork needs %s. Install %s from CurseForge, then restart the game."):format(table.concat(m, " and "), #m > 1 and "them" or "it")
+end
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
-  { "OneForAll", "OneForAll", "hand-checked attunement, key and class quest guides for Guide me (the connector reads its files)" },
   { "Auctionator", "Auctionator", "auction prices for gold, farming and profession plans (do a Full Scan now and then)" },
   { "Polestar_ItemDB", "Polestar", "item stats, so gear upgrades are complete without a second Sync" },
   { "RXPGuides", "RestedXP", "real flight times for travel steps" },
@@ -77,19 +95,14 @@ local FIGHT = { "BigWigs", "DBM-Core" }
 function ns.CheckDeps(always)
   local db = C.AddonState("QuestieDB")
   local out = {}
-  if not always and Set and not Set.On("deps") then db = db == "missing" and "skip" or db end
-  if db == "skip" then
-  elseif db == "missing" then
-    out[#out + 1] = "|cffff6060QuestieDB is missing.|r Legwork plans from its quest data. " ..
-      "Install Questie from CurseForge (QuestieDB comes with it) and restart the game. Questie itself can stay switched off."
-  elseif always then
-    out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
-  end
-  -- Guide me without OneForAll only has Questie's chains: say so at login, once a week.
-  local week = math.floor(time() / (7 * 86400))
-  if not always and Set.On("deps") and C.AddonState("OneForAll") == "missing" and LegworkDB.ofaNote ~= week then
-    LegworkDB.ofaNote = week
-    out[#out + 1] = "Guide me works best with OneForAll installed (CurseForge): it adds hand-checked attunement, key and class quest guides."
+  -- Required: said at every login while missing (the Settings switch can't silence these).
+  for _, r in ipairs(ns.REQUIRED) do
+    local st = C.AddonState(r[1])
+    if st == "missing" then
+      out[#out + 1] = ("|cffff6060%s is missing.|r Legwork needs it for %s. %s and restart the game. It can stay switched off in game."):format(r[2], r[4], r[3])
+    elseif always then
+      out[#out + 1] = ("%s %s (required). It's fine switched off."):format(r[2], st)
+    end
   end
   if always then
     for _, o in ipairs(OPTIONAL) do

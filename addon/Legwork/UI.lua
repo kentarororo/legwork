@@ -377,8 +377,11 @@ local function drawCard(plan, done, total, cur)
   end
   local line
   local waiting = ns.Window and ns.Window.Waiting and ns.Window.Waiting()
+  local missing = ns.MissingLine and ns.MissingLine()
   if ns.Restart and ns.Restart() then
     line = "|cffff6060Legwork updated: quit and restart the game.|r"
+  elseif missing then
+    line = "|cffff6060" .. missing .. "|r"
   elseif waiting then
     line = "|cffffd14d" .. waiting .. "|r"
   elseif closer then
@@ -481,12 +484,15 @@ end
 
 -- What the empty card says, depending on how far setup has got.
 function UI.Setup()
+  if ns.MissingLine and ns.MissingLine() then return "Install the addons Legwork needs" end
   if C.AddonState and C.AddonState("Legwork_Inbox") == "missing" then return "Restart the game" end
   if not LegworkDB.lastSync then return "Sync once" end
   return "No plan yet"
 end
 function UI.SetupHelp()
   local app = ns.AppName()
+  local missing = ns.MissingLine and ns.MissingLine()
+  if missing then return missing end
   if C.AddonState and C.AddonState("Legwork_Inbox") == "missing" then
     return "Quit and start the game once (a reload isn't enough), so Legwork can load plans."
   end

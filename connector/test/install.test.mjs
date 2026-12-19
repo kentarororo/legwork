@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { findGameDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
+import { findGameDir, findForeverDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon } from '../src/inbox.mjs';
 import { parseAssignments } from '../src/lua.mjs';
 import { VERSION } from '../src/version.mjs';
@@ -131,4 +131,24 @@ test('the inbox write retries a rename Windows refuses for a moment', () => {
   try { writeInbox(p, { plans: { 'Hunter-Realm': [{ id: 'x', goal: 'X', steps: [] }] } }); }
   finally { fs.renameSync = real; }
   assert.equal(readInbox(p).inbox.plans['Hunter-Realm'][0].id, 'x');
+});
+
+test('a first install puts the addon in place before Questie is installed', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-'));
+  const wow = path.join(root, 'World of Warcraft');
+  fs.mkdirSync(path.join(wow, '_forever_'), { recursive: true });
+  assert.throws(() => findGameDir(wow, { defaults: [] }));
+  const game = findForeverDir(wow, { defaults: [] });
+  assert.equal(game, path.join(wow, '_forever_'));
+  const p = paths(game);
+  const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-b-'));
+  fs.mkdirSync(path.join(bundled, 'Legwork'));
+  fs.writeFileSync(path.join(bundled, 'Legwork', 'Legwork.toc'), `## Version: ${VERSION}\n`);
+  ensureInboxAddon(p);
+  const a = installAddon(p, bundled);
+  assert.equal(a.updated, true);
+  assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork', 'Legwork.toc')));
+  assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Legwork_Inbox.toc')));
+  // No Forever folder at all: nothing is made.
+  assert.equal(findForeverDir(path.join(root, 'nothing'), { defaults: [] }), null);
 });

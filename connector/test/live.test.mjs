@@ -133,6 +133,11 @@ test('Gear, gold and dungeon tools still answer in Claude; an old Gear tab ask i
     if (!pole) assert.match(inbox, /\blookup = \{/);
     const doc = await call('doctor');
     assert.match(doc.optionalAddons.Auctionator, /not installed/);
+    assert.match(doc.oneForAll, /^MISSING \(required\)/);
+    const noOfa = await call('guide', { goal: 'Onyxia attunement' });
+    assert.equal(noOfa.found, false);
+    assert.equal(noOfa.missing, 'OneForAll - Forever');
+    assert.match(noOfa.next, /oneforall-forever/);
     assert.match(doc.prices, /Realm Horde/);
   } finally { await client.close(); }
 });

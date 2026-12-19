@@ -19,61 +19,57 @@ Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, 
 
 ![How it works](docs/img/how.png)
 
-## Install (about 10 minutes)
+## Install (about 5 minutes, three steps)
 
-### Step 1. Install the addons Legwork builds on
+![Install in three steps](docs/img/install.png)
+
+### 1. Get Questie and OneForAll - Forever
+
+Both are required, and both can stay switched off in game. In the CurseForge app, search for each and click **Install**, or download them here: [**Questie**](https://www.curseforge.com/wow/addons/questie) and [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever).
+
+### 2. Add Legwork to Claude
+
+1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb). It's the only file you need.
+2. In Claude desktop (Windows or Mac), open **Settings > Extensions**. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.)
+3. **Drag `legwork.mcpb` onto that page** and click **Install**. On Windows, don't double-click the file: Windows doesn't know to open it with Claude. If your browser saved it as `legwork.mcpb.zip`, rename it to `legwork.mcpb` first.
+4. The first time Claude uses a Legwork tool it asks for permission: choose **Always allow**.
+
+That's the whole install. Legwork finds the game in the usual folder and puts its addon into your AddOns folder by itself. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
+
+Using ChatGPT, Codex, Gemini, Cursor or another MCP app? Follow [these steps](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead; the addon goes in by itself there too.
+
+### 3. Start WoW and press Sync
+
+1. Start the game with Claude open (if WoW was already running, quit and start it again: it only finds new addons at startup).
+2. Log in. The Legwork card is near the top of the screen. Click its **round arrow** (Sync) once so Legwork can see your character.
+3. Get your first guide: press **Menu** on the card, type a goal on the **Guide** tab ("Onyxia attunement") and press Enter. A few seconds later, click the round arrow again. Or ask Claude *"Use Legwork: what should I do next?"* and then click the round arrow.
+
+Something missing? The card says what to install, Legwork says so in chat at login, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
+
+**Updating:** Legwork tells you in game when a new version is out. Drag the new `legwork.mcpb` onto Claude's Extensions page as before (or switch on **Download updates by itself** in Settings), then restart the game once. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
+
+### Other addons Legwork works with
 
 | Addon | Needed? | What Legwork uses it for |
 | --- | --- | --- |
-| [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data, read from your AddOns folder. Questie itself can stay switched off in game. Without it Legwork can't plan anything. |
-| **OneForAll** (by Smoergi) | Recommended | Its guides (dungeon keys, attunements, class quests, special quest chains) become Legwork plans with one press of **Guide me**. Without it, guides come from Questie's quest data. |
+| [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data for every plan, read from your AddOns folder. |
+| [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
 | [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away (without it, Legwork asks the game at your next Sync). Legwork works alongside Polestar's own guides: while you follow one of them, Polestar's arrow leads. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
 | [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
 
-Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork, and none of them needs to be switched on in game. In game, **`/lw check`** says which ones it found.
 
-### Step 2. Download two files
+Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork.
 
-- [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip): the in-game addon
-- [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb): the connector your AI app talks to
+<details><summary>Installing the addon by hand (only if the extension can't reach your AddOns folder)</summary>
 
-### Step 3. Put the addon in WoW
-
-Unzip `Legwork-addon.zip`. Move the `Legwork` folder into your Forever AddOns folder (next to `Questie`). From 0.8.0 the connector also puts the matching addon in place by itself when it starts, so after this first install you only update the connector:
+Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into your Forever AddOns folder, next to `Questie`:
 
 - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
 
-### Step 4. Add the connector to your AI app
-
-**Claude desktop (Windows or Mac):**
-
-1. Open Claude desktop and go to **Settings > Extensions**.
-   No Extensions row? Go to **Settings > Desktop app** and click **Manage** next to **Extensions**.
-2. **Drag `legwork.mcpb` from your Downloads folder onto that page.**
-3. Click **Install**, then confirm.
-4. The first time Claude uses a Legwork tool it asks for permission: choose **Always allow**, so it doesn't ask on every step.
-
-> **Windows: don't double-click the file.** Windows usually doesn't know to open `.mcpb` files with Claude, so nothing happens. Drag it onto the Extensions page instead. If your browser saved it as `legwork.mcpb.zip`, rename it to `legwork.mcpb` first.
-
-It finds the game by itself in the usual install folder. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
-
-**ChatGPT, Codex, Gemini, Cursor or any other MCP app:** follow [these steps](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead.
-
-### Step 5. First run
-
-1. **Restart the game** (WoW only finds new addon folders at startup, and the connector has just made one for your plans). Check Legwork is ticked in the AddOns list.
-2. Log in and click the **round arrow** on the Legwork card (or type `/lw sync`). This saves your character so the connector can see it.
-3. Get your first guide, either way:
-   - **In game:** press **Menu** on the card, type a goal on the **Guide** tab ("Onyxia attunement") and press Enter. A few seconds later, click the round arrow again.
-   - **In your AI app:** ask *"Use Legwork: what should I do next?"*, then click the round arrow again.
-4. The plan is on the card, with the arrow on the first step.
-
-Something missing? Legwork says so in chat at login, and `/lw check` shows what it found. Stuck? Ask your AI to *"run the Legwork doctor"*, or see the [full guide with troubleshooting](docs/GUIDE.md).
-
-**Updating:** replace the `Legwork` folder, then `/reload` (or restart the game if the update says so). Your plans live in `Legwork_Inbox`, which the zip never touches, and a backup is kept in `WTF/Legwork-plans.json`. If plans ever go missing, the extension puts them back.
+</details>
 
 ## Use it with ChatGPT, Codex, Gemini or any MCP app
 
@@ -241,14 +237,14 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Updates and missing addons
 
-- **Missing addons:** at login Legwork warns in chat if QuestieDB is missing; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
+- **Missing addons:** at every login Legwork warns in chat if Questie or OneForAll - Forever is missing, and the card says what to install; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
 - **New versions:** once a day the connector asks GitHub for Legwork's newest version number, and Legwork tells you in game when there's a newer one. From 0.14.1 it only tells you: download the new `legwork.mcpb` and drag it onto Claude's Extensions page as before. Switch on **Download updates by itself** in Settings and the connector downloads it for you instead, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows) and runs it the next time your AI app starts; if a new version fails to start twice, the one you installed runs again. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
 - **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the card says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, downloading updates by itself (off unless you switch it on), the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, downloading updates by itself (off unless you switch it on) and the minimap button. The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -321,6 +317,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.14.2** (19 Dec 2026): OneForAll - Forever is required, like Questie. Until both are installed, Legwork warns in chat at every login (no switch silences it), the card says what to install, and Guide me (in game and in your AI app) asks you to install it instead of building a weaker guide. Plans you already have keep running. Clearer README and guide, with new pictures.
 - **0.14.1** (19 Dec 2026), from a ten-reviewer audit: Legwork no longer answers questions inside the game. The Ask tab, the timed reloads (the game only reloads from a click, so they never fired), the heartbeat, the Claude Code runner and the API key are gone; ask your AI app, then press Sync. Guide me stays and needs no AI. Ticking fixes: vendor and trainer steps tick when you open the window, for the step on your card only; one flight ticks one flight step; boss steps tick on the game's encounter events instead of the combat log, which Forever blocks for addons. The target button's macro stays under 255 characters and marks with the game's own /tm (solo or leading: skull; in a party: only an unmarked mob; in a raid: none unless you lead or assist). Quest state is read by quest ID; hidden positions count as unknown. OneForAll's files run in a locked-down sandbox, and Guide me understands more names ("dm key", "dalaran sewer key"), follows one race's chain for class quests, keeps OneForAll's notes and adds "Reach level N" steps. Updates are notify-only unless you switch on downloading. With Polestar, its arrow leads while you follow one of its guides. On the four maps Forever redrew, the arrow stays off instead of pointing at the wrong spot. Licence changed to GPL-3.0-only.
 - **0.14.0** (19 Dec 2026), rebuilt around OneForAll after playtesting: one way in, **Guide me**. Type a goal on the Guide tab (or `/lw guide <goal>`, or ask your AI app) and the connector builds the steps from OneForAll's guides (dungeon keys, attunements, class quests, special chains), then Questie, with no AI; if neither knows it, your AI app searches online. The Gear, Gold and Dungeon tabs and Up next are gone from the game (your AI app still answers those). Sell, buy, repair and train steps point at the nearest vendor or your class trainer and tick when you close its window; flight steps tick the moment you take off, including plain "Fly to" steps in plans saved by older versions; the arrow shows on every step, pointing at the next place when a step has none.
 

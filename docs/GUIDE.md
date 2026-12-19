@@ -7,31 +7,28 @@ About 10 minutes. You need **World of Warcraft: Forever** and one AI app from st
 > | Addon | Needed? | Why |
 > | --- | --- | --- |
 > | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
-> | **OneForAll** (by Smoergi) | Recommended | Its guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. Without it, guides come from Questie's quest data. |
+> | [OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. It can stay switched off in game. |
 > | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
 > | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats for gear upgrades. Legwork steps aside while you follow a Polestar guide, so only one arrow shows. |
 > | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
 > | [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings (Legwork plans the dungeon route, not the fight). |
 >
-> Legwork checks at login and tells you in chat if one is missing. Type `/lw check` any time to see what it found.
+> Until both required addons are installed, Legwork tells you in chat at every login, the card shows what's missing, and Guide me won't run. Type `/lw check` any time to see what it found.
 
 
 ![How it works](img/how.png)
 
+![Install in three steps](img/install.png)
+
 ## 1. Download
 
-Click to download (both files are also in [`dist/`](../dist)):
+Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb) (also in [`dist/`](../dist)). It's the connector your AI app talks to, and it carries the in-game addon.
 
-- [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip): the in-game addon
-- [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb): the connector your AI app talks to
+## 2. The addon goes in by itself
 
-## 2. Install the addon
+When your AI app starts Legwork (right after you install it in step 3), Legwork finds your Forever folder and puts the `Legwork` addon into its AddOns folder, plus `Legwork_Inbox`, where your plans live. It does that again with every update. Nothing to unzip.
 
-1. Unzip `Legwork-addon.zip`. You get a folder called `Legwork`.
-2. Move it into your Forever AddOns folder, next to `Questie` and `QuestieDB`:
-   - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
-   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
-3. Updating? Replace the old `Legwork` folder. Leave `Legwork_Inbox` alone: that's where your plans live (there's a backup too).
+Only if your game is somewhere unusual and you'd rather not set the folder in step 3: download [Legwork-addon.zip](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into `_forever_/Interface/AddOns/`, next to `Questie`.
 
 ## 3. Connect your AI app
 
@@ -83,7 +80,7 @@ Where to put that, by app:
 
 ## 4. First Sync
 
-1. **Restart the game** (WoW only notices new addon folders at startup). Check Legwork is ticked in the AddOns list on the character screen.
+1. **Start the game with your AI app open** (if WoW was running, quit and start it again: it only notices new addon folders at startup). Check Legwork is ticked in the AddOns list on the character screen.
 2. Log in. You'll see the Legwork card near the top of the screen.
 3. Click the **round arrow** on the card (or type `/lw sync`). The screen reloads once. Your character is now saved for the connector.
 
@@ -142,11 +139,12 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 | --- | --- |
 | Double-clicking `legwork.mcpb` does nothing, or Windows asks which app to open it with | Drag it onto Claude's **Extensions** page instead (step 3). If your browser saved it as `legwork.zip` or `legwork.mcpb.zip`, rename it back to `legwork.mcpb` first. |
 | "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
-| In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
+| In game: "Questie is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
 | The target icon doesn't appear | The current step has no NPC or mob to target (travel and "reach level" steps don't). It also can't change during combat; it updates when combat ends. |
 | No arrow | The arrow is off on the Settings tab, you're in a dungeon (addons get no position there), you're following a Polestar guide (its arrow leads), or the step is in Mulgore, Eastern Plaguelands, Redridge or Stormwind (maps Forever redrew, not converted yet). |
-| Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. Install OneForAll for the most guides. |
+| Card or Guide tab says "Legwork needs OneForAll - Forever" (or Questie) | Install it from CurseForge (links above), then quit and start the game. It can stay switched off in game. |
+| Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but nothing on the card | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
 | Card says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |
 | No card in game | Restart the game fully, and tick Legwork in the AddOns list. |

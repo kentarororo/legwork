@@ -43,6 +43,22 @@ export function findGameDir(wowPath, { platform = process.platform, defaults } =
   throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Set your World of Warcraft folder in the Legwork extension settings, and make sure Questie is installed for Forever (it brings the QuestieDB folder Legwork reads; Questie can stay switched off in game).`);
 }
 
+// The Forever folder even before Questie is installed, so a first install can put the Legwork addon in
+// place straight away: the Questie folder if there is one, else a _forever_ folder (its AddOns folder is
+// made if the game hasn't made it yet). Returns null when there's no Forever install to be found.
+export function findForeverDir(wowPath, { platform = process.platform, defaults } = {}) {
+  try { return findGameDir(wowPath, { platform, defaults }); } catch {}
+  const setting = cleanSetting(wowPath);
+  for (const c of [setting, ...(defaults || defaultWowPaths(platform))].filter(Boolean)) {
+    const p = path.resolve(c);
+    for (const d of [p, path.join(p, '_forever_'), path.dirname(p)]) {
+      if (!/forever/i.test(path.basename(d)) || !fs.existsSync(d)) continue;
+      try { fs.mkdirSync(path.join(d, 'Interface', 'AddOns'), { recursive: true }); return d; } catch {}
+    }
+  }
+  return null;
+}
+
 export function paths(gameDir) {
   return {
     game: gameDir,

@@ -182,16 +182,19 @@ do
   local st = char(); st.addons = { TomTom = "missing" }  -- neither installed
   local ns = boot(st, nil, nil); capture()
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("warns QuestieDB missing", has("QuestieDB is missing"))
+  check("warns Questie missing", has("Questie is missing") and has("OneForAll - Forever is missing"))
   check("no daily TomTom tip: the arrow is Legwork's own", not has("TomTom"))
   capture(); ns.CheckDeps(false)
   check("TomTom tip not repeated same day", not has("TomTom"))
-  check("QuestieDB warning repeats", has("QuestieDB is missing"))
-  st.addons = { QuestieDB = "installed", TomTom = "loaded" }
+  check("required-addon warning repeats", has("Questie is missing"))
+  check("card: says what to install", LegworkBar.leg:GetText() == "Install the addons Legwork needs"
+    and LegworkBar.step:GetText():find("Questie and OneForAll - Forever", 1, true) ~= nil, LegworkBar.step:GetText())
+  check("Guide me waits for the required addons", ns.Window.Guide("onyxia attunement") == false)
+  st.addons = { QuestieDB = "installed", OneForAll = "installed", TomTom = "loaded" }
   capture(); ns.CheckDeps(false)
   check("silent when all present", #lines == 0, #lines)
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check lists QuestieDB, never TomTom", has("QuestieDB installed") and not has("TomTom"))
+  check("/lw check lists the required addons, never TomTom", has("Questie installed (required)") and has("OneForAll - Forever installed (required)") and not has("TomTom"))
   print = say
 end
 
@@ -539,7 +542,7 @@ end
 
 -- 26. A new inbox folder needs a game restart: the empty card says so.
 do
-  local st = char(); st.addons = { QuestieDB = "installed", TomTom = "loaded" }
+  local st = char(); st.addons = { QuestieDB = "installed", OneForAll = "installed", TomTom = "loaded" }
   local ns = boot(st, nil, { lastSync = 5 })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("card asks for a restart when the inbox addon isn't loaded", LegworkBar.leg:GetText() == "Restart the game", LegworkBar.leg:GetText())
@@ -1046,7 +1049,7 @@ do
   check("without Polestar, Legwork's arrow always", not n2.PolestarLeads())
 end
 
--- 43. /lw check: OneForAll and Polestar's API; a login note when OneForAll is missing, once a week.
+-- 43. /lw check: OneForAll (required) and Polestar's API; a login warning while OneForAll is missing.
 do
   local st = char({ now = 10600 }); st.addons = { QuestieDB = "installed", OneForAll = "missing", Polestar = "loaded" }
   Polestar = { API = { version = 1 }, On = function() return 1 end }
@@ -1061,10 +1064,10 @@ do
   print = say
   local all = table.concat(lines, "\n")
   Polestar = nil
-  check("login: OneForAll note", login:find("works best with OneForAll", 1, true) ~= nil, login)
-  check("login: the note once a week", not again:find("OneForAll", 1, true))
+  check("login: OneForAll is required", login:find("OneForAll - Forever is missing", 1, true) ~= nil, login)
+  check("login: said again at every check", again:find("OneForAll - Forever is missing", 1, true) ~= nil)
   check("/lw check: Polestar API found", all:find("Polestar: API v1 found", 1, true) ~= nil, all)
-  check("/lw check: OneForAll listed", all:find("OneForAll: not installed", 1, true) ~= nil)
+  check("/lw check: OneForAll listed as missing", all:find("OneForAll - Forever is missing", 1, true) ~= nil)
 end
 
 -- 44. Maps Forever moved (Mulgore and three more): guide points there count as unknown until converted.
@@ -1087,6 +1090,20 @@ do
   ns.fire("MERCHANT_SHOW")
   local p = ns.Plan.Active()
   check("moved map: a vendor still ticks (distance unknown, not failed)", p.steps[1]._done and ns.UI.CurrentStep().id == "mul", ns.UI.CurrentStep().id)
+end
+
+-- 45. A plan keeps running without a required addon, but the card says what to install.
+do
+  local inbox = { version = 1, plans = { [KEY] = { plan("req", 1, {
+    { id = "a", text = "Talk to Thork", wp = { m = 1413, x = 0.52, y = 0.31, title = "Thork" }, done = { t = "manual" } },
+    { id = "b", text = "Talk to Rexxar", done = { t = "manual" } },
+  }) } } }
+  local st = char({ now = 9996 }); st.addons = { QuestieDB = "installed", Legwork_Inbox = "loaded" }
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local after = LegworkBar.after:GetText() or ""
+  check("card: the step still shows", LegworkBar.step:GetText() == "Talk to Thork", LegworkBar.step:GetText())
+  check("card: red line names the missing addon", after:find("Legwork needs OneForAll - Forever", 1, true) ~= nil, after)
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

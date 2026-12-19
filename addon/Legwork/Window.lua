@@ -231,6 +231,8 @@ local function setRows(list)
 end
 
 local function status(kind, rep)
+  local missing = ns.MissingLine and ns.MissingLine()
+  if missing then return "|cffff6060" .. missing .. "|r" end
   local w = Win.Waiting()
   if w then return "|cffffd14d" .. w .. "|r" end
   if rep and rep.err then return "|cffff7a6bNot found:|r " .. rep.err end
@@ -284,6 +286,8 @@ end
 function Win.Guide(text)
   text = (text or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 80)
   if text == "" then return false end
+  local missing = ns.MissingLine and ns.MissingLine()
+  if missing then print("|cffffd14dLegwork:|r " .. missing); return false end
   if frame and frame.edit then frame.edit.edit:SetText(""); frame.edit.edit:ClearFocus() end
   return Win.Ask("guide", text)
 end

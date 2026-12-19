@@ -37,7 +37,8 @@ export function createGuideWatch(deps) {
     try {
       const out = await deps.callTool('guide', { goal: String(a.arg), character: ch.key });
       let r = null; try { r = JSON.parse(out); } catch {}
-      if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online, then press Sync.`;
+      if (r && r.missing) err = `Legwork needs ${r.missing}. Install it from CurseForge, then restart the game.`;
+      else if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online, then press Sync.`;
     } catch (e) { err = String(e.message || e).slice(0, 160); }
     deps.log({ e: err ? 'guide_error' : 'guide_button', arg: String(a.arg).slice(0, 60), err: err || undefined });
     if (err && deps.reportError) try { deps.reportError(ch, 'guide', err); } catch {}
