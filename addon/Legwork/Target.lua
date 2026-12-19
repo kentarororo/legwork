@@ -48,27 +48,49 @@ function T.Build(c)
   return btn
 end
 
--- step.tg: names to target, from the connector. step.kind "do" means mobs to kill: mark them with a skull.
+-- step.tg: names to target, from the connector. Names of objectives you've already finished drop out.
+-- The macro clears your target first, so pressing the key always looks for the step's mob, never keeps
+-- whatever you had targeted. Each name only takes over if nothing living is targeted yet, so the first
+-- name found in range wins and a corpse never does.
 local lastSeen = {}
+local function open(step, n)
+  local q = ns.Plan and ns.Plan.StepQuest and ns.Plan.StepQuest(step)
+  if not q or not ns.Plan.Objectives then return true end
+  local objs = ns.Plan.Objectives(q)
+  local low = n:lower()
+  for _, o in ipairs(objs) do
+    if o.text and o.text:lower():find(low, 1, true) then return not o.done end
+  end
+  return true
+end
+function T.Macro(list, kill)
+  if #list == 0 then return nil end
+  local lines = { "/cleartarget" }
+  for _, n in ipairs(list) do lines[#lines + 1] = "/targetexact [noexists][dead] " .. n end
+  lines[#lines + 1] = "/cleartarget [dead]"
+  -- A skull helps solo; in a group the marks belong to the tank or leader.
+  local grouped = IsInGroup and IsInGroup()
+  if kill and not grouped then
+    lines[#lines + 1] = "/run if UnitExists(\"target\") and not UnitIsDead(\"target\") and GetRaidTargetIndex(\"target\") ~= 8 then SetRaidTarget(\"target\", 8) end"
+  end
+  lines[#lines + 1] = ("/run if not UnitExists(\"target\") then print(\"|cffffd14dLegwork:|r %s isn't in range yet. Follow the arrow.\") end")
+    :format((list[1]:gsub("\"", "")))
+  return table.concat(lines, "\n")
+end
 function T.Set(step)
   local before = table.concat(names, "|")
   names = {}
   if ns.Settings and not ns.Settings.On("target") then step = nil end
   local seen = {}
   for _, n in ipairs(step and not step._done and step.tg or {}) do
-    if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; names[#names + 1] = n end
+    if type(n) == "string" and n ~= "" and not seen[n] and open(step, n) then seen[n] = true; names[#names + 1] = n end
+  end
+  -- Every objective named on the step is done but the step isn't ticked yet: keep them all.
+  if #names == 0 and step and not step._done then
+    for _, n in ipairs(step.tg or {}) do if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; names[#names + 1] = n end end
   end
   if table.concat(names, "|") ~= before then lastSeen = {} end -- a new step may ping again
-  if #names == 0 then wanted = nil
-  else
-    -- No /cleartarget first: if nothing is in range you keep the target you had.
-    local lines = {}
-    for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
-    -- A skull helps solo; in a group the marks belong to the tank or leader.
-    local grouped = IsInGroup and IsInGroup()
-    if not grouped and (step.kind == "do" or step.kind == "item") then lines[#lines + 1] = "/tm !8" end
-    wanted = table.concat(lines, "\n")
-  end
+  wanted = T.Macro(names, step and (step.kind == "do" or step.kind == "item"))
   T.Apply()
 end
 

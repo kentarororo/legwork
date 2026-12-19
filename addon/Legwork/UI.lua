@@ -187,8 +187,11 @@ function UI.Build()
     acc = 0
     local d = P.Distance()
     if card.target then
-      card.where:SetText(UI.Where(card.target, d))
+      local _, title = ns.Arrow and ns.Arrow.Yards()
+      card.where:SetText(UI.Where(title or card.target, d))
     end
+    -- New objective progress changes which camps the arrow still needs.
+    if ns.Arrow then ns.Arrow.Set(UI.CurrentStep()) end
   end)
 
   -- The list: every step, grouped by leg; finished ones fold away.
@@ -210,9 +213,6 @@ function UI.Build()
   panel.nextPlan = smallButton(panel, "Next plan", function() P.Cycle(1); offset = 0; UI.Refresh(true) end,
     "Switch to your next saved plan.", 16)
   panel.nextPlan:SetPoint("RIGHT", panel.synced, "LEFT", -6, 0)
-  panel.replan = smallButton(panel, "Replan", function() ns.Replan() end,
-    "Redo this plan from where you are now. Reloads the UI.", 16)
-  panel.replan:SetPoint("RIGHT", panel.nextPlan, "LEFT", -4, 0)
   local rule = panel:CreateTexture(nil, "ARTWORK")
   rule:SetColorTexture(unpack(EDGE)); rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", PAD, -28); rule:SetPoint("TOPRIGHT", -PAD, -28)
@@ -334,7 +334,7 @@ local function drawCard(plan, done, total, cur)
     card.step:SetText(UI.SetupHelp())
   elseif not cur then
     card.leg:SetText("Done")
-    card.step:SetText("Every step is done. Ask for your next goal in " .. ns.AppName() .. " or in the Menu.")
+    card.step:SetText("Every step is done. Tell " .. ns.AppName() .. " what you want next.")
   else
     local leg = cur.leg or "Next step"
     if cur.travel then leg = leg .. ", " .. cur.travel end
@@ -364,8 +364,8 @@ local function drawCard(plan, done, total, cur)
   end
   local line
   local waiting = ns.Window and ns.Window.Waiting and ns.Window.Waiting()
-  if P.ReplanPending() or waiting then
-    line = ("|cffffd14d%s|r Say \"check Legwork\" in %s, then Sync."):format(waiting or "Replan asked.", ns.AppName())
+  if waiting then
+    line = "|cffffd14d" .. waiting .. "|r"
   elseif closer then
     line = "|cffffd14dNearby:|r " .. (closer.text or "")
   else
@@ -398,7 +398,6 @@ local function drawPanel(plan, cur)
   panel.synced:SetText("synced " .. ago(LegworkDB.lastSync))
   panel.sync:SetEnabled(not InCombatLockdown())
   panel.nextPlan:SetShown(#P.Plans() > 1)
-  panel.replan:SetShown(plan and plan.src ~= nil)
 
   local list = plan and lines(plan) or { { kind = "leg", text = "No plan yet." } }
   offset = math.min(offset, math.max(0, #list - ROWS))
@@ -438,7 +437,7 @@ function UI.Refresh(repoint)
   drawCard(plan, done or 0, total or 0, cur)
   if ns.Target then ns.Target.Set(cur) end
   -- The arrow follows the plan: every time the current step changes, it moves to the new target.
-  if cur and (repoint or cur.id ~= lastStepId or P.SpotTick(cur)) then P.PointAt(cur) end
+  if cur and (repoint or cur.id ~= lastStepId) then P.PointAt(cur) end
   if not cur then P.ClearWaypoint() end
   lastStepId = cur and cur.id
   if panel:IsShown() then drawPanel(plan, cur) end
@@ -462,7 +461,7 @@ function UI.SetupHelp()
     return "Quit and start the game once (a reload isn't enough), so Legwork can load plans."
   end
   if not LegworkDB.lastSync then return "Press Sync (the round arrow) so " .. app .. " can see your character." end
-  return "Ask " .. app .. " for a goal, or use Ask in the Menu. Then press Sync."
+  return "Tell " .. app .. " your goal. The plan shows up here."
 end
 
 -- Shared look for the Legwork window.

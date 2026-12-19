@@ -9,7 +9,7 @@ ns.Settings = Set
 -- In the order the Settings tab lists them.
 Set.LIST = {
   { key = "card",     label = "Show the tracker card",              help = "The card with your current step (the target button sits beside it). The Legwork window and minimap button still work when it's hidden." },
-  { key = "arrow",    label = "Point the arrow at each step",       help = "TomTom's arrow, or the game's map pin without TomTom." },
+  { key = "arrow",    label = "Show the arrow",                     help = "Legwork's own arrow points at the nearest place for your step and walks you from camp to camp. With TomTom you also get a map and minimap pin." },
   { key = "target",   label = "Target button",                      help = "A button (and a key you can bind) that targets the current step's NPC or mob when you press it." },
   { key = "headsup",  label = "Say when a step's target is nearby", help = "A chat line and a ping when its nameplate appears, out of combat only." },
   { key = "travel",   label = "Flights and Hearthstone in plans",   help = "Plans include flight, Hearthstone and boat steps when they're quicker. Off: plans only list where to go." },
@@ -19,11 +19,10 @@ Set.LIST = {
   { key = "recipes",  label = "Record your recipes",                help = "Reads a profession's recipes when you open its window, for crafting and skill-up plans." },
   { key = "bosses",   label = "Tick bosses in dungeon plans",       help = "A boss step ticks itself when that boss dies." },
   { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) for rotation reviews after a fight. Also ticks Advanced Combat Logging, which adds energy, rage and mana to the log." },
-  { key = "autoanswer", label = "Answer what I ask by itself",     help = "While your AI app is open on this computer, the connector answers questions and buttons here without you switching to it (through Claude Code or an API key; Gear, Gold, Dungeon and Replan need neither). Off: say \"check Legwork\" in the app." },
+  { key = "autoanswer", label = "Answer what I ask in game",       help = "While your AI app is open on this computer, the Gear, Gold and Dungeon tabs fill themselves each time the game saves, and their buttons are answered right away. Typed questions also need Claude Code or an API key on this computer." },
   { key = "autoload", label = "Load replies by themselves",         help = "When a reply should be ready, Legwork reloads once to show it (up to three tries). Never in combat, in a dungeon or while you type." },
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "deps",     label = "Warn at login if QuestieDB is missing", help = "Legwork can't plan without QuestieDB." },
-  { key = "tomtomTip", label = "Daily tip to install TomTom",       help = "Only while TomTom isn't installed or is switched off." },
   { key = "updates",  label = "Update Legwork by itself",            help = "Once a day the connector looks for a newer Legwork on GitHub and downloads it by itself; it switches on the next time your AI app starts. Nothing about you is sent." },
   { key = "minimap",  label = "Minimap button",                     help = "Left-click opens the Legwork window, right-click syncs. Drag it around the minimap." },
 }

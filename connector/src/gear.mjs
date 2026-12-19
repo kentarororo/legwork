@@ -69,6 +69,12 @@ export function roleFor(ch, chosen) {
   return { role, why: top && top.n > 0 ? `${c.toLowerCase()} with most talent points in ${top.name}` : `${(c || '').toLowerCase()} default` };
 }
 
+// Feral druids fight in cat or bear form, where the weapon's damage doesn't count: only its stats do.
+export function weightsFor(ch, role) {
+  const w = { ...WEIGHTS[role] };
+  if (ch.classFile === 'DRUID' && (role === 'agile' || role === 'tank' || role === 'melee')) { w.dps = 0; w.rdps = 0; }
+  return w;
+}
 export function score(st, w, group) {
   if (!st) return 0;
   let s = 0;
@@ -110,6 +116,8 @@ export class Gear {
     if (cls === 2) {
       if (sub === 20 || sub === 14) return { ok: false }; // fishing poles, misc
       if (!def.weapon.includes(sub)) return { ok: false };
+      // Off-hand weapons need Dual Wield: rogues from the start, warriors and hunters from level 20.
+      if (it.inv === 22 && !(ch.classFile === 'ROGUE' || ((ch.classFile === 'WARRIOR' || ch.classFile === 'HUNTER') && ch.level >= 20))) return { ok: false };
       const need = WEAPON[sub];
       if (need && skills.size && !skills.has(need.toLowerCase())) return { ok: true, train: need };
       return { ok: true };
@@ -178,7 +186,7 @@ export class Gear {
   // Which of a boss's drops beat what the player wears: [{ id, name, slot, gain, rate }].
   lootUpgrades(ch, itemIds, npcIds = [], role) {
     const r = roleFor(ch, role ?? ch.role);
-    const w = WEIGHTS[r.role];
+    const w = weightsFor(ch, r.role);
     const eq = this.equipped(ch, w);
     const out = [];
     for (const id of itemIds) {
@@ -202,7 +210,7 @@ export class Gear {
   // The upgrade list. opts: { role, weights, ahead (levels), limit, perSlot, noDungeons }
   upgrades(ch, opts = {}) {
     const r = roleFor(ch, opts.role ?? ch.role);
-    const w = { ...WEIGHTS[r.role], ...(opts.weights || {}) };
+    const w = { ...weightsFor(ch, r.role), ...(opts.weights || {}) };
     const ahead = opts.ahead ?? 3;
     const eq = this.equipped(ch, w);
     const hasGear = Object.keys(eq).length > 0;

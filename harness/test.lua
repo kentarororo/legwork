@@ -121,21 +121,20 @@ do
   check("switched to the closer step", ns.UI.CurrentStep().id == "near", ns.UI.CurrentStep().id)
 end
 
--- 6. Replan: the flag is saved for Claude, shown on the card, and cleared when the new plan arrives.
+-- 6. No Replan in game (0.11.0): plans change by asking the AI. An old flag is cleared at login.
 do
   local inbox = { plans = { [KEY] = { plan("goal", 1000, { { id = "a", text = "Step", done = { t = "manual" } } }, { src = { goal = "Goal" } }) } } }
-  local ns = boot(char({ now = 5000 }), inbox, {})
+  local ns = boot(char({ now = 5000 }), inbox, { replan = { [KEY] = { plan = "goal", t = 4000 } } })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("old replan flag cleared", LegworkDB.replan == nil)
   local reloads = RELOADS
   SlashCmdList.LEGWORK("replan")
-  check("replan saves a flag", LegworkDB.replan and LegworkDB.replan[KEY] and LegworkDB.replan[KEY].plan == "goal")
-  check("replan syncs", RELOADS == reloads + 1)
+  check("/lw replan doesn't reload", RELOADS == reloads)
+  check("/lw replan says to ask the AI", (PRINTED[#PRINTED] or ""):find("tell", 1, true) ~= nil, PRINTED[#PRINTED])
+  check("no Replan button on the list", rawget(LegworkPanel, "replan") == nil)
   ns.UI.Refresh()
-  check("card says what to do for a replan", (LegworkBar.after:GetText() or ""):find("Replan asked", 1, true) ~= nil, LegworkBar.after:GetText())
-  inbox.plans[KEY][1].created = 6000
-  local ns2 = boot(char({ now = 6100 }), inbox, LegworkDB)
-  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("flag cleared once the new plan is in", LegworkDB.replan[KEY] == nil)
+  local aft = rawget(LegworkBar.after, "_text") or ""
+  check("card doesn't talk about replanning", not aft:find("eplan"), aft)
 end
 
 -- 7. Fresh snapshots after hand-ins, without a reload; flight points recorded.
@@ -184,7 +183,7 @@ do
   local ns = boot(st, nil, nil); capture()
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("warns QuestieDB missing", has("QuestieDB is missing"))
-  check("tips TomTom missing", has("No TomTom"))
+  check("no daily TomTom tip: the arrow is Legwork's own", not has("TomTom"))
   capture(); ns.CheckDeps(false)
   check("TomTom tip not repeated same day", not has("TomTom"))
   check("QuestieDB warning repeats", has("QuestieDB is missing"))
@@ -248,8 +247,11 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local b = LegworkTargetButton
   local mt = b:GetAttribute("macrotext") or ""
-  check("targets each name", mt:find("/targetexact Withermaw\n", 1, true) and mt:find("/targetexact Withermaw Pup", 1, true), mt)
-  check("skull on kill targets", mt:find("/tm !8", 1, true) ~= nil, mt)
+  check("clears the old target first", mt:find("^/cleartarget\n") ~= nil, mt)
+  check("targets each name, only over no target or a corpse", mt:find("/targetexact [noexists][dead] Withermaw\n", 1, true) and mt:find("/targetexact [noexists][dead] Withermaw Pup", 1, true), mt)
+  check("never keeps a dead target", mt:find("/cleartarget [dead]", 1, true) ~= nil, mt)
+  check("skull on kill targets", mt:find("SetRaidTarget(\"target\", 8)", 1, true) ~= nil, mt)
+  check("says when nothing is in range", mt:find("isn't in range yet", 1, true) ~= nil, mt)
   check("button shown", b:IsShown())
   local lines = {}
   print = function(m) lines[#lines + 1] = tostring(m) end
@@ -262,7 +264,7 @@ do
   print = say
   check("heads-up once per step", #lines == 0)
   MOCK.group = true; ns.UI.Refresh()
-  check("no skull in a group", not (b:GetAttribute("macrotext") or ""):find("/tm", 1, true), b:GetAttribute("macrotext"))
+  check("no skull in a group", not (b:GetAttribute("macrotext") or ""):find("SetRaidTarget", 1, true), b:GetAttribute("macrotext"))
   MOCK.group = nil; ns.UI.Refresh()
   MOCK.combat = true
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
@@ -270,7 +272,7 @@ do
   MOCK.combat = false
   ns.fire("PLAYER_REGEN_ENABLED")
   mt = b:GetAttribute("macrotext") or ""
-  check("changed after combat, no skull for an NPC, no clear target", mt == "/targetexact Elder", mt)
+  check("changed after combat, no skull for an NPC", mt:find("[dead] Elder", 1, true) ~= nil and not mt:find("SetRaidTarget", 1, true), mt)
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
   check("still shown when the step has no target, greyed out", b:IsShown() and b:GetAlpha() < 1, b:GetAlpha())
 end
@@ -433,7 +435,7 @@ do
   check("answered when the report is newer", ns.Window.Pending("gear") == nil)
   ns.Window.Show("settings")
   local arrowRow
-  for _, r in ipairs(rows) do if r.b:GetText() == "Point the arrow at each step" then arrowRow = r end end
+  for _, r in ipairs(rows) do if r.b:GetText() == "Show the arrow" then arrowRow = r end end
   arrowRow._scripts.OnClick(arrowRow)
   check("settings row toggles", LegworkDB.settings.arrow == false)
   rows[1]._scripts.OnClick(rows[1])
@@ -502,7 +504,7 @@ do
   local q = LegworkDB.asks[KEY].chat[1]
   check("question saved with its time", q.text == "What should I do next?" and q.t == 7000)
   check("window reopens on Ask", LegworkDB.ui.reopen == "ask")
-  check("note kept for after the reload", (LegworkDB.ui.notice or ""):find("check Legwork\" in Claude", 1, true) ~= nil, LegworkDB.ui.notice)
+  check("note kept for after the reload, no check-Legwork chore", (LegworkDB.ui.notice or ""):find("Claude Code or an API key", 1, true) ~= nil and not (LegworkDB.ui.notice or ""):find("check Legwork", 1, true), LegworkDB.ui.notice)
   ns.Window.AskText("And gear?")
   check("two questions in one second get different times", LegworkDB.asks[KEY].chat[2].t == 7001)
   -- The reload: the window opens itself on Ask and the note prints.
@@ -581,20 +583,49 @@ do
   check("Neutral ticks it", steps[4]._done)
 end
 
--- 29. A mob with several camps: the arrow goes to the nearest spot not checked yet, then the next.
+-- 29. Legwork's own arrow (0.11.0): nearest camp first, on to the next when you get there, in yards
+-- across maps, pointing the right way for where you face, and never at camps for finished objectives.
 do
   local step = { id = "camps", text = "Kill Ursius", done = { t = "manual" }, wp = { m = 1447, x = 0.40, y = 0.30, title = "Ursius" },
     sp = { { x = 0.60, y = 0.60 }, { x = 0.20, y = 0.20 } } }
   local inbox = { plans = { [KEY] = { plan("camps", 1000, { step }) } } }
   local ns = boot(char({ x = 0.70, y = 0.70 }), inbox, {})
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  local s = ns.Plan.Active().steps[1]
-  local wp = ns.Plan.Spot(s)
-  check("starts at the camp nearest to you", wp.x == 0.60 and wp.y == 0.60, wp.x .. "," .. wp.y)
+  local A = ns.Arrow
+  A.Update()
+  local p, d = A.Choose(1447, 0.70, 0.70)
+  check("arrow: starts at the camp nearest to you", p and p.x == 0.60 and p.y == 0.60, p and (p.x .. "," .. p.y))
+  check("arrow: distance in yards", d and math.abs(d - math.sqrt(2) * 1000) < 1, d)
   MOCK.x, MOCK.y = 0.601, 0.601
-  check("reaching it moves the arrow on", ns.Plan.SpotTick(s))
-  wp = ns.Plan.Spot(s)
-  check("next nearest unchecked camp", wp.x == 0.40 and wp.y == 0.30, wp.x .. "," .. wp.y)
+  A.Update()
+  p = A.Choose(1447, 0.601, 0.601)
+  check("arrow: reaching a camp moves it on to the next nearest", p and p.x == 0.40 and p.y == 0.30, p and (p.x .. "," .. p.y))
+  check("arrow: card shows yards to it", (A.Yards()) ~= nil)
+  -- Which way: 0 = straight ahead, positive = turn left. Facing north (0), a place to the west is a quarter turn left.
+  local e, s = A.Vector(1447, 0.5, 0.5, { m = 1447, x = 0.5, y = 0.4 })
+  check("arrow: north is straight ahead when facing north", math.abs(A.Rotation(e, s, 0)) < 1e-6, A.Rotation(e, s, 0))
+  e, s = A.Vector(1447, 0.5, 0.5, { m = 1447, x = 0.4, y = 0.5 })
+  check("arrow: west is a quarter turn left", math.abs(A.Rotation(e, s, 0) - math.pi / 2) < 1e-6, A.Rotation(e, s, 0))
+  check("arrow: facing west, north is a quarter turn right", math.abs(A.Rotation(0, -100, math.pi / 2) + math.pi / 2) < 1e-6)
+  -- Another map on the same continent: measured in world yards.
+  MOCK.mapOrigin = { [1447] = { 0, 0, 1 }, [1448] = { 10000, 0, 1 }, [1453] = { 0, 0, 0 } }
+  e, s = A.Vector(1447, 0.9, 0.5, { m = 1448, x = 0.1, y = 0.5 })
+  check("arrow: next map over is 2000 yards east", e and math.abs(e - 2000) < 1 and math.abs(s) < 1, tostring(e) .. "," .. tostring(s))
+  local none, why = A.Vector(1447, 0.5, 0.5, { m = 1453, x = 0.5, y = 0.5 })
+  check("arrow: another continent is told apart", none == nil and why == "other", why)
+  -- Objective places: the camps of a finished objective drop out.
+  local st2 = char({ x = 0.5, y = 0.5, log = { { id = 9, title = "Two kills", complete = false } },
+    objectives = { [9] = { { text = "Bloodpetal Lasher slain: 10/10", finished = true, numFulfilled = 10, numRequired = 10 },
+                           { text = "Bloodpetal Flayer slain: 2/10", finished = false, numFulfilled = 2, numRequired = 10 } } } })
+  local s2 = { id = "two", q = 9, kind = "do", text = "Kill", done = { t = "quest_ready", id = 9 }, tg = { "Bloodpetal Lasher", "Bloodpetal Flayer" },
+    wp = { m = 1447, x = 0.52, y = 0.5, title = "Bloodpetal Lasher" },
+    pts = { { m = 1447, x = 0.52, y = 0.5, nm = "Bloodpetal Lasher" }, { m = 1447, x = 0.8, y = 0.8, nm = "Bloodpetal Flayer" } } }
+  local ns2 = boot(st2, { plans = { [KEY] = { plan("two", 1000, { s2 }) } } }, {})
+  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local places = ns2.Arrow.Places(ns2.UI.CurrentStep())
+  check("arrow: only the unfinished objective's camps", #places == 1 and places[1].nm == "Bloodpetal Flayer", #places)
+  local mt = LegworkTargetButton:GetAttribute("macrotext") or ""
+  check("target key: only the unfinished objective's mob", mt:find("Flayer", 1, true) ~= nil and not mt:find("Lasher", 1, true), mt)
 end
 
 -- 30. The snapshot carries quests the game flags as done one by one, and is saved again on every reload.
@@ -621,7 +652,7 @@ do
   local before = RELOADS
   ns.Window.AskText("Where do I hand in Blood Feeders?")
   check("auto: question sent and synced", RELOADS == before + 1)
-  check("auto: note names Claude Code, not check Legwork", (LegworkDB.ui.notice or ""):find("Claude Code", 1, true) ~= nil and not (LegworkDB.ui.notice or ""):find("check Legwork", 1, true), LegworkDB.ui.notice)
+  check("auto: no chores in chat, the reply just loads", LegworkDB.ui.notice == nil, LegworkDB.ui.notice)
   local al = LegworkDB.ui.autoload
   check("auto: load armed for the question", al and al.kind == "chat" and al.t == 8000 and al.at == 8040, al and al.at)
   -- After the Send reload, no reply yet: Legwork waits, then reloads by itself.
@@ -660,11 +691,28 @@ do
   n5.Window.Show("ask")
   check("auto: stops when the connector says it can't answer", RELOADS == r3 and LegworkDB.ui.autoload == nil)
   check("auto: hint says why", (LegworkWindow.hint:GetText() or ""):find("not signed in", 1, true) ~= nil, LegworkWindow.hint:GetText())
-  -- Switched off in Settings: back to "check Legwork".
+  -- Switched off in Settings: says to ask the app instead, never "check Legwork".
   local n6 = boot(char({ now = 9100 }), { plans = {}, legwork = { connector = "0.9.0", app = "Claude", auto = { via = "Claude Code" } } }, { settings = { autoanswer = false } })
   n6.fire("PLAYER_LOGIN"); RUN_TIMERS()
   n6.Window.AskText("hello")
-  check("auto off: says check Legwork", (LegworkDB.ui.notice or ""):find("check Legwork", 1, true) ~= nil and LegworkDB.ui.autoload == nil)
+  check("auto off: says ask Claude instead", (LegworkDB.ui.notice or ""):find("ask Claude instead", 1, true) ~= nil and LegworkDB.ui.autoload == nil, LegworkDB.ui.notice)
+  -- No Claude Code or API key: the buttons still answer and load by themselves; typed questions say why not.
+  local n8 = boot(char({ now = 9150 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, {})
+  n8.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  n8.Window.Ask("gold")
+  check("buttons only: gold ask loads by itself", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "gold")
+  check("buttons only: card says what's happening, no chore", (n8.Window.Waiting() or "") == "Working out a gold plan.", n8.Window.Waiting())
+  LegworkDB.ui.autoload = nil
+  n8.Window.AskText("hello")
+  check("buttons only: typed question isn't armed", LegworkDB.ui.autoload == nil)
+  -- An ask nobody answered for 15 minutes stops showing on the card.
+  MOCK.now = 9150 + 16 * 60
+  check("stale ask dropped from the card", n8.Window.Waiting() == nil, n8.Window.Waiting())
+  -- A reload left a non-tab to reopen (0.10.0 bug: every login failed): no error, it opens Plans.
+  local n9 = boot(char({ now = 9400 }), { plans = {} }, { ui = { reopen = "replan" } })
+  local ok = pcall(n9.fire, "PLAYER_LOGIN")
+  check("bad reopen value doesn't break login", ok and LegworkDB.ui.reopen == nil)
+  check("and opens Plans", n9.Window.Tab() == "plans", n9.Window.Tab())
   -- A Gear button ask: armed with a short wait.
   local n7 = boot(char({ now = 9200 }), { plans = {}, legwork = { connector = "0.9.0", auto = { via = "Claude Code" } } }, {})
   n7.fire("PLAYER_LOGIN"); RUN_TIMERS()
@@ -678,6 +726,22 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local v = ns.VersionNotes()
   check("self-update: says the download is ready", (v.update or ""):find("0.11.0 is downloaded", 1, true) ~= nil and (v.update or ""):find("Claude", 1, true) ~= nil, v.update)
+end
+
+-- 33. A travel step to a town ticks in the town, not anywhere on the zone's map.
+do
+  local ns = boot(char({ now = 9500, map = 1449, zone = "Un'Goro Crater" }), { plans = {} }, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  GetZoneText = function() return "Un'Goro Crater" end
+  GetSubZoneText = function() return "Fire Plume Ridge" end
+  GetMinimapZoneText = function() return "Fire Plume Ridge" end
+  local plan = { id = "t", steps = {} }
+  local step = { id = "go", done = { t = "zone", map = 1449, name = "Marshal's Refuge" } }
+  check("town step: not ticked elsewhere in the zone", not ns.Plan.IsDone(plan, step, true))
+  GetSubZoneText = function() return "Marshal's Refuge" end
+  check("town step: ticks in the town", ns.Plan.IsDone(plan, { id = "go2", done = step.done }, true))
+  check("zone step: ticks anywhere in the zone", ns.Plan.IsDone(plan, { id = "go3", done = { t = "zone", map = 1449, name = "Un'Goro Crater" } }, true))
+  check("zone step without a name still works", ns.Plan.IsDone(plan, { id = "go4", done = { t = "zone", map = 1449 } }, true))
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

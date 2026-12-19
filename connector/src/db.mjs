@@ -78,6 +78,10 @@ export class QuestieDB {
       if (v === undefined) { const t = this.raw(`X-${entity}-${id}-${f}`); if (t) v = decode(Buffer.from(t, 'base64')); }
       if (v !== undefined && v !== null) out[names[f - 1]] = v;
     }
+    // Zone-keyed tables whose only keys are 1..n (Dun Morogh is zone 1) decode as arrays: put the keys back.
+    for (const k of ['spawns', 'waypoints']) {
+      if (Array.isArray(out[k])) out[k] = Object.fromEntries(out[k].map((v, i) => [String(i + 1), v]));
+    }
     c.set(id, out);
     return out;
   }

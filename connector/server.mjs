@@ -155,7 +155,7 @@ function addonNote() {
   return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.`;
 }
 // Buttons and the Ask tab in the in-game window queue asks; the next AI turn answers them.
-const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps', replan: 'replan' };
+const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'the what_next steps' };
 function pendingAsks(ch) {
   const out = [];
   let inbox = {}; try { inbox = readInbox(ctx().p).inbox; } catch {}
@@ -163,14 +163,10 @@ function pendingAsks(ch) {
   const plans = plansOf(inbox, ch.key);
   const newestPlan = Math.max(0, ...plans.map(p => p.created || 0));
   for (const [k, a] of Object.entries(ch.asks || {})) {
-    if (k === 'chat' || !a || !a.t) continue;
+    if (k === 'chat' || k === 'replan' || !a || !a.t) continue;
     const answered = k === 'next' ? newestPlan : rep[k]?.t;
     if (answered && answered >= a.t) continue;
     out.push(`${k}${a.arg ? ` (${a.arg})` : ''}, asked ${ago(a.t)}: call ${ASK_TOOL[k] || k}`);
-  }
-  if (ch.replan) {
-    const redone = plans.find(p => p.id === ch.replan.plan && (p.created || 0) > (ch.replan.t || 0));
-    if (!redone) out.push(`replan of plan "${ch.replan.plan}", asked ${ago(ch.replan.t)}: call replan`);
   }
   for (const q of unansweredQuestions(ch, inbox)) out.push(`typed question, asked ${ago(q.t)}: "${q.text}". Answer it, then call reply_in_game.`);
   return out.length ? out : undefined;
@@ -243,11 +239,18 @@ function keepDraft(plan, ch, src) {
   return id;
 }
 
+const GOAL_ALIASES = [
+  [/^\s*(onyxia|ony)('s)?\s*(attune(ment)?|key)\s*$|^\s*attune(ment)?\s*(to|for)\s*(onyxia|ony)\s*$/i, 'Drakefire Amulet'],
+  [/^\s*(ubrs|upper blackrock spire)\s*(key|attune(ment)?)\s*$/i, 'Seal of Ascension'],
+  [/^\s*(bwl|blackwing lair)\s*attune(ment)?\s*$/i, "Blackhand's Command"],
+];
 const TURN_INS = /\b(hand.?ins?|turn.?ins?|clear (my )?(quest ?)?log|finished quests)\b/i;
 function resolve(goal, kind, ch) {
   const { db, zones, planner } = ctx();
   gearFor(ctx(), ch);
   goal = String(goal).trim();
+  // Everyday names for attunements and keys that no quest or item is called.
+  for (const [re, to] of GOAL_ALIASES) if (re.test(goal)) { goal = to; if (kind === 'auto') kind = 'item'; break; }
   const num = /^\d+$/.test(goal) ? Number(goal) : null;
   if (kind === 'turn_ins' || (kind === 'auto' && TURN_INS.test(goal))) return planner.turnIns(ch);
   if (kind === 'dungeon' || (kind === 'auto' && !num && zones.findDungeon(goal.replace(/ prep$/i, '')).some(d => d.name.toLowerCase() === goal.toLowerCase().replace(/ prep$/, '')))) return planner.dungeonBrief(goal.replace(/ prep$/i, ''), ch);
@@ -260,8 +263,10 @@ function resolve(goal, kind, ch) {
   if (qs.length) {
     // Several quests can share a name (faction/class versions): pick the one this character can do.
     const cands = qs.filter(q => q.name.toLowerCase() === (exactQ || qs[0]).name.toLowerCase()).map(q => planner.quest(q.id));
-    const pick = cands.find(q => planner.raceOk(q, ch) && planner.classOk(q, ch)) || cands[0];
-    const r = planner.resolveQuest(pick.id, ch);
+    const pick = cands.find(q => planner.raceOk(q, ch) && planner.classOk(q, ch));
+    // "Drakefire Amulet" is an Alliance quest's name and the item both factions want: for Horde, go by the item.
+    if (!pick && exactI) return planner.resolveItem(exactI.id, ch);
+    const r = planner.resolveQuest((pick || cands[0]).id, ch);
     if (!exactQ && qs.length > 1) r.otherMatches = qs.slice(1, 5);
     return r;
   }
@@ -357,7 +362,7 @@ server.registerTool('item_sources', {
   const id = /^\d+$/.test(item) ? Number(item) : db.search('Item', item, 1)[0]?.id;
   if (!id) throw new Error(`No item matches "${item}".`);
   const r = planner.itemSources(id, 8);
-  return { ...r, readable: r.sources.map(s => planner.sourceText(s)) };
+  return { ...r, readable: r.sources.map(s => planner.sourceText(s)), note: r.sources.length ? undefined : "Questie doesn't list where this comes from. Common cloth and trade goods drop from many humanoids, so Questie leaves them out: farm humanoids near the item's level." };
 }));
 
 // ---------- gear, gold, dungeons ----------
@@ -407,7 +412,14 @@ server.registerTool('gold_plan', {
   const ch = loadCharacter(s.game, character);
   const pr = pricesFor(s, ch);
   const fresh = pr.freshness();
-  if (!pr.ok) return { character: ch.key, prices: fresh.text, sell: [], gather: [], next: 'Install Auctionator, open the auction house and press Full Scan, then Sync and ask again.' };
+  if (!pr.ok) {
+    // Still answer the Gold button, so it doesn't sit on "working" forever.
+    putReport(s, ch.key, 'gold', { title: 'Gold', sub: 'No auction prices on this computer yet.', rows: [
+      { a: 'First', b: 'Install Auctionator', c: 'It records auction house prices. Legwork reads them to price your bags, nodes and crafts.' },
+      { a: 'Then', b: 'Full Scan', c: 'Open the auction house, press Full Scan in Auctionator, wait for it to finish, then press Gold again.' },
+    ] });
+    return { character: ch.key, prices: fresh.text, sell: [], gather: [], shownInGame: 'Gold tab says to install Auctionator and Full Scan.', next: 'Install Auctionator, open the auction house and press Full Scan, then Sync and ask again.' };
+  }
   const gold = new Gold(s.planner, pr);
   const want = k => focus === 'all' || focus === k;
   const sell = want('sell') ? gold.sell(ch) : undefined;
@@ -503,6 +515,13 @@ function cleanStep(s, i) {
     const sp = s.sp.filter(p => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1).slice(0, 9).map(p => ({ x: +Number(p.x).toFixed(4), y: +Number(p.y).toFixed(4) }));
     if (sp.length) out.sp = sp;
   }
+  // Places for every objective of a multi-objective step; the arrow drops an objective's places once it's done.
+  if (Array.isArray(s.pts)) {
+    const pts = s.pts.filter(p => p && p.m && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1).slice(0, 16)
+      .map(p => ({ m: Number(p.m), x: +Number(p.x).toFixed(4), y: +Number(p.y).toFixed(4), nm: p.nm ? String(p.nm).slice(0, 60) : undefined }));
+    if (pts.length > 1) out.pts = pts;
+  }
+  if (typeof s.lvl === 'number' && s.lvl > 1) out.lvl = Math.floor(s.lvl);
   return out;
 }
 function inboxNote(r) {
@@ -525,6 +544,8 @@ const StepSchema = z.object({
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
   sp: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
+  pts: z.array(z.object({ m: z.number(), x: z.number(), y: z.number(), nm: z.string().optional() })).optional(),
+  lvl: z.number().optional(),
 });
 
 // ---------- checking steps before they reach the game ----------
@@ -577,7 +598,8 @@ function checkSteps(s, ch, steps) {
       else if (go) {
         const zid = s.planner.zoneId(go[1].trim());
         const m = zid && s.zones.name(zid).toLowerCase() === go[1].trim().toLowerCase() ? s.zones.uiMap(zid) : null;
-        if (m) { st.done = { t: 'zone', map: m }; fixed.ticks++; }
+        // A town shares its zone's map, so the test also names the place: it ticks in Marshal's Refuge, not anywhere in Un'Goro.
+        if (m) { st.done = { t: 'zone', map: m, name: s.zones.name(zid) }; fixed.ticks++; }
       }
     }
   });
@@ -605,7 +627,7 @@ server.registerTool('save_plan', {
   list.splice(0, list.length, ...clean);
   const title = (goal || d?.goal || 'Plan').slice(0, 48);
   const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
-  if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, edited: steps ? true : undefined };
+  if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, items: d.src.items, edited: steps ? true : undefined };
   const r = storePlan(s, charKey, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, draftSteps: d?.steps?.length, edited: !!steps });
   return {
@@ -616,6 +638,60 @@ server.registerTool('save_plan', {
     next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync on the Legwork card (or type /lw sync) to load it in game.',
   };
 }));
+
+// The list a plan was built from, kept with the plan so replan can build it again from where the player is.
+function listSource(items) {
+  return items.slice(0, 80).map(it => {
+    const o = {};
+    for (const k of ['quest', 'action', 'n', 'text', 'why']) if (it[k] != null) o[k] = typeof it[k] === 'string' ? it[k].slice(0, 240) : it[k];
+    if (it.done) o.done = cleanTest(it.done);
+    if (it.wp) o.wp = it.wp;
+    return o;
+  });
+}
+function buildFromList(s, ch, items) {
+  s.planner.use(ch);
+  const steps = []; const skipped = [];
+  items.forEach((it, i) => {
+    if (!it.quest) {
+      if (!it.text) throw new Error(`Item ${i + 1} needs a quest id or text.`);
+      steps.push({ id: `x${i + 1}`, text: it.text, why: it.why, done: it.done || { t: 'manual' }, wp: it.wp });
+      return;
+    }
+    const pl = s.planner.questPlaces(it.quest);
+    if (!pl) throw new Error(`Quest ${it.quest} isn't in Questie's Forever data. Use find to get the right id.`);
+    const q = pl.q; const st = s.planner.status(q.id, ch); const act = it.action || 'all';
+    const id = `q${q.id}`;
+    const one = (kind, extra) => steps.push({ id: `${id}-${kind}${extra.n ? extra.n : ''}`, q: q.id, kind: kind === 'obj' ? 'do' : kind, why: it.why, ...extra, text: it.text && act !== 'all' ? it.text : extra.text });
+    if (st === 'done') { skipped.push(`${q.name}: already done`); return; }
+    if ((act === 'pickup' || act === 'all') && st === 'todo') {
+      one('start', { text: `Pick up "${q.name}" from ${pl.giver?.name || 'the quest giver'}${pl.giver?.place ? ' ' + pl.giver.place : ''}`, done: { t: 'quest_accepted', id: q.id }, lvl: q.requiredLevel || undefined, pre: s.planner.preOf(q) });
+    } else if (act === 'pickup') skipped.push(`${q.name}: already in the log`);
+    if ((act === 'do' || act === 'all') && st !== 'ready') {
+      const o = pl.objectives;
+      // Every objective's mobs to target and places for the arrow, not just the first one's.
+      const tg = [...new Set(o.flatMap(x => x.tg || []))].slice(0, 4);
+      const pts = o.filter(x => x.pts?.length).length > 1 ? s.planner.mixPlaces(o.map(x => x.pts || [])) : undefined;
+      if (o.length) one('do', { text: o[0].text + (o.length > 1 ? ` (+${o.length - 1} more)` : '') + (o[0].place ? ` ${o[0].place}` : ''),
+        why: o.length > 1 ? `For "${q.name}": ${o.map(x => x.text).join('; ')}.` : `For "${q.name}".`, done: { t: 'quest_ready', id: q.id },
+        tg: tg.length ? tg : undefined, pts });
+    }
+    if (act === 'objective') {
+      const n = it.n || 1; const o = pl.objectives[n - 1];
+      if (!o) throw new Error(`"${q.name}" has ${pl.objectives.length} objective(s) in Questie's data; there's no objective ${n}.`);
+      one('obj', { n, text: `${o.text}${o.place ? ' ' + o.place : ''} (for "${q.name}")`, done: { t: 'objective', id: q.id, n }, wp: o.wp, sp: o.sp, tg: o.tg });
+    }
+    if (act === 'handin' || act === 'all') {
+      one('end', { text: `Hand in "${q.name}" to ${pl.ender?.name || 'the quest ender'}${pl.ender?.place ? ' ' + pl.ender.place : ''}`, done: { t: 'quest_done', id: q.id } });
+    }
+  });
+  if (!steps.length) throw new Error(`Nothing left to do: ${skipped.join('; ')}.`);
+  // Same ids twice (a quest listed twice) would tick together: make them unique.
+  const seen = new Map();
+  for (const st of steps) { const n = (seen.get(st.id) || 0) + 1; seen.set(st.id, n); if (n > 1) st.id += `-${n}`; }
+  const check = checkSteps(s, ch, steps);
+  return { list: steps.map(cleanStep), skipped, check };
+}
 
 server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
@@ -637,49 +713,13 @@ server.registerTool('plan_from_quests', {
 }, wrap(({ goal, items, save, character }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
-  s.planner.use(ch);
-  const steps = []; const skipped = [];
-  items.forEach((it, i) => {
-    if (!it.quest) {
-      if (!it.text) throw new Error(`Item ${i + 1} needs a quest id or text.`);
-      steps.push({ id: `x${i + 1}`, text: it.text, why: it.why, done: it.done || { t: 'manual' }, wp: it.wp });
-      return;
-    }
-    const pl = s.planner.questPlaces(it.quest);
-    if (!pl) throw new Error(`Quest ${it.quest} isn't in Questie's Forever data. Use find to get the right id.`);
-    const q = pl.q; const st = s.planner.status(q.id, ch); const act = it.action || 'all';
-    const id = `q${q.id}`;
-    const one = (kind, extra) => steps.push({ id: `${id}-${kind}${extra.n ? extra.n : ''}`, q: q.id, kind: kind === 'obj' ? 'do' : kind, why: it.why, ...extra, text: it.text && act !== 'all' ? it.text : extra.text });
-    if (st === 'done') { skipped.push(`${q.name}: already done`); return; }
-    if ((act === 'pickup' || act === 'all') && st === 'todo') {
-      one('start', { text: `Pick up "${q.name}" from ${pl.giver?.name || 'the quest giver'}${pl.giver?.place ? ' ' + pl.giver.place : ''}`, done: { t: 'quest_accepted', id: q.id } });
-    } else if (act === 'pickup') skipped.push(`${q.name}: already in the log`);
-    if ((act === 'do' || act === 'all') && st !== 'ready') {
-      const o = pl.objectives;
-      if (o.length) one('do', { text: o[0].text + (o.length > 1 ? ` (+${o.length - 1} more)` : '') + (o[0].place ? ` ${o[0].place}` : ''),
-        why: o.length > 1 ? `For "${q.name}": ${o.map(x => x.text).join('; ')}.` : `For "${q.name}".`, done: { t: 'quest_ready', id: q.id } });
-    }
-    if (act === 'objective') {
-      const n = it.n || 1; const o = pl.objectives[n - 1];
-      if (!o) throw new Error(`"${q.name}" has ${pl.objectives.length} objective(s) in Questie's data; there's no objective ${n}.`);
-      one('obj', { n, text: `${o.text}${o.place ? ' ' + o.place : ''} (for "${q.name}")`, done: { t: 'objective', id: q.id, n } });
-    }
-    if (act === 'handin' || act === 'all') {
-      one('end', { text: `Hand in "${q.name}" to ${pl.ender?.name || 'the quest ender'}${pl.ender?.place ? ' ' + pl.ender.place : ''}`, done: { t: 'quest_done', id: q.id } });
-    }
-  });
-  if (!steps.length) throw new Error(`Nothing left to do: ${skipped.join('; ')}.`);
-  // Same ids twice (a quest listed twice) would tick together: make them unique.
-  const seen = new Map();
-  for (const st of steps) { const n = (seen.get(st.id) || 0) + 1; seen.set(st.id, n); if (n > 1) st.id += `-${n}`; }
-  const check = checkSteps(s, ch, steps);
-  const list = steps.map(cleanStep);
+  const { list, skipped, check } = buildFromList(s, ch, items);
   const title = String(goal).slice(0, 48);
   if (save === false) {
-    const draft = keepDraft({ goal: title, steps: list }, ch, { goal: title, kind: 'list' });
+    const draft = keepDraft({ goal: title, steps: list }, ch, { goal: title, kind: 'list', items: listSource(items) });
     return { draft_id: draft, steps: list.length, firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings };
   }
-  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list };
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: title, kind: 'list', items: listSource(items) } };
   const r = storePlan(s, ch.key, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, fromList: items.length });
   return {
@@ -693,7 +733,7 @@ server.registerTool('plan_from_quests', {
 
 server.registerTool('replan', {
   title: 'Replan from where the player is now',
-  description: 'Works out a plan again from the latest snapshot, for the same goal, and saves it over the old one (manual ticks carry over). Uses the plan the player asked to replan in game, else their active plan. Hand edits made when the plan was first saved are not kept.',
+  description: 'Works out a plan again from the latest snapshot, for the same goal (or the same quest list, for plans from plan_from_quests), and saves it over the old one (manual ticks carry over). Uses the active plan unless plan_id is given. Call it when the player says the plan is off or asks to start again from where they are; the game has no replan button. Hand edits made when the plan was first saved are not kept.',
   inputSchema: { plan_id: z.string().optional(), character: z.string().optional() },
 }, wrap(({ plan_id, character }) => {
   const s = ctx();
@@ -701,13 +741,16 @@ server.registerTool('replan', {
   const { inbox } = readInbox(s.p);
   const plans = plansOf(inbox, ch.key);
   if (!plans.length) throw new Error(`No saved plans for ${ch.key}. Ask for a goal first.`);
-  const want = plan_id || ch.replan?.plan || ch.activePlan;
+  const want = plan_id || ch.activePlan;
   const old = plans.find(p => p.id === want) || plans.sort((a, b) => (b.created || 0) - (a.created || 0))[0];
-  if (!old.src?.goal) throw new Error(`"${old.goal}" was saved before replanning existed. Ask for the goal again in your own words.`);
+  if (!old.src?.goal) throw new Error(`"${old.goal}" was saved without the goal it came from, so it can't be rebuilt. Ask for the goal again (resolve_goal), or rebuild it with plan_from_quests.`);
   if (old.src.kind === 'gear' || old.src.kind === 'gold') throw new Error(`"${old.goal}" comes from ${old.src.kind === 'gear' ? 'gear_upgrades' : 'gold_plan'}: call that again and save the new draft.`);
-  const r = resolve(old.src.goal, old.src.kind || 'auto', ch);
+  // A plan built from a list (a guide, several goals in one order) is built again from the same list.
+  const fromList = old.src.kind === 'list';
+  if (fromList && !(Array.isArray(old.src.items) ? old.src.items : Object.values(old.src.items || {})).length) throw new Error(`"${old.goal}" was built from a list that wasn't kept. Call plan_from_quests again with the list.`);
+  const r = fromList ? { steps: buildFromList(s, ch, Array.isArray(old.src.items) ? old.src.items : Object.values(old.src.items)).list } : resolve(old.src.goal, old.src.kind || 'auto', ch);
   const list = r.steps.map(cleanStep);
-  const plan = { id: old.id, goal: old.goal, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: old.src.goal, kind: old.src.kind } };
+  const plan = { id: old.id, goal: old.goal, created: Math.floor(Date.now() / 1000), steps: list, src: { goal: old.src.goal, kind: old.src.kind, items: old.src.items } };
   const w = storePlan(s, ch.key, plan);
   const was = (old.steps || []).length;
   appendLog(s.p, { e: 'replan', plan: plan.id, goal: plan.goal, steps: list.length, before: was });
@@ -814,7 +857,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
-    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game wait for "check Legwork" here. To have them answered by themselves, install Claude Code and sign in once, or add an Anthropic API key in the extension settings.'; }
+    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game can\'t be answered by themselves on this computer yet: install Claude Code and sign in once, or add an Anthropic API key in the extension settings. Until then, ask here.'; }
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -836,9 +879,9 @@ server.registerPrompt('what_next', {
 }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'What should my character do next, from exactly where I am? Call from_here, start your answer with where I stand, hand in any finished quests on the way, suggest one goal from what I can pick up now, and save it as a Legwork plan.' } }] }));
 
 server.registerPrompt('check', {
-  title: 'Check Legwork',
+  title: 'Answer what I asked in game',
   description: 'Answer what I asked in the Legwork window in game.',
-}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Check Legwork: I asked something in the game. Call get_character and deal with everything under askedInGame (typed questions: answer here, then reply_in_game; buttons: the tool each names), save plans where it makes sense, then tell me to press Sync.' } }] }));
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I asked something in the Legwork window in game. Call get_character and deal with everything under askedInGame (typed questions: answer here, then reply_in_game; buttons: the tool each names), save plans where it makes sense, then tell me to press Sync.' } }] }));
 
 server.registerPrompt('rotation', {
   title: 'Review my rotation',
@@ -861,7 +904,7 @@ server.registerPrompt('dungeon', {
   argsSchema: { dungeon: z.string() },
 }, ({ dungeon }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `Brief me on ${dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.` } }] }));
 
-// The AI app's name goes into the inbox, so the game can say "say check Legwork in Claude".
+// The AI app's name goes into the inbox, so the game can name it ("ask Claude instead").
 const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/lm ?studio/i, 'LM Studio']];
 let answerer = null;
 server.server.oninitialized = () => {
@@ -892,12 +935,18 @@ function startAnswering() {
     toJSONSchema: shape => { const j = z.toJSONSchema(z.object(shape)); delete j.$schema; return j; },
     readDB: () => readLegworkDB(s.game), loadCharacter: () => loadCharacter(s.game), readInbox: () => readInbox(s.p).inbox,
     writeReply: (ch, q, text) => writeReply(ch, q, text), note: noteInGame, backend: answerBackend,
+    reportError: (ch, kind, err) => {
+      const { inbox } = readInbox(s.p);
+      const old = inbox.reports?.[ch.key]?.[kind] || {};
+      putReport(s, ch.key, kind, { title: old.title || { gear: 'Gear upgrades', gold: 'Gold', dungeon: 'Dungeon' }[kind] || kind, sub: old.sub || '', rows: old.rows || [], tips: old.tips, err });
+    },
     createMessage: params => server.server.createMessage(params),
     lockFile: path.join(path.dirname(s.p.mirror), 'Legwork-answering.lock'),
     log: o => appendLog(s.p, o),
   });
   const b = answerBackend();
-  inboxMeta.auto = b ? { via: b.via } : null;
+  // Buttons are always answered while the app is open; typed questions need a backend.
+  inboxMeta.auto = b ? { via: b.via } : { buttons: true };
   try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
   appendLog(s.p, { e: 'auto_start', via: b?.kind || 'none' });
   const tick = async (force) => {

@@ -1,9 +1,9 @@
 -- Legwork: the Legwork window. Opens from the Menu button on the card, the minimap button,
 -- /lw menu or a key. Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
 -- The game can't reach the AI app, so asking works by Sync: the question is saved with your
--- character, the connector (running inside the AI app) sees it and answers it by itself when it can
--- (Claude Code or an API key), else the player says "check Legwork" there. The reply comes back in
--- the inbox and shows here after the next loading screen, which Legwork can do by itself.
+-- character and the connector (running inside the AI app) answers it: the Gear, Gold and Dungeon
+-- buttons by itself, typed questions through Claude Code or an API key. The answer comes back in the
+-- inbox and shows here after the next loading screen, which Legwork does by itself.
 local ADDON, ns = ...
 local C, P, UI, Set = ns.C, ns.Plan, ns.UI, ns.Settings
 local Win = {}
@@ -22,11 +22,19 @@ function ns.AppName()
   return (lw and lw.app) or "your AI app"
 end
 
--- Is the connector answering questions by itself? It says so in the inbox: {via, secs}.
-function ns.Auto()
+-- Is the connector answering in game? It says so in the inbox: auto = {via, secs} when typed
+-- questions get answered too, {buttons = true} when only the buttons do (no Claude Code or API key).
+function ns.Answering()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
   if Set.On("autoanswer") and lw and type(lw.auto) == "table" then return lw.auto end
 end
+function ns.Auto()
+  local a = ns.Answering()
+  if a and a.via then return a end
+end
+
+-- An ask nobody answered in this long is dropped, so the card never waits forever.
+local STALE = 15 * 60
 
 -- ---------- asks ----------
 local function asks()
@@ -54,6 +62,7 @@ function Win.Pending(kind)
   if not a or not a.t then return nil end
   local answered = kind == "next" and ((P.Plans()[1] or {}).created or 0) or ((report(kind) or {}).t or 0)
   if answered >= (a.t or 0) then return nil end
+  if time() - a.t > STALE then return nil end
   return a
 end
 
@@ -72,7 +81,7 @@ end
 function Win.ChatPending()
   local list = asks().chat or {}
   local q = list[#list]
-  if q and not answerFor(q) then return q end
+  if q and not answerFor(q) and time() - (q.t or 0) <= STALE then return q end
 end
 
 local function leaveOpen(tab) LegworkDB.ui = LegworkDB.ui or {}; LegworkDB.ui.reopen = tab end
@@ -87,7 +96,6 @@ local function stillWaiting(al)
     for _, q in ipairs(asks().chat or {}) do if q.t == al.t then return not answerFor(q) end end
     return false
   end
-  if al.kind == "replan" then return P.ReplanPending() ~= nil end
   return Win.Pending(al.kind) ~= nil
 end
 
@@ -116,9 +124,11 @@ end
 
 -- Called when a question or button ask has just been saved (before its Sync).
 function Win.ArmLoad(kind, t)
-  if not ns.Auto() or not Set.On("autoload") then return end
+  local auto = ns.Answering()
+  if not auto or not Set.On("autoload") then return end
+  if kind == "chat" and not auto.via then return end
   LegworkDB.ui = LegworkDB.ui or {}
-  local secs = tonumber(ns.Auto().secs) or 50
+  local secs = tonumber(auto.secs) or 50
   local wait = (kind == "chat" or kind == "next") and math.max(20, secs + 10) or 8
   LegworkDB.ui.autoload = { kind = kind, t = t, n = 0, at = t + wait }
 end
@@ -134,10 +144,10 @@ function Win.ResumeLoad()
     return
   end
   local note = al.kind == "chat" and autoNote(al.t)
-  if note or (al.n or 0) >= 3 or time() - (al.t or 0) > 600 or not ns.Auto() then
+  if note or (al.n or 0) >= 3 or time() - (al.t or 0) > 600 or not ns.Answering() then
     ui.autoload = nil
     if not note and (al.n or 0) > 0 then
-      print(("|cffffd14dLegwork:|r no reply yet. Check that %s is open on this computer, then press Sync."):format(ns.AppName()))
+      print(("|cffffd14dLegwork:|r no answer yet. Is %s open on this computer?"):format(ns.AppName()))
     end
     return
   end
@@ -145,22 +155,22 @@ function Win.ResumeLoad()
   C_Timer.After(wait, function() tryLoad(0) end)
 end
 
-local WHAT = { gear = "gear upgrades", dungeon = "a dungeon brief", gold = "a gold plan", next = "a next goal" }
-local WHAT_SHORT = { gear = "Asked for gear upgrades.", dungeon = "Asked for a dungeon brief.", gold = "Asked for a gold plan.", next = "Asked for a next goal." }
+local WHAT = { gear = "gear upgrades", dungeon = "the dungeon", gold = "a gold plan", next = "a next goal" }
+local WHAT_SHORT = { gear = "Finding gear upgrades.", dungeon = "Looking up the dungeon.", gold = "Working out a gold plan.", next = "Finding a next goal." }
+local TAB_OF = { gear = "gear", dungeon = "dungeon", gold = "gold", next = "plans", chat = "ask", replan = "plans" }
 function Win.Ask(kind, arg)
   if InCombatLockdown and InCombatLockdown() then print("|cffffd14dLegwork:|r can't ask in combat, because asking syncs."); return false end
   local t = time()
   asks()[kind] = { t = t, arg = arg }
   if ns.Journal then ns.Journal.Add("ask", { kind = kind, arg = arg }) end
   local what = (WHAT[kind] or kind) .. (arg and (" (" .. arg .. ")") or "")
-  if ns.Auto() then
+  if ns.Answering() then
     Win.ArmLoad(kind, t)
-    ns.Notice(("Asked for %s. Legwork works it out by itself%s."):format(what,
-      Set.On("autoload") and " and loads it in a moment" or "; press Sync in a moment to see it"))
+    if not Set.On("autoload") then ns.Notice(("Working on %s. Press Sync in a moment to see it."):format(what)) end
   else
-    ns.Notice(("Asked for %s. Say \"check Legwork\" in %s, then press Sync."):format(what, ns.AppName()))
+    ns.Notice(("Saved. Legwork answers it when %s is open on this computer."):format(ns.AppName()))
   end
-  leaveOpen(frame and frame.tab or kind)
+  leaveOpen(TAB_OF[kind] or (frame and frame.tab) or "ask")
   ns.Sync()
   return true
 end
@@ -179,13 +189,11 @@ function Win.AskText(text)
   a.chat[#a.chat + 1] = { t = t, text = text:sub(1, MAX_QUESTION) }
   while #a.chat > 10 do table.remove(a.chat, 1) end
   if ns.Journal then ns.Journal.Add("ask", { kind = "chat" }) end
-  local auto = ns.Auto()
-  if auto then
+  if ns.Auto() then
     Win.ArmLoad("chat", t)
-    ns.Notice(("Question sent. It's being answered through %s; %s."):format(auto.via or "your AI",
-      Set.On("autoload") and "the reply loads by itself in about a minute" or "press Sync in about a minute to see the reply"))
+    if not Set.On("autoload") then ns.Notice("Question sent. Press Sync in about a minute to see the reply.") end
   else
-    ns.Notice(("Question saved. Say \"check Legwork\" in %s, then press Sync to see the reply."):format(ns.AppName()))
+    ns.Notice(("Question saved, but nothing on this computer can answer it in game: that needs Claude Code or an API key. You can ask %s instead."):format(ns.AppName()))
   end
   leaveOpen("ask")
   ns.Sync()
@@ -335,9 +343,9 @@ local function drawChat()
   end
   for i = #items + 1, #chat.lines do local l = chat.lines[i]; l.who:Hide(); l.when:Hide(); l.text:Hide() end
   if ns.Auto() then
-    chat.empty:SetText(("Type a question below and press Enter. It's answered through %s while %s is open on this computer, and the reply shows here after a loading screen."):format(ns.Auto().via or "your AI", ns.AppName()))
+    chat.empty:SetText("Type a question below and press Enter. The reply shows here after a short loading screen.")
   else
-    chat.empty:SetText(("Type a question below and press Enter. Legwork saves it with your character (one loading screen). Then say \"check Legwork\" in %s, and press Sync to see the reply here."):format(ns.AppName()))
+    chat.empty:SetText(("Questions typed here need Claude Code or an API key on this computer. Without them, ask %s directly: it can see your character."):format(ns.AppName()))
   end
   chat.empty:SetShown(#items == 0)
   chat.height = y
@@ -350,9 +358,9 @@ local function drawChat()
     frame.hint:SetText(("|cffff7a6bNot answered by itself:|r %s"):format(note.msg or ""))
   elseif q and ns.Auto() then
     local loading = LegworkDB.ui and LegworkDB.ui.autoload
-    frame.hint:SetText(("|cffffd14dSent %s.|r Being answered. %s"):format(UI.Ago(q.t), loading and "The reply loads by itself." or "Press Sync in a minute."))
+    frame.hint:SetText(("|cffffd14dSent %s.|r %s"):format(UI.Ago(q.t), loading and "The reply loads by itself." or "Press Sync in a minute."))
   elseif q then
-    frame.hint:SetText(("|cffffd14dSent %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(q.t), ns.AppName()))
+    frame.hint:SetText(("|cffffd14dSaved %s.|r Not answered in game: ask %s directly."):format(UI.Ago(q.t), ns.AppName()))
   else
     frame.hint:SetText("Enter sends. Shift-Enter starts a new line.")
   end
@@ -410,9 +418,6 @@ function Win.Build()
   frame.hint:SetWordWrap(false)
   frame.ask = UI.Button(frame, "Ask", function() Win.AskTab() end, nil, 22)
   frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
-  frame.alt = UI.Button(frame, "Replan", function() leaveOpen("plans"); ns.Replan() end,
-    "Saves where you are and asks for this plan to be worked out again from here.", 22)
-  frame.alt:SetPoint("RIGHT", frame.ask, "LEFT", -6, 0)
   -- Dungeon name for the Dungeon tab's ask, on the left of the footer.
   frame.edit = textBox(frame, "LegworkWindowDungeon", false)
   frame.edit:SetSize(200, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
@@ -459,8 +464,12 @@ end
 
 local function status(kind, rep)
   local pend = Win.Pending(kind)
-  if pend and ns.Auto() then return ("|cffffd14dAsked %s.|r Being worked out. %s"):format(UI.Ago(pend.t), (LegworkDB.ui and LegworkDB.ui.autoload) and "It loads by itself." or "Press Sync in a moment.") end
-  if pend then return ("|cffffd14dAsked %s.|r Say \"check Legwork\" in %s, then press Sync."):format(UI.Ago(pend.t), ns.AppName()) end
+  if pend and ns.Answering() then
+    if time() - pend.t > 180 then return ("|cffffd14dNo answer yet.|r Is %s open on this computer?"):format(ns.AppName()) end
+    return ("|cffffd14dWorking on it.|r %s"):format((LegworkDB.ui and LegworkDB.ui.autoload) and "It shows here by itself." or "Press Sync in a moment.")
+  end
+  if pend then return ("|cffffd14dSaved %s.|r Answered when %s is open on this computer."):format(UI.Ago(pend.t), ns.AppName()) end
+  if rep and rep.err then return "|cffff7a6bCouldn't answer:|r " .. rep.err end
   if rep then return "Updated " .. UI.Ago(rep.t) .. "." end
 end
 
@@ -474,7 +483,8 @@ end
 function DRAW.plans()
   local plans, active = P.Plans(), P.Active()
   frame.head:SetText(#plans > 0 and "Plans" or "No plans yet")
-  frame.sub:SetText(#plans > 0 and "Click a plan to follow it. Newest first." or "Ask for a goal on the Ask tab, for example: get me ready for Blackmaw Hold.")
+  frame.sub:SetText(#plans > 0 and "Click a plan to follow it. Newest first."
+    or ("Tell %s your goal, for example: get me ready for Blackmaw Hold."):format(ns.AppName()))
   local list = {}
   for _, p in ipairs(plans) do
     local n = #(p.steps or {})
@@ -484,9 +494,7 @@ function DRAW.plans()
       tip = { p.goal or p.id, { "Click to follow this plan on the card.", 1, 1, 1 } } }
   end
   setRows(list)
-  frame.ask:SetLabel("Next goal")
-  frame.alt:SetShown(active ~= nil and active.src ~= nil)
-  frame.hint:SetText(status("next") or "Next goal asks for a good goal for your level and where you are.")
+  frame.hint:SetText(("To change a plan or get a new one, tell %s (or type it on the Ask tab)."):format(ns.AppName()))
 end
 
 local function reportTab(kind, empty, button)
@@ -498,15 +506,18 @@ local function reportTab(kind, empty, button)
   local list = reportRows(rep)
   for _, t in ipairs(rep and rep.tips or {}) do list[#list + 1] = { a = "Tip", b = "", c = t, aColor = K.GREY, tip = { "Tip", { t, 1, 1, 1 } } } end
   local more = setRows(list)
-  frame.ask:SetLabel(button)
+  frame.ask:SetLabel(rep and "Refresh" or button)
   frame.hint:SetText(status(kind, rep) or "")
+  if not rep and not Win.Pending(kind) and ns.Answering() and kind ~= "dungeon" then
+    -- The connector fills this tab by itself each time the game saves, while the AI app is open.
+    frame.hint:SetText(("Fills in by itself while %s is open: it updates each time the game saves (Sync, logout, a loading screen)."):format(ns.AppName()))
+  end
   return rep, more
 end
 
 function DRAW.gear()
   local rep, more = reportTab("gear", "Gear upgrades", "Find upgrades")
-  if not rep then frame.hint:SetText(status("gear") or "Finds the best upgrades you can get soon and where they drop.") end
-  if rep then frame.ask:SetLabel("Ask again") end
+  if not rep and frame.hint:GetText() == "" then frame.hint:SetText(status("gear") or "Finds the best upgrades you can get soon and where they drop.") end
   if more and not Win.Pending("gear") then frame.hint:SetText(frame.hint:GetText() .. " Scroll for more.") end
 end
 function DRAW.dungeon()
@@ -519,8 +530,7 @@ function DRAW.dungeon()
 end
 function DRAW.gold()
   local rep = reportTab("gold", "Gold", "Make a plan")
-  if rep then frame.ask:SetLabel("Ask again") end
-  if not rep then frame.hint:SetText(status("gold") or "Uses your own Auctionator prices. Run a Full Scan at the auction house first.") end
+  if not rep and frame.hint:GetText() == "" then frame.hint:SetText(status("gold") or "Uses your own Auctionator prices. Run a Full Scan at the auction house first.") end
 end
 function DRAW.settings()
   frame.head:SetText("Settings")
@@ -541,8 +551,7 @@ end
 
 function Win.AskTab()
   local t = frame.tab
-  if t == "plans" then Win.Ask("next")
-  elseif t == "dungeon" then
+  if t == "dungeon" then
     local d = (frame.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if d == "" then print("|cffffd14dLegwork:|r type a dungeon name first."); return end
     Win.Ask("dungeon", d)
@@ -567,7 +576,7 @@ function Win.Refresh()
   local isAsk = t == "ask"
   chat:SetShown(isAsk)
   frame.head:SetShown(not isAsk); frame.sub:SetShown(not isAsk)
-  frame.ask:SetShown(not isAsk and t ~= "settings"); frame.alt:SetShown(false); frame.edit:SetShown(t == "dungeon")
+  frame.ask:SetShown(not isAsk and t ~= "settings" and t ~= "plans"); frame.edit:SetShown(t == "dungeon")
   frame.ask:SetEnabled(not fighting)
   frame.hint:ClearAllPoints()
   if isAsk then
@@ -578,8 +587,12 @@ function Win.Refresh()
   DRAW[t]()
 end
 
+local TAB_IDS = {}
+for _, t in ipairs(TABS) do TAB_IDS[t.id] = true end
 function Win.Show(tab)
   Win.Build()
+  if tab and not TAB_IDS[tab] then tab = TAB_OF[tab] end
+  if not TAB_IDS[frame.tab or ""] then frame.tab = "ask" end
   if tab and tab ~= frame.tab then offset = 0; frame.tab = tab; LegworkDB.ui.winTab = tab end
   frame:Show()
   Win.Refresh()

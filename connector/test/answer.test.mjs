@@ -11,7 +11,7 @@ const now = () => Math.floor(Date.now() / 1000);
 // A fake game: one character, its asks, and an inbox the answerer reads and writes through deps.
 function world(asks = {}, extra = {}) {
   const inbox = { plans: {}, reports: {}, answers: {}, ...extra.inbox };
-  const ch = { key: 'Hunter-Realm', asks, replan: extra.replan };
+  const ch = { key: 'Hunter-Realm', asks, time: extra.time };
   const calls = [], notes = [], logs = [];
   let mtime = 1;
   const deps = {
@@ -43,14 +43,34 @@ function fakeSpawn(result, seen) {
   };
 }
 
-test('Gear, Gold, Dungeon and Replan buttons run their tool with no AI, once each', async () => {
+test('Gear, Gold and Dungeon buttons run their tool with no AI, once each; there is no Replan button', async () => {
   const t = now() - 10;
-  const w = world({ gear: { t }, gold: { t }, dungeon: { t, arg: 'Blackmaw Hold' } }, { replan: { plan: 'p1', t }, backend: null });
+  const w = world({ gear: { t }, gold: { t }, dungeon: { t, arg: 'Blackmaw Hold' }, replan: { t } }, { backend: null });
   const r = await createAnswerer(w.deps).check(true);
-  assert.deepEqual(w.calls.map(c => c[0]).sort(), ['dungeon_brief', 'gear_upgrades', 'gold_plan', 'replan']);
+  assert.deepEqual(w.calls.map(c => c[0]).sort(), ['dungeon_brief', 'gear_upgrades', 'gold_plan']);
   assert.equal(w.calls.find(c => c[0] === 'dungeon_brief')[1].dungeon, 'Blackmaw Hold');
   assert.ok(w.calls.every(c => c[1].character === 'Hunter-Realm'));
-  assert.deepEqual(r.buttons.sort(), ['dungeon', 'gear', 'gold', 'replan']);
+  assert.deepEqual(r.buttons.sort(), ['dungeon', 'gear', 'gold']);
+});
+
+test('Tabs fill themselves after each save, with no button pressed, at most every 10 minutes', async () => {
+  const w = world({ dungeon: { t: now() - 9 * 3600, arg: 'Blackmaw Hold' } }, { backend: null, time: now() - 5 });
+  const a = createAnswerer(w.deps);
+  const r = await a.check(true);
+  assert.deepEqual(w.calls.map(c => c[0]).sort(), ['dungeon_brief', 'gear_upgrades', 'gold_plan'], 'Gear, Gold and the last dungeon asked about');
+  assert.ok(r.buttons.every(b => b.endsWith('(filled in)')));
+  // Same snapshot again: nothing new to fill.
+  w.touch(); await a.check();
+  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
+  // A newer snapshot a minute later: gear was filled just now, so it waits.
+  w.ch.time = now(); w.touch(); await a.check();
+  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
+});
+
+test('Tab filling is off when the feature or autofill is switched off', async () => {
+  const w = world({}, { backend: null, time: now() - 5, settings: { gear: false, autofill: false } });
+  await createAnswerer(w.deps).check(true);
+  assert.equal(w.calls.length, 0);
 });
 
 test('A button already answered, or asked long ago, is left alone', async () => {
@@ -95,11 +115,12 @@ test('A failed answer is tried twice, then the game is told why', async () => {
   assert.equal(seen.length, 2, 'no third try');
 });
 
-test('With no way to answer, the question waits for "check Legwork" and the game says so', async () => {
+test('With no way to answer, the game says to ask in the AI app, never "check Legwork"', async () => {
   const w = world({ chat: [{ t: now() - 5, text: 'hi' }] }, { backend: null });
   const r = await createAnswerer(w.deps).check(true);
   assert.ok(r.noBackend);
-  assert.match(w.notes[0].msg, /check Legwork/);
+  assert.match(w.notes[0].msg, /Claude Code or an API key/);
+  assert.doesNotMatch(w.notes[0].msg, /check Legwork/);
 });
 
 test('Switched off in game: nothing runs', async () => {

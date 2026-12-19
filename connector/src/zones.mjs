@@ -45,13 +45,95 @@ export class Zones {
   name(id) { return this.names.get(Number(id)) || (id ? `zone ${id}` : 'unknown zone'); }
   uiMap(id) { return this.toMap.get(Number(id)) || null; }
   dungeon(id) { return this.dungeons.get(Number(id)) || null; }
+  // "SM", "sm library", "ZF", "BRD", "LBRS", "Scarlet Monastery Cathedral": a dungeon, and a wing when one is named.
+  // Matches whole words only, so "sm" never finds Ragefire Chasm.
   findDungeon(q) {
-    const s = q.toLowerCase();
-    const seen = new Set(); const out = [];
-    for (const d of this.dungeons.values()) {
-      if (seen.has(d.id)) continue; seen.add(d.id);
-      if (d.name.toLowerCase().includes(s)) out.push(d);
+    const { name, wing } = dungeonQuery(q);
+    const all = []; const seen = new Set();
+    for (const d of this.dungeons.values()) { if (!seen.has(d.id)) { seen.add(d.id); all.push(d); } }
+    const words = s => norm(s).split(' ').filter(Boolean);
+    const want = words(name);
+    if (!want.length) return [];
+    const hit = d => {
+      const have = words(d.name);
+      const full = norm(d.name);
+      if (full === want.join(' ')) return 3;
+      if (want.every(w => have.some(h => h === w || (w.length >= 4 && h.startsWith(w))))) return 2;
+      if (want.length === 1 && want[0].length >= 2 && initials(d.name) === want[0]) return 1;
+      return 0;
+    };
+    const found = all.map(d => [d, hit(d)]).filter(([, h]) => h > 0).sort((a, b) => b[1] - a[1]).map(([d]) => d);
+    // Dire Maul is several areas with one name: one dungeon, all its areas.
+    const byName = new Map();
+    for (const d of found) {
+      const k = d.name.toLowerCase();
+      if (!byName.has(k)) byName.set(k, { ...d, alts: [...d.alts] });
+      else { const m = byName.get(k); m.alts.push(d.id, ...d.alts); }
     }
-    return out;
+    return [...byName.values()].map(d => (wing ? { ...d, wing } : d));
   }
+}
+
+const norm = s => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').trim();
+const initials = s => norm(s).split(' ').map(w => w[0]).join('');
+// Short names players use (game facts).
+const ALIASES = {
+  rfc: 'Ragefire Chasm', wc: 'Wailing Caverns', dm: 'Deadmines', vc: 'Deadmines', sfk: 'Shadowfang Keep', bfd: 'Blackfathom Deeps',
+  stocks: 'Stormwind Stockade', stockade: 'Stormwind Stockade', gnomer: 'Gnomeregan', rfk: 'Razorfen Kraul', rfd: 'Razorfen Downs',
+  sm: 'Scarlet Monastery', scarlet: 'Scarlet Monastery', uld: 'Uldaman', ulda: 'Uldaman', zf: "Zul'Farrak", mara: 'Maraudon',
+  st: 'Sunken Temple', 'temple of atal hakkar': 'Sunken Temple', brd: 'Blackrock Depths', lbrs: 'Blackrock Spire', ubrs: 'Blackrock Spire',
+  brs: 'Blackrock Spire', dme: 'Dire Maul', dmw: 'Dire Maul', dmn: 'Dire Maul', scholo: 'Scholomance', strat: 'Stratholme', strath: 'Stratholme',
+  mc: 'Molten Core', ony: 'Onyxia', bwl: 'Blackwing Lair', zg: "Zul'Gurub", aq20: "Ruins of Ahn'Qiraj", aq40: "Ahn'Qiraj Temple", naxx: 'Naxxramas',
+};
+// Wings, by the bosses in each (game facts). The brief then covers that wing only.
+export const WINGS = {
+  'Scarlet Monastery': {
+    graveyard: ['Interrogator Vishas', 'Bloodmage Thalnos'], gy: ['Interrogator Vishas', 'Bloodmage Thalnos'],
+    library: ['Houndmaster Loksey', 'Arcanist Doan'], lib: ['Houndmaster Loksey', 'Arcanist Doan'],
+    armory: ['Herod'], armoury: ['Herod'], arms: ['Herod'],
+    cathedral: ['High Inquisitor Fairbanks', 'Scarlet Commander Mograine', 'High Inquisitor Whitemane'], cath: ['High Inquisitor Fairbanks', 'Scarlet Commander Mograine', 'High Inquisitor Whitemane'],
+  },
+  'Blackrock Spire': {
+    lbrs: ['Highlord Omokk', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
+    lower: ['Highlord Omokk', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
+    ubrs: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
+    upper: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
+  },
+  'Dire Maul': {
+    east: ['Zevrim Thornhoof', 'Hydrospawn', 'Lethtendris', 'Pusillin', 'Alzzin the Wildshaper', 'Isalien'], dme: ['Zevrim Thornhoof', 'Hydrospawn', 'Lethtendris', 'Pusillin', 'Alzzin the Wildshaper', 'Isalien'],
+    west: ['Tendris Warpwood', 'Illyanna Ravenoak', 'Magister Kalendris', "Immol'thar", 'Prince Tortheldrin', "Tsu'zee", 'Lord Hel\'nurath'], dmw: ['Tendris Warpwood', 'Illyanna Ravenoak', 'Magister Kalendris', "Immol'thar", 'Prince Tortheldrin', "Tsu'zee"],
+    north: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'], dmn: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'],
+  },
+};
+const WING_CANON = { gy: 'graveyard', lib: 'library', armoury: 'armory', arms: 'armory', cath: 'cathedral', lbrs: 'lower', ubrs: 'upper', dme: 'east', dmw: 'west', dmn: 'north' };
+// Split a player's words into a dungeon name and a wing: "sm lib" -> Scarlet Monastery, library.
+export function dungeonQuery(q) {
+  const r = splitQuery(q);
+  if (r.wing) r.wing = WING_CANON[r.wing] || r.wing;
+  return r;
+}
+function splitQuery(q) {
+  let s = norm(q).replace(/\b(wing|dungeon|instance|run|prep)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  let wing;
+  const tokens = s.split(' ');
+  // A whole alias first ("temple of atal hakkar"), then the first word ("sm graveyard").
+  if (ALIASES[s]) { const name = ALIASES[s]; return { name, wing: WINGS[name]?.[s] ? s : undefined }; }
+  if (ALIASES[tokens[0]]) {
+    let name = ALIASES[tokens[0]];
+    const rest = tokens.slice(1).join(' ');
+    const last = tokens[tokens.length - 1];
+    // "DM north" is Dire Maul; plain "DM" is the Deadmines.
+    if (tokens[0] === 'dm' && ['north', 'east', 'west', 'n', 'e', 'w'].includes(last)) {
+      return { name: 'Dire Maul', wing: { n: 'north', e: 'east', w: 'west' }[last] || last };
+    }
+    if (WINGS[name]?.[tokens[0]]) wing = tokens[0];
+    if (rest && WINGS[name]?.[rest]) wing = rest;
+    else if (tokens.length > 1 && WINGS[name]?.[last]) wing = last;
+    return { name, wing };
+  }
+  for (const [name, wings] of Object.entries(WINGS)) {
+    const n = norm(name);
+    if (s.startsWith(n)) { const rest = s.slice(n.length).trim(); if (wings[rest]) return { name, wing: rest }; }
+  }
+  return { name: s, wing };
 }

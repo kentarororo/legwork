@@ -1,4 +1,4 @@
--- Legwork: plans from the inbox, step completion, and the TomTom arrow.
+-- Legwork: plans from the inbox, step completion, and where the arrow points.
 local ADDON, ns = ...
 local C = ns.C
 local P = {}
@@ -81,7 +81,15 @@ local function test(t, plan)
     return at ~= nil and at >= ((plan and plan.created) or 0)
   elseif kind == "level" then return (UnitLevel("player") or 0) >= (t.n or 0)
   elseif kind == "skill" then return C.SkillRank(t.name) >= (t.n or 0)
-  elseif kind == "zone" then local m = C.Position(); return m ~= nil and m == t.map
+  elseif kind == "zone" then
+    local m = C.Position()
+    if m == nil or m ~= t.map then return false end
+    if not t.name then return true end
+    -- Named place: the zone itself or a town in it (a town shares its zone's map).
+    local function n(s) return (s or ""):lower():gsub("[^%w]", "") end
+    local want = n(t.name)
+    return want == "" or n(GetZoneText and GetZoneText()) == want or n(GetSubZoneText and GetSubZoneText()) == want
+      or n(GetMinimapZoneText and GetMinimapZoneText()) == want or n(GetRealZoneText and GetRealZoneText()) == want
   elseif kind == "objective" then
     -- One objective of a quest (1 = the first line in the quest log).
     if C.IsQuestDone(id) then return true end
@@ -128,6 +136,9 @@ local function passable(step)
   local t = step.done and step.done.t
   return t == nil or t == "manual" or WHERE[t] or t == "bind"
 end
+-- Only finishing a quest step proves you went somewhere. Dinging a level, a rep tick or a skill-up
+-- can happen anywhere, so they never pass the steps before them.
+local PROVES = { quest_done = true, quest_ready = true, quest_accepted = true, objective = true, boss = true, item = true, all = true }
 
 -- Objectives of a quest in the log: { { text, done, have, need } }
 function P.Objectives(questId)
@@ -151,6 +162,7 @@ function P.Unblocked(plan, index)
     if s.q == step.q and not s._done then return false end
   end
   for _, q in ipairs(step.pre or {}) do if not C.IsQuestDone(q) then return false end end
+  if step.lvl and (UnitLevel("player") or 0) < step.lvl then return false end
   return true
 end
 
@@ -181,27 +193,6 @@ function P.CurrentStepId(plan)
   return pr and pr.cur
 end
 
--- Replan: a flag the connector sees in the snapshot ("the player asked to replan this plan").
-function P.RequestReplan()
-  local plan = P.Active()
-  if not plan then return false end
-  local d = db()
-  d.replan = d.replan or {}
-  d.replan[C.CharKey()] = { plan = plan.id, t = time() }
-  if ns.Journal then ns.Journal.Add("replan", { plan = plan.id, step = P.CurrentStepId(plan) }) end
-  return true
-end
-
-function P.ReplanPending()
-  local d = db()
-  local r = d.replan and d.replan[C.CharKey()]
-  if not r then return nil end
-  local plan = P.Find(r.plan)
-  -- Done once a newer version of that plan has arrived.
-  if plan and (plan.created or 0) > (r.t or 0) then d.replan[C.CharKey()] = nil; return nil end
-  return r
-end
-
 -- Recompute done flags; returns plan, doneCount, total, firstOpenIndex.
 function P.Evaluate()
   local plan = P.Active()
@@ -217,7 +208,7 @@ function P.Evaluate()
   local lastAuto = 0
   for i, step in ipairs(steps) do
     local t = step.done and step.done.t
-    if not passable(step) and not pr.manual[step.id] and not pr.skipped[step.id] and test(step.done, plan) then lastAuto = i end
+    if PROVES[t] and not pr.manual[step.id] and not pr.skipped[step.id] and test(step.done, plan) then lastAuto = i end
   end
   pr.keep = pr.keep or {}
   for i = 1, lastAuto - 1 do
@@ -280,8 +271,8 @@ function P.MarkSeen(plan)
   db().seen[C.CharKey()] = plan.created or 0
 end
 
--- The arrow: Legwork owns exactly one waypoint, for the current step.
--- TomTom if it's there; otherwise the game's own map pin.
+-- The arrow is Legwork's own (Arrow.lua). TomTom, if it's there, only adds the map and minimap pin
+-- for the same place; without TomTom the game's own map pin does that where the client has one.
 local wpHandle, pinned
 function P.ClearWaypoint()
   if wpHandle and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, wpHandle) end
@@ -290,81 +281,28 @@ function P.ClearWaypoint()
   pinned = nil
 end
 
--- Mobs often stand in several camps. step.sp holds the other spawn spots on the same map:
--- the arrow goes to the nearest spot you haven't checked yet, and moves on when you get there.
-local visited, spotOf = {}, {}
-local function spots(step)
-  local wp = step.wp
-  local out = { { x = wp.x, y = wp.y } }
-  for _, p in ipairs(step.sp or {}) do
-    if type(p) == "table" and p.x and p.y then out[#out + 1] = { x = p.x, y = p.y } end
-  end
-  return out
-end
-function P.Spot(step)
-  local wp = step and step.wp
-  if not (wp and step.sp and #step.sp > 0) then return wp end
-  local m, x, y = C.Position()
-  local list = spots(step)
-  visited[step.id] = visited[step.id] or {}
-  local seen = visited[step.id]
-  local open = 0
-  for i in ipairs(list) do if not seen[i] then open = open + 1 end end
-  if open == 0 then visited[step.id] = {}; seen = visited[step.id] end -- all checked: start the loop again
-  local best, bestD
-  for i, p in ipairs(list) do
-    if not seen[i] then
-      local d = (m == wp.m and x) and math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2) or i
-      if not bestD or d < bestD then best, bestD = i, d end
-    end
-  end
-  spotOf[step.id] = best
-  local p = list[best]
-  return { m = wp.m, x = p.x, y = p.y, title = wp.title }, best, #list
-end
--- Called every few seconds: true when you reached the spot and the arrow should move on.
-function P.SpotTick(step)
-  if not (step and step.sp and step.wp and spotOf[step.id]) then return false end
-  local m, x, y = C.Position()
-  if m ~= step.wp.m or not x then return false end
-  local p = spots(step)[spotOf[step.id]]
-  if p and math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2) <= 0.012 then
-    visited[step.id] = visited[step.id] or {}
-    visited[step.id][spotOf[step.id]] = true
-    return true
-  end
-  return false
-end
-
 function P.PointAt(step)
   P.ClearWaypoint()
+  if ns.Arrow then ns.Arrow.Set(step) end
   if ns.Settings and not ns.Settings.On("arrow") then return false end
-  local wp = step and P.Spot(step)
+  local wp = step and step.wp
   if not (wp and wp.m and wp.x and wp.y) then return false end
   if TomTom and TomTom.AddWaypoint then
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, wp.m, wp.x, wp.y, {
       title = "Legwork: " .. (wp.title or step.text or ""),
-      persistent = false, minimap = true, world = true, crazy = true, from = "Legwork",
+      persistent = false, minimap = true, world = true, crazy = false, from = "Legwork",
     })
-    if ok and uid then
-      wpHandle = uid
-      if TomTom.SetCrazyArrow then pcall(TomTom.SetCrazyArrow, TomTom, uid, 15, wp.title or "Legwork") end
-      return true
-    end
+    if ok and uid then wpHandle = uid; return true end
   end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(wp.m) then
     pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(wp.m, wp.x, wp.y))
-    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
     pinned = true
     return true
   end
   return false
 end
 
--- Yards to the arrow's target, if TomTom can tell.
+-- Yards to where the arrow points, and that place's name.
 function P.Distance()
-  if wpHandle and TomTom and TomTom.GetDistanceToWaypoint then
-    local ok, d = pcall(TomTom.GetDistanceToWaypoint, TomTom, wpHandle)
-    if ok and type(d) == "number" then return math.floor(d + 0.5) end
-  end
+  if ns.Arrow then return ns.Arrow.Yards() end
 end

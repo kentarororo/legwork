@@ -16,18 +16,6 @@ function ns.Sync()
   ReloadUI()
 end
 
--- Ask the AI to work the active plan out again from where you are now.
-function ns.Replan()
-  if not P.RequestReplan() then print("|cffffd14dLegwork:|r no plan to replan yet."); return end
-  if ns.Auto and ns.Auto() then
-    ns.Notice("Replan asked. Legwork works it out again by itself" .. (ns.Settings.On("autoload") and " and loads it in a moment." or "; press Sync in a moment."))
-    if ns.Window then ns.Window.ArmLoad("replan", time()) end
-  else
-    ns.Notice(("Replan asked. Say \"check Legwork\" in %s, then press Sync."):format(ns.AppName()))
-  end
-  ns.Sync()
-end
-
 -- A note for the feedback report, tied to the step you're on ("this NPC isn't here", "fly instead").
 function ns.Note(text)
   text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -62,7 +50,7 @@ local function refreshSoon()
 end
 
 -- What Legwork needs from other addons. QuestieDB is required: the connector reads its quest
--- data from the AddOns folder (it can stay switched off in game). TomTom is optional: it draws the arrow.
+-- data from the AddOns folder (it can stay switched off in game). TomTom is optional: it adds map pins.
 local L = "|cffffd14dLegwork:|r "
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
@@ -82,13 +70,9 @@ function ns.CheckDeps(always)
   elseif always then
     out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
   end
-  local today = date and date("%Y-%m-%d") or ""
-  if tt ~= "loaded" and (always or (LegworkDB.tomtomTip ~= today and (not Set or Set.On("tomtomTip")))) then
-    LegworkDB.tomtomTip = today
-    out[#out + 1] = (tt == "installed" and "TomTom is switched off" or "No TomTom") ..
-      ", so steps show as map pins. Install TomTom for an arrow."
-  elseif always and tt == "loaded" then
-    out[#out + 1] = "TomTom loaded. The arrow points to each step."
+  if always then
+    out[#out + 1] = tt == "loaded" and "TomTom loaded: steps also get a map and minimap pin."
+      or "TomTom: not loaded (optional). Adds a map and minimap pin for each step."
   end
   if always then
     for _, o in ipairs(OPTIONAL) do
@@ -189,12 +173,13 @@ f:RegisterEvent("PLAYER_LOGOUT")
 f:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGIN" then
     LegworkDB = LegworkDB or {}
+    LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
     UI.Build()
     if ns.Window then ns.Window.BuildMinimap() end
+    if ns.Arrow then ns.Arrow.Build() end
     -- A plan that arrived since last time becomes the active one.
     local newest = P.Plans()[1]
     if newest and P.IsNew(newest) then P.SetActive(newest.id) end
-    P.ReplanPending()
     local plan, done, total = P.Evaluate()
     if plan and P.IsNew(plan) then
       UI.Toast(("new plan, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done))
@@ -203,8 +188,9 @@ f:SetScript("OnEvent", function(self, event, ...)
     UI.Refresh(true)
     -- After a Sync from the window, open it again where the player was, and say what to do next.
     local ui = LegworkDB.ui or {}
-    if ui.reopen and ns.Window then ns.Window.Show(ui.reopen) end
-    ui.reopen = nil
+    local reopen = ui.reopen
+    ui.reopen = nil -- cleared first, so a bad value can never fail every login
+    if reopen and ns.Window then pcall(ns.Window.Show, reopen) end
     if ns.Window and ns.Window.ResumeLoad then ns.Window.ResumeLoad() end
     if ui.notice then
       local msg = ui.notice
@@ -285,7 +271,7 @@ SlashCmdList.LEGWORK = function(msg)
       if (p.goal or ""):lower():find(rest:lower(), 1, true) then P.SetActive(p.id); UI.Refresh(true); return end
     end
     print("|cffffd14dLegwork:|r no plan matching '" .. rest .. "'.")
-  elseif cmd == "replan" then ns.Replan()
+  elseif cmd == "replan" then print("|cffffd14dLegwork:|r to change a plan, tell " .. ns.AppName() .. " what you want. It sees where you are.")
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
@@ -297,6 +283,6 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r card and window positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (steps), /lw menu, /lw ask, /lw sync, /lw next, /lw skip, /lw goal <name>, /lw replan, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw (steps), /lw menu, /lw ask, /lw sync, /lw next, /lw skip, /lw goal <name>, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
   end
 end

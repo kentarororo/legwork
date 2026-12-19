@@ -7,7 +7,7 @@ About 10 minutes. You need **World of Warcraft: Forever** and one AI app from st
 > | Addon | Needed? | Why |
 > | --- | --- | --- |
 > | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
-> | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Draws the arrow to each step. Without it, Legwork uses the game's own map pin. |
+> | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Adds a map and minimap pin for each step. Legwork draws its own arrow either way. |
 > | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
 > | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats, so gear upgrades are complete straight away. |
 > | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
@@ -110,12 +110,13 @@ Press **Sync** again. The plan appears on the card:
 
 - **Click** the card for the full list. **Right-click** to skip a step. **Shift-click** a row to tick it by hand. Each step's tooltip says how it ticks.
 - Steps tick themselves as you pick up, finish and hand in quests.
-- **Redo a plan:** press **Replan** in the list (or `/lw replan`). While your AI app is open it's redone by itself.
+- **Change or redo a plan:** tell your AI app ("redo my plan from where I am"). There's no replan button in game: the AI sees where you are and rebuilds it.
+- **The arrow:** Legwork's own arrow points from where you stand with the yards to go. Drag it to move it, right-click it for the next spawn spot.
 - `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
-- **Target button:** the small icon next to the card targets the step's NPC or mobs. Bind a key in **Options > Keybindings > AddOns > Legwork**.
+- **Target button:** the small icon next to the card targets the step's NPC or mobs, even when you already have something else targeted. Bind a key in **Options > Keybindings > AddOns > Legwork**.
 - **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
-- **Ask from the game:** type a question on the **Ask** tab and press Enter (it syncs). While your AI app is open, the connector answers it by itself through Claude Code or an API key, and the reply loads in about a minute (see "Answers without leaving the game" in the README for the one-time setup). Without either, say "check Legwork" in your AI app, then press **Load reply**. The Gear, Dungeon and Gold buttons fill their tabs by themselves, no AI needed.
+- **Ask from the game:** type a question on the **Ask** tab and press Enter (it syncs). While your AI app is open, the connector answers it by itself through Claude Code or an API key, and the reply loads in about a minute (see "Answers without leaving the game" in the README for the one-time setup). Without either, ask your AI app directly. The Gear, Dungeon and Gold tabs fill themselves each time the game saves while your AI app is open, no AI needed.
 - **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
 - **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". It works for healers, tanks and damage dealers. Legwork turns the combat log (and Advanced Combat Logging, for energy, rage and mana) on by itself inside instances; elsewhere type `/combatlog` first.
@@ -133,7 +134,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 | In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
 | The target icon doesn't appear | The current step has no NPC or mob to target (travel and "reach level" steps don't). It also can't change during combat; it updates when combat ends. |
-| No arrow, only a map pin | TomTom isn't installed or is switched off. It's optional; install it for the arrow. `/lw check` shows what Legwork found. |
+| No arrow | The arrow is off on the Settings tab, the step has no place, or you're in a dungeon (addons get no position there). |
 | No card in game | Restart the game fully, and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |

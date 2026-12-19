@@ -274,3 +274,37 @@ test('A question typed in game is answered by itself through Claude Code, and th
     assert.match(doc.answersInGame, /by themselves through Claude Code/);
   } finally { await client.close(); }
 });
+
+test('0.11: faction-right goals, attunement names, dungeon short names, guide plans that rebuild, every objective on the arrow', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    // "Drakefire Amulet" is also the name of the Alliance quest: a Horde character gets the Horde chain.
+    const amulet = await call('resolve_goal', { goal: 'Drakefire Amulet' });
+    assert.match(amulet.via, /Blood of the Black Dragon Champion/);
+    const ony = await call('resolve_goal', { goal: 'onyxia attunement' });
+    assert.equal(ony.via, amulet.via);
+    // An Alliance-only quest by id says so plainly instead of planning it.
+    const goulash = (await call('find', { query: 'Redridge Goulash', kind: 'quest' })).quests[0];
+    await assert.rejects(call('resolve_goal', { goal: String(goulash.id) }), /Alliance/);
+    // Short names: "sm lib" is Scarlet Monastery's Library, never Ragefire Chasm.
+    const sm = await call('dungeon_brief', { dungeon: 'sm lib' });
+    assert.match(JSON.stringify(sm.goal || sm.dungeon || sm), /Scarlet Monastery/);
+    assert.doesNotMatch(JSON.stringify(sm.goal || ''), /Ragefire/);
+    // A guide-style plan keeps its list, so replan builds it again; a quest with several objectives
+    // points the arrow at all of them, each tagged with its objective.
+    const saved = await call('plan_from_quests', { goal: 'Goulash run', items: [{ quest: goulash.id }] });
+    assert.ok(saved.steps >= 2);
+    const { inbox } = readInbox(paths(game));
+    const plan = inbox.plans['Hunter-Realm'].find(p => p.goal === 'Goulash run');
+    assert.equal(plan.src.kind, 'list');
+    const doStep = plan.steps.find(s => s.kind === 'do');
+    assert.ok(doStep.pts.length > 3, 'places for every objective');
+    assert.ok(new Set(doStep.pts.map(p => p.nm)).size >= 3, 'each place says which objective it is for');
+    assert.ok(doStep.tg.length >= 3, 'every objective\'s mob is on the target key');
+    const start = plan.steps.find(s => s.kind === 'start');
+    assert.ok(start.lvl > 1, 'pick-ups carry their level so Nearby never offers them too early');
+    const again = await call('replan', { plan_id: plan.id });
+    assert.equal(again.steps, saved.steps);
+  } finally { await client.close(); }
+});

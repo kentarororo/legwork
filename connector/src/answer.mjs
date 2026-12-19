@@ -13,7 +13,8 @@ import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
 
-export const MAX_AGE = 6 * 3600; // older questions wait for "check Legwork"
+export const FILL_GAP = 10 * 60; // tabs filled without a press refresh at most this often
+export const MAX_AGE = 6 * 3600; // older questions are left for the player to ask again
 const TRIES = 2;
 const TIMEOUT = 240000;
 
@@ -177,24 +178,32 @@ export function createAnswerer(deps) {
   const now = () => Math.floor(Date.now() / 1000);
   const once = (k, max = 1) => { const n = tried.get(k) || 0; if (n >= max) return false; tried.set(k, n + 1); return true; };
 
-  async function buttons(ch, inbox) {
+  async function buttons(ch, inbox, settings = {}) {
     const rep = inbox.reports?.[ch.key] || {};
     const done = [];
-    const run = async (kind, tool, args) => {
-      try { await deps.callTool(tool, { ...args, character: ch.key }); done.push(kind); deps.log({ e: 'auto_button', kind }); }
-      catch (e) { deps.log({ e: 'auto_button_error', kind, err: String(e.message || e).slice(0, 160) }); }
+    const run = async (kind, tool, args, asked) => {
+      try { await deps.callTool(tool, { ...args, character: ch.key }); done.push(asked ? kind : `${kind} (filled in)`); deps.log({ e: asked ? 'auto_button' : 'auto_fill', kind }); }
+      catch (e) {
+        const err = String(e.message || e).slice(0, 160);
+        deps.log({ e: asked ? 'auto_button_error' : 'auto_fill_error', kind, err });
+        // Say why in the game's tab, so the button never just waits. A fill nobody asked for stays quiet.
+        if (asked && deps.reportError) try { deps.reportError(ch, kind, err); } catch {}
+      }
     };
     for (const [kind, tool] of [['gear', 'gear_upgrades'], ['gold', 'gold_plan'], ['dungeon', 'dungeon_brief']]) {
       const a = ch.asks?.[kind];
-      if (!a?.t || now() - a.t > MAX_AGE || (rep[kind]?.t || 0) >= a.t) continue;
-      if (kind === 'dungeon' && !a.arg) continue;
-      if (!once(`${kind}:${a.t}`)) continue;
-      await run(kind, tool, kind === 'dungeon' ? { dungeon: a.arg } : {});
-    }
-    if (ch.replan?.t && now() - ch.replan.t < MAX_AGE) {
-      const plans = Array.isArray(inbox.plans?.[ch.key]) ? inbox.plans[ch.key] : Object.values(inbox.plans?.[ch.key] || {});
-      const redone = plans.find(p => p.id === ch.replan.plan && (p.created || 0) > ch.replan.t);
-      if (!redone && once(`replan:${ch.replan.t}`)) await run('replan', 'replan', { plan_id: ch.replan.plan });
+      const had = rep[kind]?.t || 0;
+      const args = kind === 'dungeon' ? { dungeon: a?.arg } : {};
+      if (a?.t && now() - a.t <= MAX_AGE && had < a.t && (kind !== 'dungeon' || a.arg)) {
+        if (once(`${kind}:${a.t}`)) await run(kind, tool, args, true);
+        continue;
+      }
+      // Nobody pressed anything: keep the tab filled anyway, so it's ready when the player opens it.
+      // Refreshed when the game has saved a newer snapshot, at most every FILL_GAP seconds per tab.
+      if (settings.autofill === false || settings[kind] === false) continue;
+      if (kind === 'dungeon' && !a?.arg) continue; // the last dungeon asked about, if any
+      if (!ch.time || ch.time <= had || now() - had < FILL_GAP) continue;
+      if (once(`${kind}:fill:${ch.time}`)) await run(kind, tool, args, false);
     }
     return done;
   }
@@ -247,12 +256,12 @@ export function createAnswerer(deps) {
     try {
       let ch; try { ch = deps.loadCharacter(); } catch { return { none: 'no character yet' }; }
       const inbox = deps.readInbox();
-      const pressed = await buttons(ch, inbox);
+      const pressed = await buttons(ch, inbox, r.db?.settings || {});
       const todo = jobs(ch, deps.readInbox()).filter(j => once(`${j.kind}:${j.q.t}`, TRIES));
       if (!todo.length) return { buttons: pressed };
       const b = deps.backend();
       if (!b) {
-        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'No way to answer by itself yet. Say "check Legwork" in your AI app.');
+        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'Typed questions need Claude Code or an API key on this computer. Ask in your AI app instead.');
         return { buttons: pressed, noBackend: true };
       }
       if (deps.lockFile && !takeLock(deps.lockFile)) return { buttons: pressed, locked: true };

@@ -2,7 +2,7 @@
 
 ![Legwork](docs/img/hero.png)
 
-A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and a TomTom arrow to the next stop.
+A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and an arrow on screen that points at the next stop and walks you through every spot a mob spawns.
 
 It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, and shows the answers in the **Legwork window** in game.
 
@@ -17,13 +17,13 @@ Built with Claude (Dec 2026). Zero hand-written code.
 | Addon | Needed? | What Legwork uses it for |
 | --- | --- | --- |
 | [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data, read from your AddOns folder. Questie itself can stay switched off in game. Without it Legwork can't plan anything. |
-| [**TomTom**](https://www.curseforge.com/wow/addons/tomtom) | Optional | The arrow to each step. Without it you get the game's own map pin. |
+| [**TomTom**](https://www.curseforge.com/wow/addons/tomtom) | Optional | Adds a map and minimap pin for each step. Legwork draws its own arrow either way. |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
 | [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away. Without it, Legwork asks the game for item stats at your next Sync. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
 | [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
 
-Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork, and none of them needs to be switched on in game except TomTom (for the arrow). In game, **`/lw check`** says which ones it found.
+Legwork only reads these addons' files from your own install. Nothing of theirs is copied into Legwork, and none of them needs to be switched on in game except TomTom (for its map pins). In game, **`/lw check`** says which ones it found.
 
 ### Step 2. Download two files
 
@@ -95,12 +95,11 @@ Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server.
 }
 ```
 
-**What to say.** Claude desktop has built-in Replan and What next buttons; in other apps just type it:
+**What to say.** Claude desktop has built-in Replan and What next prompts; in other apps just type it:
 
 - *"Use Legwork. My character wants to run Blackmaw Hold. What do I need first? Save the plan."*
 - *"Use Legwork: what should I do next?"*
-- *"Use Legwork to replan my current goal from where I am now."* (after pressing Replan in game)
-- *"Check Legwork."* after you ask something in the game window.
+- *"Use Legwork: my plan is off, redo it from where I am now."*
 - *"Run the Legwork doctor."* if anything fails.
 
 The connector sends the AI its own instructions when it connects. If your app ignores them (it answers without calling the Legwork tools, or doesn't save the plan), paste [docs/AGENT-INSTRUCTIONS.md](docs/AGENT-INSTRUCTIONS.md) into its custom instructions, system prompt or `AGENTS.md`. Then press **Sync** in game to get the plan. Models that handle tool calls well (GPT-5 class, Gemini Pro, Claude) do best; small local models can lose track of long quest chains.
@@ -113,7 +112,9 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 - In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call, so you don't have to tell the AI to.
 - In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
-- **Redo a plan:** press **Replan** in the list (or `/lw replan`). It works the plan out again from where you are now, by itself while your AI app is open.
+- **The arrow:** Legwork's own arrow (drag it anywhere; right-click it to skip to the next spot) points from where you stand and turns as you turn, with the distance in yards. For kill and loot steps it goes to the nearest camp, moves on to the next one when you get there, and drops an objective's camps once that objective is done. It hides in dungeons and says so when the stop is on another continent.
+- **Target key:** bind **Legwork: Target this step's NPC or mob** (Options > Keybindings > AddOns). It always looks for the step's own mob, even if you already have something else targeted, skips objectives you've finished, and says in chat when none is in range.
+- **Change or redo a plan:** tell your AI ("my plan is off, redo it from here", "skip the Timbermaw part"). It sees where you are and rebuilds the plan; there's no replan button in game.
 - **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
 - **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Ask**, **Plans**, **Gear**, **Dungeon**, **Gold** and **Settings**.
 - **Ask from the game:** type a question on the **Ask** tab and press Enter. It saves with your character (one loading screen). While your AI app is open on the same computer, the connector answers it by itself and Legwork loads the reply about a minute later (one more loading screen, never in combat, a dungeon or while you type). The window reopens on Ask after each loading screen. See [Answers without leaving the game](#answers-without-leaving-the-game).
@@ -121,21 +122,21 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, and "Fly to Winterspring" or "Set your Hearthstone to Everlook" steps tick too.
 - **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
 - **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
-- In Claude desktop, the **What next**, **Check Legwork**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
+- In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
 
 ### Answers without leaving the game
 
 The game can't talk to your AI app, and no AI app lets a connector start a chat by itself. So the connector, which runs inside your AI app, watches for what you ask in the Legwork window and answers it on its own:
 
-- **Gear, Gold, Dungeon and Replan buttons** need no AI at all. The connector works them out and Legwork loads the result a few seconds later.
+- **Gear, Gold and Dungeon tabs fill themselves.** Each time the game saves (Sync, a loading screen, logout), the connector works out Gear, Gold and the last dungeon you looked at, with no AI and no button, so the tabs are ready when you open them. **Refresh** on a tab gets a new answer straight away (one loading screen there and back).
 - **Typed questions and Next goal** go to Claude through one of these, the first one it finds:
   1. an Anthropic API key, if you put one in the extension's settings (billed to your Anthropic account);
   2. **Claude Code** on the same computer, signed in with your Claude plan (install it from [claude.com/claude-code](https://claude.com/claude-code), run `claude` once in a terminal and sign in). It runs with only Legwork's tools: no shell, no files;
   3. the AI app itself, if it supports MCP sampling (VS Code does; Claude desktop doesn't yet).
 
   Claude starts from where you stand, answers, saves a plan when the answer is a route, and sends the short reply to the game. Most answers take 30 to 90 seconds.
-- Nothing set up? The question waits, and the Ask tab says to type "check Legwork" in your AI app, as before.
-- Turn either part off on the Settings tab: **Answer what I ask by itself** and **Load replies by themselves**. `LEGWORK_ANSWER_WITH=api|claude|app|off` picks one way for non-Claude setups.
+- Nothing set up? The Ask tab says so, and you can ask your AI app directly: it sees your character.
+- Turn either part off on the Settings tab: **Answer what I ask in game** and **Load replies by themselves**. `LEGWORK_ANSWER_WITH=api|claude|app|off` picks one way for non-Claude setups.
 
 Your AI app has to be open (Claude desktop keeps its extensions running while it's open). Questions asked while it was closed are answered when it next starts, up to six hours later.
 
@@ -278,6 +279,7 @@ MIT. Quest data is not included: Legwork reads your own Questie install at runti
 
 ## Changelog
 
+- **0.11.0** (19 Dec 2026), from ten simulated play sessions and player feedback: Legwork draws its own arrow (points from where you stand, turns as you turn, yards to go, visits every spawn camp nearest first, drops finished objectives' camps, hides in dungeons); TomTom is now only for map pins; the target key finds the step's own mob even when you have something else targeted and skips finished objectives; the Replan button is gone (your AI redoes plans, and plans from a quest list can be rebuilt); Gear, Gold and Dungeon tabs fill themselves each time the game saves; the Gold tab says to install Auctionator instead of waiting; drop sources near the quest win over better rates far away, and rare elites lose to the common mob; Dun Morogh spawns work; Horde characters get the Horde chain for goals like "Drakefire Amulet" and "onyxia attunement", and an other-faction quest says so; short dungeon names ("sm lib", "ubrs", "dm north") and wings; druid and off-hand weapon rules for gear; travel steps to a town tick in the town; fixes a Lua error at login after a reload from the Plans tab.
 - **0.10.0** (19 Dec 2026): Legwork updates itself. The connector downloads newer versions from GitHub, checks their checksum and runs them the next time your AI app starts, so this is the last time you drag in a `.mcpb`; a version that fails to start is dropped for the one you installed.
 - **0.9.0** (19 Dec 2026): questions typed in the Legwork window are answered by themselves while your AI app is open, through Claude Code (your Claude plan) or an API key, and the reply loads in game about a minute later; Gear, Gold, Dungeon and Replan buttons fill in by themselves with no AI; the Ask tab says when a question couldn't be answered and why; two new switches in Settings.
 - **0.8.0** (19 Dec 2026), fixes from the first long play session ([issue #1](https://github.com/kentarororo/legwork/issues/1)): travel and "be somewhere" steps no longer tick early because you're already in the zone; a step that finishes by itself passes the manual and travel steps before it, so one click-to-tick step can't hold up the plan; NPCs who won't talk to you below Neutral (Timbermaw Hold and others) are no longer listed as available, and plans start with a "Get to Neutral" step that says how much rep is missing and the quickest quests for it; `get_character` shows reputations; new checks for one quest objective, where your Hearthstone is set and a reputation level; `plan_from_quests` builds a plan from a list of quests (for following RestedXP or your own order) with targets, arrows and checks on every step; `save_plan` fills in missing targets and arrows from Questie, moves arrows that point at the wrong place, and warns about hand-ins never picked up and NPCs who won't talk to you; kill steps carry every camp the mob spawns in, and the arrow visits them nearest first (rares and patrols are called out); the target button always shows next to the card; the snapshot saves on every reload, so its age is right; the game and the connector agree on which quests are done; the connector restores lost plans and installs the matching addon when it starts.
