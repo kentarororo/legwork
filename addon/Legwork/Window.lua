@@ -301,7 +301,7 @@ function Win.Refresh()
   frame.ver:SetText(C.AddonVersion() or "")
   local v = ns.VersionNotes and ns.VersionNotes() or {}
   local note = v.mismatch and "|cffff6060Addon and connector versions differ (/lw check).|r"
-    or v.update and ("|cffffd14dNew Legwork out: ask %s to \"update Legwork\".|r"):format(ns.AppName())
+    or v.update and ("|cffffd14dNew Legwork out: ask %s: \"update Legwork from github.com/kentarororo/legwork\".|r"):format(ns.AppName())
   frame.who:SetText(("%s, synced %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
   local fighting = InCombatLockdown and InCombatLockdown()
   frame.sync:SetEnabled(not fighting)

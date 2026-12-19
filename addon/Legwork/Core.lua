@@ -169,7 +169,7 @@ function ns.VersionNotes()
     out.update = ("Legwork %s is downloaded. It switches on the next time you start %s, then restart the game once."):format(lw.ready, ns.AppName())
   elseif lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
     -- Updating is one sentence to the AI app: it runs Legwork's update (or the install line from GitHub).
-    out.update = ("Legwork %s is out (you have %s). Ask %s to \"update Legwork\", then restart the game."):format(lw.latest, mine or "?", ns.AppName())
+    out.update = ("Legwork %s is out (you have %s). Ask %s: \"update Legwork from github.com/kentarororo/legwork\". Then restart the game."):format(lw.latest, mine or "?", ns.AppName())
   end
   return out
 end

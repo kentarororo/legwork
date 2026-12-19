@@ -932,7 +932,7 @@ do
   check("and can be switched on", ns.Settings.On("autoupdate") == true and LegworkDB.settings.autoupdate == true)
   local n2 = boot(char({ now = 10101, version = "0.14.1" }), { plans = {}, legwork = { connector = "0.14.1", latest = "0.15.0" } }, {})
   n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("new version note says how to get it: ask the AI app", (n2.VersionNotes().update or ""):find('to "update Legwork", then restart the game', 1, true) ~= nil, n2.VersionNotes().update)
+  check("new version note says how to get it: ask the AI app", (n2.VersionNotes().update or ""):find('"update Legwork from github.com/kentarororo/legwork". Then restart the game', 1, true) ~= nil, n2.VersionNotes().update)
   check("no restart line when versions match", not n2.Restart())
 end
 

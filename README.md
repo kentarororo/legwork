@@ -9,6 +9,15 @@ There are two ways to pick a goal, and both end in Polestar:
 - **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on the Guide tab. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
 - **Ask your AI app:** "what do I need before Blackmaw Hold?", "hand in my finished quests", "what gear should I chase?", "review my rotation on that last boss". It answers from your real gear, quests, auction prices and combat log, and saves the plan.
 
+**Not using Claude?** ChatGPT, Codex, Gemini, Cursor, VS Code, Windsurf and LM Studio work too. Install Polestar, Questie and OneForAll - Forever from CurseForge, then paste one line into a terminal:
+
+| Your computer | Paste this |
+| --- | --- |
+| **Mac or Linux** (Terminal) | `curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh \| sh` |
+| **Windows** (PowerShell) | `irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 \| iex` |
+
+It puts the addon in the game and adds Legwork to every AI app it finds. The same line updates Legwork later. AI agents that can run commands can do it for you: *"Install Legwork from github.com/kentarororo/legwork"* ([AGENTS.md](AGENTS.md)). More: [non-Claude setup](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app).
+
 Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI: they come straight from OneForAll and Questie data.
 
 Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of Polestar, OneForAll or Questie. It talks to Polestar only through Polestar's public API.
@@ -31,6 +40,8 @@ Keep **Polestar** switched on in game: your guides play in it. Questie and OneFo
 
 ### 2. Add Legwork to Claude
 
+Not using Claude? Run the [one-line installer](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead and skip to step 3.
+
 1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb). It's the only file you need.
 2. In Claude desktop (Windows or Mac), open **Settings > Extensions**. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.)
 3. **Drag `legwork.mcpb` onto that page** and click **Install**. On Windows, don't double-click the file: Windows doesn't know to open it with Claude. If your browser saved it as `legwork.mcpb.zip`, rename it to `legwork.mcpb` first.
@@ -48,7 +59,7 @@ Using ChatGPT, Codex, Gemini, Cursor or another MCP app? Follow [these steps](#u
 
 Something missing? Legwork says so in chat at login, the Legwork window says what to install, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
 
-**Updating:** when a new version is out, Legwork tells you in chat at every login: *ask your AI app to "update Legwork"*. Your AI app downloads it from GitHub (the `update_legwork` tool) and you restart the app and the game once. Or run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
+**Updating:** when a new version is out, Legwork tells you in chat at every login: *ask your AI app to "update Legwork from github.com/kentarororo/legwork"*. With Legwork connected, your AI app uses its `update_legwork` tool. An agent without Legwork's tools that can run commands (Codex, Cursor, Claude Code...) reads [AGENTS.md](AGENTS.md) and runs the install line. Then restart the app and the game once. Or run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
 
 ### Other addons Legwork works with
 
