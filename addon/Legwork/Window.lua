@@ -142,10 +142,16 @@ local function tryLoad(tries)
     if tries < 60 or (IsInInstance and IsInInstance()) then C_Timer.After(10, function() tryLoad(tries + 1) end) end
     return
   end
-  al.n = (al.n or 0) + 1
+  if al.later then
+    -- Held during a run or a fight: this reload sends it, and the wait for the reply starts now.
+    al.later, al.n, al.sent, al.at = nil, 0, time(), time() + (al.wait or 8)
+  else
+    al.n = (al.n or 0) + 1
+  end
   LegworkDB.ui.reopen = al.kind == "chat" and "ask" or ((al.kind == "next" or al.kind == "upnext") and "plans") or al.kind
   ns.Sync()
 end
+Win.TryLoad = tryLoad
 
 -- Called when a question or button ask has just been saved (before its Sync).
 function Win.ArmLoad(kind, t)
@@ -155,7 +161,7 @@ function Win.ArmLoad(kind, t)
   LegworkDB.ui = LegworkDB.ui or {}
   local secs = tonumber(auto.secs) or 50
   local wait = (kind == "chat" or kind == "next") and math.max(20, secs + 10) or 8
-  LegworkDB.ui.autoload = { kind = kind, t = t, n = 0, at = t + wait }
+  LegworkDB.ui.autoload = { kind = kind, t = t, n = 0, at = t + wait, wait = wait }
 end
 
 -- After each login or reload: is a reply still on its way? Then wait for it.
@@ -169,7 +175,7 @@ function Win.ResumeLoad()
     return
   end
   local note = al.kind == "chat" and autoNote(al.t)
-  if note or (al.n or 0) >= 4 or time() - (al.t or 0) > STALE or not ns.Answering() then
+  if note or (al.n or 0) >= 4 or time() - (al.sent or al.t or 0) > STALE or not ns.Answering() then
     ui.autoload = nil
     if not note and (al.n or 0) > 0 then
       if ns.AppOpen() then print(("|cffffd14dLegwork:|r %s is still working on it. Press Sync in a minute to check."):format(ns.AppName()))
@@ -188,6 +194,23 @@ local TAB_OF = { gear = "gear", dungeon = "dungeon", gold = "gold", next = "plan
 local function inRun() return IsInInstance and IsInInstance() end
 local function say(msg) print("|cffffd14dLegwork:|r " .. msg) end
 
+-- In a dungeon or a fight the ask waits, and goes out by itself once you're out (one reload then).
+function Win.Later()
+  if inRun() then return "Goes out when you leave the dungeon." end
+  if InCombatLockdown and InCombatLockdown() then return "Goes out after the fight." end
+  return "Goes out with your next reload."
+end
+function Win.SendLater(kind, t)
+  local inside = inRun()
+  if Set.On("autoload") then
+    Win.ArmLoad(kind, t)
+    local al = LegworkDB.ui and LegworkDB.ui.autoload
+    if al then al.at = time(); al.later = true; C_Timer.After(10, function() Win.TryLoad(0) end) end
+  end
+  say(inside and "saved. It goes out when you leave the dungeon." or "saved. It goes out after the fight.")
+  Win.Refresh(); return true
+end
+
 -- Only reload when something will answer: a reload that nobody answers is a loading screen for nothing.
 function Win.Ask(kind, arg)
   local t = time()
@@ -195,13 +218,10 @@ function Win.Ask(kind, arg)
   if ns.Journal then ns.Journal.Add("ask", { kind = kind, arg = arg }) end
   local what = (WHAT[kind] or kind) .. (arg and (" (" .. arg .. ")") or "")
   if not ns.Answering() then
-    say(("saved. %s isn't open on this computer, so it's worked out the next time it is and the game saves."):format(ns.AppName()))
+    say(("saved. %s isn't open on this computer. It's answered once it is."):format(ns.AppName()))
     Win.Refresh(); return true
   end
-  if inRun() or (InCombatLockdown and InCombatLockdown()) then
-    say("saved. It goes out with your next reload: Legwork doesn't reload during a run or a fight.")
-    Win.Refresh(); return true
-  end
+  if inRun() or (InCombatLockdown and InCombatLockdown()) then return Win.SendLater(kind, t) end
   Win.ArmLoad(kind, t)
   if not Set.On("autoload") then ns.Notice(("Working on %s. Press Sync in a moment to see it."):format(what)) end
   leaveOpen(TAB_OF[kind] or (frame and frame.tab) or "ask")
@@ -225,14 +245,11 @@ function Win.AskText(text)
   -- Nothing to answer it now: keep it (it goes out with the next save) and say where to ask instead. No reload.
   if not ns.Auto() then
     if not Set.On("autoanswer") then say(("saved. Answering in game is off in Settings: ask %s directly."):format(ns.AppName()))
-    elseif ns.AppOpen() then say(("saved. Answering in game needs Claude Code or an API key on this computer: ask %s directly for now."):format(ns.AppName()))
-    else say(("saved. %s isn't open on this computer: it answers when it is and the game saves."):format(ns.AppName())) end
+    elseif ns.AppOpen() then say(("saved. Answering in game needs Claude Code or an API key on this computer. Ask %s directly for now."):format(ns.AppName()))
+    else say(("saved. %s isn't open on this computer. It answers once it is."):format(ns.AppName())) end
     Win.Refresh(); return true
   end
-  if inRun() or (InCombatLockdown and InCombatLockdown()) then
-    say("saved. It goes out with your next reload: Legwork doesn't reload during a run or a fight.")
-    Win.Refresh(); return true
-  end
+  if inRun() or (InCombatLockdown and InCombatLockdown()) then return Win.SendLater("chat", t) end
   Win.ArmLoad("chat", t)
   if not Set.On("autoload") then ns.Notice("Question sent. Press Sync in about a minute to see the reply.") end
   leaveOpen("ask")
@@ -252,7 +269,7 @@ function Win.Waiting()
     return ns.AppOpen() and ("Ask %s directly: it can't answer in game."):format(ns.AppName()) or ("Saved for when %s is open."):format(ns.AppName())
   end
   if not ns.Answering() then return ("Saved for when %s is open."):format(ns.AppName()) end
-  if not sent then return "Goes out with your next reload." end
+  if not sent then return Win.Later() end
   return q and "Question sent." or WHAT_SHORT[pk]
 end
 
@@ -395,9 +412,9 @@ local function drawChat()
   if ns.Auto() then
     chat.empty:SetText("Type a question below and press Enter. The reply shows here after a short loading screen.")
   elseif ns.AppOpen() then
-    chat.empty:SetText(("%s is open, but answering here needs Claude Code or an API key on this computer (one-time setup, see the README). Until then, ask %s directly: it can see your character."):format(ns.AppName(), ns.AppName()))
+    chat.empty:SetText(("Answering here needs Claude Code or an API key on this computer (see the README). For now, ask %s directly."):format(ns.AppName()))
   else
-    chat.empty:SetText(("%s isn't open on this computer. Questions typed here wait until it is, then answer themselves. You can keep playing."):format(ns.AppName()))
+    chat.empty:SetText(("%s isn't open on this computer. Questions typed here wait until it is."):format(ns.AppName()))
   end
   chat.empty:SetShown(#items == 0)
   chat.height = y
@@ -407,9 +424,9 @@ local function drawChat()
   local q = Win.ChatPending()
   local note = q and autoNote(q.t)
   if note then
-    frame.hint:SetText(("|cffff7a6bNot answered by itself:|r %s"):format(note.msg or ""))
+    frame.hint:SetText(("|cffff7a6bNot answered:|r %s"):format(note.msg or ""))
   elseif q and ns.Auto() and q.t >= loadedAt then
-    frame.hint:SetText(("|cffffd14dSaved %s.|r It goes out with your next reload (Legwork doesn't reload in a dungeon or a fight)."):format(UI.Ago(q.t)))
+    frame.hint:SetText(("|cffffd14dSaved %s.|r %s"):format(UI.Ago(q.t), Win.Later()))
   elseif q and ns.Auto() then
     local loading = LegworkDB.ui and LegworkDB.ui.autoload
     frame.hint:SetText(("|cffffd14dSent %s.|r %s"):format(UI.Ago(q.t), loading and "The reply loads by itself." or "Press Sync in a minute."))
@@ -471,7 +488,9 @@ function Win.Build()
 
   -- Footer: a hint line across the window, the tab's buttons under it on the right.
   frame.hint = UI.Font(frame, "GameFontDisableSmall", K.GREY)
-  frame.hint:SetWordWrap(false)
+  -- Two lines at most: a long reason wraps instead of running off the edge.
+  frame.hint:SetWordWrap(true)
+  if frame.hint.SetMaxLines then frame.hint:SetMaxLines(2) end
   frame.ask = UI.Button(frame, "Ask", function() Win.AskTab() end, nil, 22)
   frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
   -- Dungeon name for the Dungeon tab's ask, on the left of the footer.
@@ -521,7 +540,7 @@ end
 local function status(kind, rep)
   local pend = Win.Pending(kind)
   if pend and ns.Answering() then
-    if pend.t >= loadedAt then return "|cffffd14dSaved.|r It goes out with your next reload." end
+    if pend.t >= loadedAt then return "|cffffd14dSaved.|r " .. Win.Later() end
     if time() - pend.t > 180 and not ns.AppOpen() then return ("|cffffd14dNo answer yet.|r Is %s open on this computer?"):format(ns.AppName()) end
     if time() - pend.t > 180 then return "|cffffd14dStill working on it.|r Press Sync in a minute." end
     return ("|cffffd14dWorking on it.|r %s"):format((LegworkDB.ui and LegworkDB.ui.autoload) and "It shows here by itself." or "Press Sync in a moment.")
@@ -553,7 +572,7 @@ function DRAW.plans()
   end
   setRows(list)
   frame.ask:SetLabel("Line up next")
-  frame.hint:SetText(status("upnext", Win.UpNextError()) or ("Line up next makes a short plan from where you stand. For a goal, tell %s."):format(ns.AppName()))
+  frame.hint:SetText(status("upnext", Win.UpNextError()) or ("Line up next: a short plan from where you stand. For a goal, ask %s."):format(ns.AppName()))
 end
 
 local function reportTab(kind, empty, button)
@@ -569,7 +588,7 @@ local function reportTab(kind, empty, button)
   frame.hint:SetText(status(kind, rep) or "")
   if not rep and not Win.Pending(kind) and ns.Answering() and kind ~= "dungeon" then
     -- The connector fills this tab by itself each time the game saves, while the AI app is open.
-    frame.hint:SetText(("Fills in by itself while %s is open: it updates each time the game saves (Sync, logout, a loading screen)."):format(ns.AppName()))
+    frame.hint:SetText(("Fills in by itself each time you Sync while %s is open."):format(ns.AppName()))
   end
   return rep, more
 end

@@ -345,7 +345,7 @@ local function drawCard(plan, done, total, cur)
       local goal = (nxt.goal or "the next plan"):gsub("^Up next: ", "")
       card.step:SetText(("Up next: %s, %d steps. Click to start."):format(goal, P.OpenSteps(nxt)))
     else
-      card.step:SetText(("Every step is done. Tell %s your next goal, or press Line up next on the Plans tab."):format(ns.AppName()))
+      card.step:SetText(("All done. Tell %s your next goal, or use Line up next on the Plans tab."):format(ns.AppName()))
     end
   else
     local leg = cur.leg or "Next step"

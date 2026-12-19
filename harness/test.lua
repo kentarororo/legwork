@@ -761,7 +761,7 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   print = say0
   check("side plan doesn't take over", LegworkBar.goal:GetText() == "main", LegworkBar.goal:GetText())
-  check("and says it's ready", table.concat(said, " "):find("up-next is ready", 1, true) ~= nil, table.concat(said, " "))
+  check("and says it's ready", table.concat(said, " "):find("up-next is saved", 1, true) ~= nil, table.concat(said, " "))
   -- The quest gets handed in: the card offers the suggestion instead of a dead end.
   MOCK.completed = { 100, 200 }
   ns.UI.Refresh()
@@ -795,6 +795,27 @@ do
   ns4.Window.Show("plans")
   ns4.Window.AskTab()
   check("line up next: asked and armed", LegworkDB.asks[KEY].upnext ~= nil and LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "upnext")
+end
+
+-- 35. A question asked inside a dungeon waits, then goes out by itself once you leave (one reload).
+do
+  local st = char({ now = 9950 }); st.instance = "Blackmaw Hold"
+  local inbox = { plans = {}, legwork = { connector = "0.12.0", app = "Claude", auto = { via = "Claude Code", secs = 30 }, alive = 9940 } }
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local said = {}; local say0 = print
+  print = function(m) said[#said + 1] = tostring(m) end
+  local r0 = RELOADS
+  ns.Window.AskText("Which boss drops the bow?")
+  print = say0
+  check("dungeon: saved, no reload", RELOADS == r0 and table.concat(said, " "):find("when you leave the dungeon", 1, true) ~= nil, table.concat(said, " "))
+  check("dungeon: card says when it goes out", ns.Window.Waiting() == "Goes out when you leave the dungeon.", ns.Window.Waiting())
+  RUN_TIMERS()
+  check("dungeon: still no reload inside", RELOADS == r0)
+  st.instance = nil
+  RUN_TIMERS()
+  local al = LegworkDB.ui.autoload
+  check("left the dungeon: sent with one reload", RELOADS == r0 + 1 and al and not al.later and al.n == 0 and al.sent == 9950, RELOADS - r0)
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

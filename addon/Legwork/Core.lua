@@ -183,7 +183,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
     local plan, done, total = P.Evaluate()
     if waits then
-      UI.Toast(("%s is ready. It's offered when this plan is done, or pick it on the Plans tab."):format(newest.goal or "A new plan"))
+      UI.Toast(("%s is saved. It comes up when this plan is done (or pick it on the Plans tab)."):format(newest.goal or "A new plan"))
       P.MarkSeen(newest)
     elseif plan and P.IsNew(plan) then
       UI.Toast(("new plan, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done))

@@ -382,7 +382,7 @@ server.registerTool('gear_upgrades', {
   const g = gearFor(s, ch);
   const r = g.upgrades(ch, { role: role && role !== 'auto' ? role : undefined, ahead, noDungeons: solo, limit: Math.min(limit || 15, 25) });
   const rows = r.upgrades.map(u => ({ a: u.slot, b: u.name, c: short(`${u.gainPct != null ? `+${u.gainPct}%` : 'empty slot'}: ${u.how}${u.later ? ` (${u.later})` : ''}`), id: u.id }));
-  putReport(s, ch.key, 'gear', { title: `Upgrades: ${r.role}`, sub: r.gearKnown, rows }, r.lookup.length ? r.lookup : undefined);
+  putReport(s, ch.key, 'gear', { title: 'Gear upgrades', sub: r.gearKnown, rows }, r.lookup.length ? r.lookup : undefined);
   const steps = r.upgrades.slice(0, 10).map(u => {
     const loc = u.src?.loc;
     return {
@@ -469,7 +469,7 @@ server.registerTool('dungeon_brief', {
     const loot = (r.lootForYou || []).filter(l => l.boss === b).slice(0, 2).map(l => l.name).join(', ');
     rows.push({ a: `Boss ${i + 1}`, b, c: loot ? short(`For you: ${loot}`) : '' });
   });
-  for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : q.status });
+  for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : ({ ready: 'ready to hand in', in_log: 'in your log', todo: 'pick up first' }[q.status] || '') });
   putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
   appendLog(s.p, { e: 'dungeon', d: r.dungeon, steps: r.steps.length, bosses: (r.bossOrder || []).length });
   return { ...summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' })), shownInGame: 'Dungeon tab of the Legwork window after the next Sync.' };
@@ -759,7 +759,7 @@ function upNextTitle(s, items) {
 }
 function buildUpNext(s, ch) {
   const items = upNextItems(s, ch);
-  if (!items.length) throw new Error('Nothing to suggest from here: no finished quests, nothing in the log near your level, and nothing to pick up in this zone. Ask for a goal instead.');
+  if (!items.length) throw new Error('Nothing to suggest here. Ask for a goal instead.');
   // Quests that fail to build (missing from Questie) are dropped rather than failing the whole plan.
   const ok = items.filter(it => { try { buildFromList(s, ch, [it]); return true; } catch { return false; } });
   if (!ok.length) throw new Error('Nothing to suggest from here. Ask for a goal instead.');

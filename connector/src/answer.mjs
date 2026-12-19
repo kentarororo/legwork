@@ -300,7 +300,7 @@ export function createAnswerer(deps) {
       if (!todo.length) return { buttons: pressed };
       const b = deps.backend();
       if (!b) {
-        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'Typed questions need Claude Code or an API key on this computer. Ask in your AI app instead.');
+        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'Needs Claude Code or an API key on this computer.');
         return { buttons: pressed, noBackend: true };
       }
       if (deps.lockFile && !takeLock(deps.lockFile)) return { buttons: pressed, locked: true };

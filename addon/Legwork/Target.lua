@@ -33,7 +33,7 @@ function T.Build(c)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     if #names > 0 then
       GameTooltip:AddLine("Target: " .. table.concat(names, ", "), 1, 0.82, 0.3)
-      GameTooltip:AddLine("Click to target it when it's in range. Addons can't target for you, so it takes a click or a key.", 0.8, 0.8, 0.8, true)
+      GameTooltip:AddLine("Click or press its key to target it when it's in range.", 0.8, 0.8, 0.8, true)
     else
       GameTooltip:AddLine("Nothing to target on this step", 1, 0.82, 0.3)
       GameTooltip:AddLine("On steps with an NPC or mob, click here to target it.", 0.8, 0.8, 0.8, true)
