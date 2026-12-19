@@ -198,7 +198,6 @@ f:SetScript("OnEvent", function(self, event, ...)
     local reopen = ui.reopen
     ui.reopen = nil -- cleared first, so a bad value can never fail every login
     if reopen and ns.Window then pcall(ns.Window.Show, reopen) end
-    if ns.Window and ns.Window.ResumeLoad then ns.Window.ResumeLoad() end
     if ui.notice then
       local msg = ui.notice
       ui.notice = nil
@@ -291,7 +290,8 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
-  elseif cmd == "settings" or cmd == "plans" or cmd == "ask" then ns.Window.Show(cmd)
+  elseif cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
+  elseif cmd == "ask" then ns.Window.Show("plans"); print("|cffffd14dLegwork:|r ask " .. ns.AppName() .. ", then press Sync. Guide me finds keys, attunements and quest chains in game.")
   elseif cmd == "guide" or cmd == "g" then
     ns.Window.Show("plans")
     if rest ~= "" then ns.Window.Guide(rest) end

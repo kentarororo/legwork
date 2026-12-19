@@ -122,13 +122,13 @@ function UI.Build()
   local shl = card.sync:CreateTexture(nil, "HIGHLIGHT"); shl:SetAllPoints(); shl:SetColorTexture(1, 0.82, 0.3, 0.25)
   card.sync:SetScript("OnClick", function() ns.Sync() end)
   card.sync:SetScript("OnEnter", function(self)
-    tip(self, { "Sync", { "Reloads the game UI (a short loading screen) to save your character for " .. ns.AppName() .. " and load anything new it sent.", 1, 1, 1 },
+    tip(self, { "Sync", { "Reloads the game UI (a short loading screen) to save your character for " .. ns.AppName() .. " and load any plan it sent.", 1, 1, 1 },
                 { "Last sync: " .. ago(LegworkDB.lastSync), 0.6, 0.6, 0.6 } })
   end)
   card.sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  -- The menu button opens the Legwork window: plans, gear, dungeon, gold and settings.
+  -- The menu button opens the Legwork window: Guide me, your plans and settings.
   card.menu = smallButton(card, "Menu", function() if ns.Window then ns.Window.Toggle() end end,
-    "Ask a question, see your plans, gear, dungeon brief and gold, and change settings.", 16)
+    "Guide me, your plans and settings.", 16)
   card.menu:SetPoint("RIGHT", card.sync, "LEFT", -5, 0)
   card.count = font(card, "GameFontHighlightSmall", GREY, "RIGHT")
   card.count:SetPoint("RIGHT", card.menu, "LEFT", -6, 0)

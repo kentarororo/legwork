@@ -6,7 +6,7 @@
   "description": "Ask your AI for the full steps to any WoW Forever goal (quest chain, reward, dungeon run), your best gear upgrades and how to make gold, a review of your rotation after a fight, worked out from your character's real progress and sent to the game as a checklist with map arrows.",
   "long_description": "Legwork reads Questie's Forever quest database from your own install and the snapshot the Legwork addon saves when you press Sync. Ask for a goal; it works out the prerequisite chain, where every NPC is, what to kill or loot, and which steps need a group, then saves a plan the Legwork addon shows in game. It also finds gear upgrades for your role, briefs dungeons (quests first, boss order, loot for you) and plans gold from your own Auctionator prices and reviews your rotation from the combat log. Once a day it reads Legwork's version number on GitHub to tell you about updates (switch off in game); nothing about you is sent.",
   "author": {
-    "name": "Ken"
+    "name": "The Legwork authors"
   },
   "server": {
     "type": "node",
@@ -17,8 +17,7 @@
         "${__dirname}/start.mjs"
       ],
       "env": {
-        "LEGWORK_WOW_PATH": "${user_config.wow_path}",
-        "LEGWORK_ANTHROPIC_API_KEY": "${user_config.anthropic_api_key}"
+        "LEGWORK_WOW_PATH": "${user_config.wow_path}"
       }
     }
   },
@@ -27,13 +26,6 @@
       "type": "directory",
       "title": "World of Warcraft folder (optional)",
       "description": "Only needed if Legwork can't find the game by itself. Your World of Warcraft install folder, e.g. /Applications/World of Warcraft on a Mac or C:\\Program Files (x86)\\World of Warcraft on Windows.",
-      "required": false
-    },
-    "anthropic_api_key": {
-      "type": "string",
-      "title": "Anthropic API key (optional)",
-      "description": "Leave empty if you have Claude Code: it answers questions typed in the game on your Claude plan at no extra cost. Only for players without a Claude plan: a key from console.anthropic.com, billed per question (a few cents each).",
-      "sensitive": true,
       "required": false
     }
   },
@@ -45,6 +37,10 @@
     {
       "name": "from_here",
       "description": "Where your character is and what to do from there: quest log, hand-ins, active plan, quests nearby"
+    },
+    {
+      "name": "guide",
+      "description": "Steps for a goal from OneForAll, then Questie, with no AI: keys, attunements, class quests, chains"
     },
     {
       "name": "resolve_goal",
@@ -81,10 +77,6 @@
     {
       "name": "gold_plan",
       "description": "Gold from selling, gathering, farming and crafting, at your own auction prices"
-    },
-    {
-      "name": "reply_in_game",
-      "description": "Send a short reply to a question you typed in the Legwork window in game"
     },
     {
       "name": "combat_review",
@@ -139,8 +131,8 @@
     },
     {
       "name": "check",
-      "description": "Answer what I asked in the Legwork window in game",
-      "text": "I asked something in the Legwork window in game. Call get_character and deal with everything under askedInGame (typed questions: answer here, then reply_in_game; buttons: the tool each names), save plans where it makes sense, then tell me to press Sync."
+      "description": "Work out the guide I asked for in the Legwork window in game.",
+      "text": "I asked for a guide in the Legwork window in game. Call get_character and deal with everything under askedInGame (each names the tool to call), then tell me to press Sync."
     },
     {
       "name": "gear",

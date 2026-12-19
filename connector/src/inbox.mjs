@@ -6,7 +6,7 @@ import { parseAssignments, toLua } from './lua.mjs';
 import { VERSION } from './version.mjs';
 
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
-export const meta = { latest: null, url: null, app: null, addonUpdated: null, auto: undefined, ready: null };
+export const meta = { latest: null, url: null, app: null, addonUpdated: null, ready: null };
 
 const TOC = `## Interface: 16001
 ## Title: Legwork Inbox
@@ -49,13 +49,7 @@ export function writeInbox(p, inbox) {
   const app = meta.app || inbox.legwork?.app; // the AI app's name, so the game can say "in Claude"
   inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined,
     addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined,
-    // {via, secs}: questions typed in game get answered by themselves. undefined = leave as it is (a helper process writing).
-    auto: meta.auto === undefined ? inbox.legwork?.auto : meta.auto || undefined,
-    ready: meta.ready || undefined, // a newer connector is downloaded and runs next time the app starts
-    // Heartbeat: when the connector that answers in game last said it was running, and when it stopped.
-    // The game trusts auto only while alive is recent, so a closed app never looks like it's working.
-    alive: meta.alive === undefined ? inbox.legwork?.alive : meta.alive || undefined,
-    closed: meta.alive === undefined ? inbox.legwork?.closed : meta.closed || undefined };
+    ready: meta.ready || undefined }; // a newer connector is downloaded and runs next time the app starts
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });

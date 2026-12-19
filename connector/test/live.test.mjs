@@ -137,7 +137,7 @@ test('Gear, gold and dungeon tools still answer in Claude; an old Gear tab ask i
   } finally { await client.close(); }
 });
 
-test('Where the player stands comes with every plan; typed questions get replies in game', { skip, timeout: 120000 }, async () => {
+test('Where the player stands comes with every plan; a typed question from an older addon is not listed', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
   const now = Math.floor(Date.now() / 1000);
@@ -164,14 +164,9 @@ test('Where the player stands comes with every plan; typed questions get replies
     const r = await call('resolve_goal', { goal: 'hand in my finished quests' });
     assert.ok(r.startingPoint.openWith, 'resolve_goal carries the starting point too');
     const ch = await call('get_character');
-    assert.ok(ch.askedInGame.some(x => /typed question.*What should I do next/.test(x)));
-    const rep = await call('reply_in_game', { text: '**Hand in** Thwarting Kolkar Aggression at Razor Hill \u2014 then head to the Barrens.' });
-    assert.equal(rep.question, 'What should I do next?');
-    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
-    assert.match(inbox, /Hand in Thwarting Kolkar Aggression at Razor Hill, then head to the Barrens/, 'markdown and dashes cleaned');
-    const after = await call('get_character');
-    assert.equal(after.askedInGame, undefined, 'answered question drops off');
-    await assert.rejects(call('reply_in_game', { text: 'again' }), /No unanswered question/);
+    assert.equal(ch.askedInGame, undefined, 'typed questions are answered in the AI app now, not in game');
+    const tools = (await client.listTools()).tools.map(t => t.name);
+    assert.ok(!tools.includes('reply_in_game'));
   } finally { await client.close(); }
   // The AI app's name goes to the game, so it can say "in Claude".
   const c2 = await connect(game, 'claude-ai');
@@ -247,44 +242,6 @@ test('The connector installs the matching addon and never touches the inbox', as
   fs.rmSync(game, { recursive: true, force: true }); fs.rmSync(bundle, { recursive: true, force: true });
 });
 
-test('A question typed in game is answered by itself through Claude Code', { skip, timeout: 120000 }, async () => {
-  const game = sandbox();
-  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
-  const t = Math.floor(Date.now() / 1000) - 20;
-  fs.writeFileSync(sv, fs.readFileSync(sv, 'utf8').replace('["lastChar"] = "Hunter-Realm",',
-    `["lastChar"] = "Hunter-Realm",\n  ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${t}, ["text"] = "What now?" } } } },`));
-  const log = path.join(game, 'fake-claude.json');
-  const client = new Client({ name: 'Claude', version: '1' });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')],
-    env: { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_NO_UPDATE_CHECK: '1', LEGWORK_ANSWER_WITH: 'claude', CLAUDECODE: '1',
-      LEGWORK_CLAUDE_PATH: path.join(here, 'fixtures', 'fake-claude.mjs'), FAKE_CLAUDE_LOG: log } }));
-  try {
-    const p = paths(game);
-    let inbox = {};
-    for (let i = 0; i < 60; i++) {
-      await new Promise(r => setTimeout(r, 500));
-      inbox = readInbox(p).inbox;
-      if (inbox.answers?.['Hunter-Realm']?.length) break;
-    }
-    assert.equal(inbox.legwork.auto.via, 'Claude Code', 'the game is told questions get answered by themselves');
-    const a = inbox.answers['Hunter-Realm'][0];
-    assert.equal(a.qt, t);
-    assert.match(a.a, /^From where you are: /);
-    const seen = JSON.parse(fs.readFileSync(log, 'utf8'));
-    assert.equal(seen.cfg.type, 'http', 'Claude Code reaches the running connector, no second copy (issue #2)');
-    assert.match(seen.cfg.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/, 'only on this computer');
-    assert.match(seen.cfg.headers.Authorization, /^Bearer [0-9a-f]{48}$/);
-    // The token stops working once the run is over.
-    const late = await fetch(seen.cfg.url, { method: 'POST', headers: { ...seen.cfg.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
-    assert.equal(late.status, 401, 'an old token is refused');
-    assert.equal(seen.nested, null, 'Claude Code is not started as a nested session');
-    assert.equal(inbox.legwork.app, 'Claude', 'the helper connector did not overwrite the app name');
-    const doc = JSON.parse((await client.callTool({ name: 'doctor', arguments: {} })).content[0].text);
-    assert.match(doc.answersInGame, /by themselves through Claude Code/);
-  } finally { await client.close(); }
-});
-
 test('0.11: faction-right goals, attunement names, dungeon short names, guide plans that rebuild, every objective on the arrow', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const { client, call } = await connect(game);
@@ -319,14 +276,14 @@ test('0.11: faction-right goals, attunement names, dungeon short names, guide pl
   } finally { await client.close(); }
 });
 
-test('0.12: the heartbeat says when something answers, and side plans wait', { skip, timeout: 120000 }, async () => {
+test('0.12: no heartbeat in the inbox, and side plans wait', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const { client, call } = await connect(game);
   try {
-    // Heartbeat: while the app is open the inbox says so, so the game knows something will answer.
-    await new Promise(r => setTimeout(r, 2500)); // the watcher starts 1.5 s after the app connects
-    const alive = readInbox(paths(game)).inbox.legwork;
-    assert.ok(alive.alive > Date.now() / 1000 - 60 && alive.auto, 'alive and answering');
+    // 0.14.1: nothing answers in game any more, so the inbox carries no heartbeat.
+    await new Promise(r => setTimeout(r, 2500)); // the Guide me watcher starts 1.5 s after the app connects
+    const lw = readInbox(paths(game)).inbox.legwork || {};
+    assert.equal(lw.alive, undefined); assert.equal(lw.auto, undefined);
     // A plan saved as a side plan keeps the flag; a normal one doesn't carry it.
     await call('plan_from_quests', { goal: 'Side job', items: [{ text: 'Buy arrows' }], switch: false });
     await call('plan_from_quests', { goal: 'Main job', items: [{ text: 'Sell junk' }] });
@@ -339,10 +296,6 @@ test('0.12: the heartbeat says when something answers, and side plans wait', { s
       assert.match(JSON.stringify(b), /Atal'Hakkar/, q);
     }
   } finally { await client.close(); }
-  // Closed: the game is told, so it stops reloading for answers that won't come.
-  await new Promise(r => setTimeout(r, 800));
-  const bye = readInbox(paths(game)).inbox.legwork;
-  assert.ok(bye.closed && !bye.auto, JSON.stringify(bye));
 });
 
 const ofaSkip = real && process.env.LEGWORK_TEST_OFA ? false : 'set LEGWORK_TEST_WOW and LEGWORK_TEST_OFA (a OneForAll folder) to run';
