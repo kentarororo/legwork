@@ -4,6 +4,11 @@
 // OneForAll keeps its data in Lua files that fill a table private to the addon (local _, FLT = ...),
 // so in game no other addon can read it. Here the data files run in a Lua VM (fengari) with a small
 // stub for the two WoW functions they touch, and the tables Legwork needs are copied out.
+//
+// The files come from the player's AddOns folder, so the VM is a sandbox: only the base, string,
+// table and math libraries (no os, io, package or debug), no way to load more code (dofile,
+// loadfile, load, loadstring and require are removed), text chunks only (no bytecode), and a cap on
+// how many instructions the files may run.
 import fs from 'fs';
 import path from 'path';
 import fengari from 'fengari';
@@ -14,6 +19,8 @@ const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 export const OFA_KEYS = ['DUNGEON_KEYS', 'QUEST_PREREQ_CHAINS', 'QUEST_PREREQ_DETAILS', 'CLASS_QUESTS', 'SPECIAL_QUESTS', 'ATTUNE_PRE', 'QUEST_MISSABLE'];
 
 const PRELUDE = `
+dofile, loadfile, load, loadstring, require, collectgarbage = nil, nil, nil, nil, nil, nil
+if string then string.dump = nil end
 GetLocale = function() return "enUS" end
 CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
 unpack = unpack or table.unpack
@@ -55,6 +62,25 @@ function dataFiles(found) {
   return lines.map(l => l.replace(/\\/g, '/')).filter(l => /\.lua$/i.test(l) && (/^Data\//i.test(l) || /^DungeonRegistry\.lua$/i.test(l)));
 }
 
+// Every data file together may run this many Lua instructions (OneForAll 6.8.1 needs about 2 million).
+export const MAX_INSTRUCTIONS = 50_000_000;
+const STEP = 100_000;
+
+function sandbox() {
+  const L = lauxlib.luaL_newstate();
+  for (const [name, open] of [['_G', lualib.luaopen_base], ['string', lualib.luaopen_string], ['table', lualib.luaopen_table], ['math', lualib.luaopen_math]]) {
+    lauxlib.luaL_requiref(L, to_luastring(name), open, 1);
+    lua.lua_pop(L, 1);
+  }
+  let used = 0;
+  lua.lua_sethook(L, (L2) => {
+    used += STEP;
+    if (used > MAX_INSTRUCTIONS) lauxlib.luaL_error(L2, to_luastring('OneForAll data ran too long'));
+  }, lua.LUA_MASKCOUNT, STEP);
+  if (lauxlib.luaL_dostring(L, to_luastring(PRELUDE)) !== lua.LUA_OK) throw new Error('OneForAll sandbox failed to start');
+  return L;
+}
+
 const cache = new Map();
 export function loadOneForAll(addonsDir, { keys = OFA_KEYS } = {}) {
   const found = findOneForAll(addonsDir);
@@ -63,14 +89,12 @@ export function loadOneForAll(addonsDir, { keys = OFA_KEYS } = {}) {
   const hit = cache.get(found.dir);
   if (hit && hit.mtime === mtime) return hit.value;
   const version = (/^##\s*Version:\s*(.+)$/m.exec(fs.readFileSync(found.toc, 'utf8')) || [])[1]?.trim() || '?';
-  const L = lauxlib.luaL_newstate();
-  lualib.luaL_openlibs(L);
-  lauxlib.luaL_dostring(L, to_luastring(PRELUDE));
+  const L = sandbox();
   lua.lua_newtable(L); lua.lua_setglobal(L, to_luastring('__FLT'));
   const failed = [];
   for (const rel of dataFiles(found)) {
     let src; try { src = fs.readFileSync(path.join(found.dir, rel)); } catch { failed.push(rel); continue; }
-    if (lauxlib.luaL_loadbuffer(L, src, src.length, to_luastring('@' + rel)) !== lua.LUA_OK) { failed.push(rel); lua.lua_pop(L, 1); continue; }
+    if (lauxlib.luaL_loadbufferx(L, src, src.length, to_luastring('@' + rel), to_luastring('t')) !== lua.LUA_OK) { failed.push(rel); lua.lua_pop(L, 1); continue; }
     lua.lua_pushstring(L, to_luastring('OneForAll'));
     lua.lua_getglobal(L, to_luastring('__FLT'));
     if (lua.lua_pcall(L, 2, 0, 0) !== lua.LUA_OK) { failed.push(rel); lua.lua_pop(L, 1); }

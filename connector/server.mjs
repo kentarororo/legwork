@@ -685,7 +685,7 @@ function buildFromList(s, ch, items) {
 
 server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
-  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player closes its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
+  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player opens its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
   inputSchema: {
     goal: z.string().describe('Short title shown on the card'),
     items: z.array(z.object({
@@ -725,8 +725,10 @@ server.registerTool('plan_from_quests', {
 // ---------- guide: the one way in ----------
 // OneForAll's hand-checked guides first (read from the player's own install), then Questie's quest chains.
 // Saved straight onto the card: no draft, no planning questions.
+// Read every time: loadOneForAll keeps its own cache keyed to the .toc's date, so installing or
+// updating OneForAll while the app runs is picked up (0.14.0 remembered "not installed" forever).
 function oneForAll(s) {
-  if (s.ofa === undefined) { try { s.ofa = loadOneForAll(s.addonsDir); } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); } }
+  try { s.ofa = loadOneForAll(s.addonsDir); s.ofaError = undefined; } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); }
   return s.ofa;
 }
 function saveGuide(s, ch, { title, items, steps, src, sw }) {

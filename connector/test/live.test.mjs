@@ -350,3 +350,47 @@ test('0.14: sell, buy, repair and train steps tick by themselves and point at th
     assert.equal(talk.done.t, 'manual');
   } finally { await client.close(); }
 });
+
+// 40 ways players ask for what OneForAll guides. Each must land on the right guide.
+test('guide: 40 everyday phrasings find the right OneForAll guide', { skip: ofaSkip, timeout: 300000 }, async () => {
+  const game = sandbox('', { ofa: true });
+  const { client, call } = await connect(game);
+  const cases = [
+    ['Onyxia attunement', /Drakefire/], ['ony attunement', /Drakefire/], ['onyxias lair', /Drakefire/], ['drakefire amulet', /Drakefire/],
+    ['how do i get attuned to onyxia', /Drakefire/], ['onyxia attunment', /Drakefire/], ['scholo key', /Skeleton Key/], ['skeleton key', /Skeleton Key/],
+    ['scholomance', /Skeleton Key/], ['how do i get the scholomance key', /Skeleton Key/], ['ubrs key', /Seal of Ascension/], ['seal of ascension', /Seal of Ascension/],
+    ['upper blackrock spire', /Seal of Ascension/], ['brd key', /Blackrock Depths/], ['shadowforge key', /Shadowforge/], ['prison cell key', /Prison Cell/],
+    ['strat key', /Key to the City/], ['key to the city', /Key to the City/], ['dire maul west', /Dire Maul: West/], ['dm west', /Dire Maul: West/],
+    ['dm north', /Dire Maul: North/], ['dire maul north', /Dire Maul: North/], ['crescent key', /Crescent Key/], ['sm armory', /Armory/],
+    ['scarlet key', /Scarlet Key/], ['sm cathedral', /Cathedral/], ['gnomer key', /Workshop Key/], ['workshop key', /Workshop Key/],
+    ['gnomeregan', /Workshop Key/], ['mara portal', /Celebras/], ['scepter of celebras', /Celebras/], ['maraudon', /Celebras/],
+    ['kroldok key', /Krol'dok/], ["krol'dok compound key", /Krol'dok/], ['dalaran sewer key', /Dalaran Sewer/], ['dalaran key', /Dalaran/],
+    ["Rhok'delar", /Rhok'delar/], ['onyxia key', /Drakefire/], ['the dalaran sewer key', /Dalaran Sewer/], ['Cozy Sleeping Bag', /Cozy Sleeping Bag/],
+  ];
+  assert.equal(cases.length, 40);
+  const wrong = [];
+  try {
+    for (const [goal, want] of cases) {
+      const r = await call('guide', { goal });
+      if (!r.found || !want.test(r.saved || '')) wrong.push(`${goal} -> ${r.saved || 'nothing'}`);
+    }
+    // Level gates: Rhok'delar needs level 60, so a level 54 hunter gets that step first.
+    const rh = await call('guide', { goal: "Rhok'delar" });
+    assert.equal(rh.firstSteps[0], 'Reach level 60');
+  } finally { await client.close(); }
+  assert.deepEqual(wrong, []);
+});
+
+// A class milestone lists every race's chain in one string: an orc in Orgrimmar gets the Orgrimmar one only.
+test('guide: a class quest follows one chain, the one that starts nearest', { skip: ofaSkip, timeout: 120000 }, async () => {
+  const game = sandbox('["race"] = "Orc", ["raceId"] = 2, ["map"] = 1454, ["zone"] = "Orgrimmar", ["level"] = 12,', { ofa: true });
+  const { client, call } = await connect(game);
+  try {
+    for (const goal of ['tame beast', 'pet taming']) {
+      const r = await call('guide', { goal });
+      assert.match(r.saved, /Tame Beast/, goal);
+      assert.match(r.firstSteps[0], /Sian'dur in Orgrimmar/, 'starts at the Orgrimmar hunter trainer');
+      assert.ok(!r.firstSteps.some(t => /Kary Thunderhorn|Kali Remik|Yaw Sharpmane/.test(t)), 'no other race\'s chain');
+    }
+  } finally { await client.close(); }
+});

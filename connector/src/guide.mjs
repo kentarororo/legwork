@@ -4,27 +4,32 @@
 
 const STOP = new Set(['how', 'do', 'i', 'get', 'the', 'a', 'an', 'to', 'for', 'my', 'me', 'guide', 'please', 'can', 'you', 'what', 'is',
   'key', 'keys', 'attunement', 'attune', 'attuned', 'access', 'into', 'enter', 'open', 'unlock', 'quest', 'quests', 'chain', 'line', 'of', 'in', 'on', 'with', 'steps', 'step', 'by', 'need', 'needs', 'want']);
-// Everyday names for dungeons in OneForAll's key list.
-const ALIASES = {
-  "onyxia's lair": ['onyxia', 'ony', 'drakefire', 'drakefire amulet'],
-  'upper blackrock spire': ['ubrs', 'seal of ascension'],
-  'blackrock depths': ['brd', 'shadowforge key'],
-  scholomance: ['scholo', 'skeleton key'],
+// Everyday names for dungeons in OneForAll's key list (looked up by the normalised dungeon name).
+const ALIAS_LIST = {
+  "onyxia's lair": ['onyxia', 'ony', 'drakefire', 'drakefire amulet', 'onyxia lair'],
+  'upper blackrock spire': ['ubrs', 'seal of ascension', 'upper spire', 'ubrs key'],
+  'blackrock depths': ['brd', 'shadowforge key', 'shadowforge'],
+  scholomance: ['scholo', 'skeleton key', 'scholomance key'],
   stratholme: ['strat', 'key to the city'],
-  'dire maul: west': ['dm west', 'dmw', 'dire maul west'],
-  'dire maul: north': ['dm north', 'dmn', 'dire maul north', 'tribute'],
-  'scarlet monastery: armory': ['sm armory', 'armory', 'scarlet key'],
-  'scarlet monastery: cathedral': ['sm cathedral', 'cathedral', 'cath'],
-  gnomeregan: ['gnomer', 'workshop key'],
-  maraudon: ['mara', 'scepter of celebras', 'celebras'],
+  'dire maul: west': ['dm west', 'dmw', 'dire maul west', 'crescent key', 'dm key'],
+  'dire maul: north': ['dm north', 'dmn', 'dire maul north', 'tribute', 'gordok'],
+  'scarlet monastery: armory': ['sm armory', 'armory', 'scarlet key', 'sm key', 'scarlet monastery key'],
+  'scarlet monastery: cathedral': ['sm cathedral', 'cathedral', 'cath', 'sm cath'],
+  gnomeregan: ['gnomer', 'workshop key', 'gnomer key'],
+  maraudon: ['mara', 'scepter of celebras', 'celebras', 'mara portal'],
+  "krol'dok stronghold": ['kroldok', 'krol dok', 'kroldok key', "krol'dok"],
+  'city of dalaran': ['dalaran', 'dalaran sewer', 'dalaran key', 'sewer key'],
 };
 
 const norm = s => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// 0.14.0 looked these up by norm(dungeon), which drops the colon, so "dire maul: west" never matched.
+const ALIASES = Object.fromEntries(Object.entries(ALIAS_LIST).map(([k, v]) => [norm(k), v]));
 const words = s => norm(s).split(' ').filter(w => w && !STOP.has(w));
 const ids = s => String(s || '').split('/').map(Number).filter(Boolean);
 
 // How well a goal names a candidate: 3 exact, 2 every word inside, 0 no match.
 function score(goal, name) {
+  goal = syn(goal);
   const g = norm(goal), n = norm(name);
   if (!n) return 0;
   if (g === n) return 3;
@@ -33,6 +38,10 @@ function score(goal, name) {
   const nw = new Set(norm(name).split(' '));
   return gw.every(w => nw.has(w) || nw.has(w.replace(/s$/, ''))) ? 2 : 0;
 }
+
+// Words players use for the same thing.
+const SYNONYMS = { attunment: 'attunement', atunement: 'attunement', onyxias: 'onyxia', ony: 'onyxia', scholo: 'scholomance', strat: 'stratholme', taming: 'tame', pet: 'beast' };
+const syn = s => norm(s).split(' ').map(w => SYNONYMS[w] || w).join(' ');
 
 const sideOf = ch => (ch.faction === 'Horde' ? 'H' : ch.faction === 'Alliance' ? 'A' : null);
 const wpOf = m => (m && m.mapID && m.x != null ? { m: Number(m.mapID), x: +(m.x / 100).toFixed(4), y: +(m.y / 100).toFixed(4) } : undefined);
@@ -49,7 +58,7 @@ function candidates(ofa, ch, db) {
   }
   const cls = String(ch.classFile || '').toUpperCase();
   for (const m of d.CLASS_QUESTS?.milestones?.[cls] || []) {
-    out.push({ kind: 'class', title: `${m[0]} (${cls.charAt(0)}${cls.slice(1).toLowerCase()} quest)`, names: [m[0]], quests: ids(m[3]), level: m[1] });
+    out.push({ kind: 'class', title: `${m[0]} (${cls.charAt(0)}${cls.slice(1).toLowerCase()} quest)`, names: [m[0]], quests: ids(m[3]), level: m[1], branches: true });
   }
   for (const c of d.SPECIAL_QUESTS?.chains || []) {
     if (c.side && c.side !== sideOf(ch)) continue;
@@ -61,19 +70,66 @@ function candidates(ofa, ch, db) {
   return out;
 }
 
-// The list for plan_from_quests, from a OneForAll guide. Quests for the other faction or class are left out.
-function itemsFor(c, ch, planner) {
+// A class milestone lists every race's version of the chain in one string ("1638/1639/.../1498/1502").
+// OneForAll's own quest table gives each quest's lead-ins, so the list splits into separate chains;
+// this picks the character's: one they've started, else the one that starts nearest, else the first.
+function pickBranch(list, d, ch, fits) {
+  const info = id => String(d.CLASS_QUESTS?.quests?.[id] || '').split('|');
+  const set = new Set(list.filter(fits));
+  if (set.size < 2) return [...set];
+  const pre = id => ids(info(id)[3]).filter(p => set.has(p));
+  const next = new Map();
+  for (const id of set) for (const p of pre(id)) { if (!next.has(p)) next.set(p, []); next.get(p).push(id); }
+  const chains = [];
+  for (const start of set) {
+    if (pre(start).length) continue;
+    const chain = [start], seen = new Set([start]);
+    let cur = start;
+    for (;;) {
+      const nx = (next.get(cur) || []).find(n => !seen.has(n));
+      if (!nx) break;
+      chain.push(nx); seen.add(nx); cur = nx;
+    }
+    chains.push(chain);
+  }
+  if (!chains.length) return [...set];
+  const has = (s, id) => !!s && (s.has ? s.has(id) : !!s[id]);
+  const started = c => c.some(id => has(ch.completed, id) || has(ch.log, id));
+  const near = c => { const map = Number(info(c[0])[6]); return map && ch.map != null && map === Number(ch.map) ? 1 : 0; };
+  chains.sort((a, b) => (started(b) - started(a)) || (near(b) - near(a)));
+  return chains[0];
+}
+
+// A "Reach level N" step, for a guide or step the character is too low for.
+const levelStep = n => ({ text: `Reach level ${n}`, done: { t: 'level', n }, why: `OneForAll: needs level ${n}.` });
+
+// The list for plan_from_quests, from a OneForAll guide. Quests for the other faction or class are left
+// out. OneForAll's notes stay on the steps, and level requirements become "Reach level N" steps.
+function itemsFor(c, ch, planner, d = {}) {
   const items = [];
+  const lvl = Number(ch.level) || 0;
+  let gate = lvl || Infinity; // level unknown: no level steps
+  const needs = n => { n = Number(n) || 0; if (n > gate) { items.push(levelStep(n)); gate = n; } };
   const fits = id => { const q = planner.quest(id); return q && planner.raceOk(q, ch) && planner.classOk(q, ch); };
   if (c.kind === 'key') {
     for (const st of c.key.steps || []) {
       if (st.faction && ch.faction && st.faction !== ch.faction) continue;
-      if (st.quest) { if (planner.quest(st.quest) && fits(st.quest)) items.push({ quest: Number(st.quest), action: 'all' }); continue; }
+      if (st.quest) {
+        if (planner.quest(st.quest) && fits(st.quest)) {
+          needs(st.requires);
+          const note = [st.objective, st.turnin && `Hand in: ${st.turnin}.`].filter(Boolean).join(' ');
+          items.push({ quest: Number(st.quest), action: 'all', why: note ? `OneForAll: ${note}`.slice(0, 400) : undefined });
+        }
+        continue;
+      }
+      needs(st.requires);
       items.push({ text: `${st.name}${st.objective ? ': ' + st.objective : ''}`.slice(0, 240), why: st.pickup ? `Where: ${st.pickup}.` : undefined, wp: wpOf(st.map) });
     }
     if (c.key.item) items.push({ text: `Have ${c.key.name}`, done: { t: 'item', id: Number(c.key.item) }, why: c.key.summary });
   } else {
-    for (const id of c.quests) if (fits(id)) {
+    needs(c.level);
+    const list = c.branches ? pickBranch(c.quests, d, ch, fits) : c.quests;
+    for (const id of list) if (fits(id)) {
       const where = c.at?.[id] ? String(c.at[id]).split('|') : null; // an object to click, not an NPC: OneForAll knows where
       if (where && !planner.quest(id)) { items.push({ text: `Click ${where[0]}`, wp: { m: Number(where[1]), x: Number(where[2]) / 100, y: Number(where[3]) / 100 } }); continue; }
       items.push({ quest: id, action: 'all' });
@@ -93,7 +149,7 @@ export function findGuide(goal, { ofa, db, planner, ch }) {
     if (s > bestScore) { best = c; bestScore = s; }
   }
   if (best) {
-    const items = itemsFor(best, ch, planner);
+    const items = itemsFor(best, ch, planner, ofa.data);
     if (items.length) return { source: `OneForAll ${ofa.version}`, kind: best.kind, title: best.title.slice(0, 48), items, summary: best.key?.summary };
   }
   // A quest OneForAll lists lead-ins for: the lead-ins in its order, then the quest.
