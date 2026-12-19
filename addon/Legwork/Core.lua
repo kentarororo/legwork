@@ -50,7 +50,7 @@ local function refreshSoon()
 end
 
 -- What Legwork needs from other addons. QuestieDB is required: the connector reads its quest
--- data from the AddOns folder (it can stay switched off in game). TomTom is optional: it adds map pins.
+-- data from the AddOns folder (it can stay switched off in game). Everything else is optional.
 local L = "|cffffd14dLegwork:|r "
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
@@ -60,7 +60,7 @@ local OPTIONAL = {
 }
 local FIGHT = { "BigWigs", "DBM-Core" }
 function ns.CheckDeps(always)
-  local db, tt = C.AddonState("QuestieDB"), C.AddonState("TomTom")
+  local db = C.AddonState("QuestieDB")
   local out = {}
   if not always and Set and not Set.On("deps") then db = db == "missing" and "skip" or db end
   if db == "skip" then
@@ -69,10 +69,6 @@ function ns.CheckDeps(always)
       "Install Questie from CurseForge (QuestieDB comes with it) and restart the game. Questie itself can stay switched off."
   elseif always then
     out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
-  end
-  if always then
-    out[#out + 1] = tt == "loaded" and "TomTom loaded: steps also get a map and minimap pin."
-      or "TomTom: not loaded (optional). Adds a map and minimap pin for each step."
   end
   if always then
     for _, o in ipairs(OPTIONAL) do
@@ -84,7 +80,7 @@ function ns.CheckDeps(always)
     if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
   end
   for _, line in ipairs(out) do print(L .. line) end
-  return db, tt
+  return db
 end
 
 -- The combat log is only read inside an instance, and only while the plan waits for a boss
@@ -209,12 +205,12 @@ f:SetScript("OnEvent", function(self, event, ...)
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
     -- Look up stats for the items your AI asked about (gear upgrades).
     C_Timer.After(8, function() R.Lookup() end)
-    -- TomTom finishes setting up after login; point the arrow again once it's ready.
+    -- Map data can lag behind login: point the arrow again a moment later.
     C_Timer.After(3, function() UI.Refresh(true) end)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                          "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "SKILL_LINES_CHANGED",
                          "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BANKFRAME_OPENED",
-                         "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED",
+                         "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED", "PLAYER_CONTROL_LOST",
                          "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED",
                          "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
                          "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE" }) do
@@ -247,7 +243,9 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "TAXIMAP_OPENED" then
     S.TakeTaxi()
   elseif event == "PLAYER_CONTROL_GAINED" then
-    S.FlightEnd()
+    S.FlightEnd(); refreshSoon()
+  elseif event == "PLAYER_CONTROL_LOST" then
+    refreshSoon() -- taking off ticks the flight step
   elseif event == "HEARTHSTONE_BOUND" then
     S.TakeHearth(); S.TakeSoon()
   elseif event == "NAME_PLATE_UNIT_ADDED" then

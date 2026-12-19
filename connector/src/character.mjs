@@ -51,7 +51,7 @@ export function paths(gameDir) {
     legwork: path.join(gameDir, 'Interface', 'AddOns', 'Legwork'),
     inboxDir: path.join(gameDir, 'Interface', 'AddOns', 'Legwork_Inbox'),
     inbox: path.join(gameDir, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'),
-    tomtom: path.join(gameDir, 'Interface', 'AddOns', 'TomTom'),
+    addons: path.join(gameDir, 'Interface', 'AddOns'),
     // Backup of every saved plan, outside AddOns so reinstalling the addon can't wipe it.
     mirror: path.join(gameDir, 'WTF', 'Legwork-plans.json'),
   };

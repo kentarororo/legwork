@@ -85,6 +85,27 @@ local function slotItem(bag, slot)
   end
 end
 
+-- How many of an item are in the bags (not the bank).
+function C.BagCount(id)
+  if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, false) or 0 end
+  if GetItemCount then return GetItemCount(id, false) or 0 end
+  return 0
+end
+
+-- Puts the first stack of an item from the bags on the cursor. The player drops it outside the bags
+-- and the game asks to confirm the delete: Legwork never deletes anything itself.
+function C.PickUpItem(id)
+  for bag = 0, 4 do
+    for slot = 1, numSlots(bag) do
+      if slotItem(bag, slot) == id then
+        local pick = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
+        if pick then pick(bag, slot); return true end
+      end
+    end
+  end
+  return false
+end
+
 -- Counts every item in the given bags: { [itemID] = count }
 function C.ScanBags(bags)
   local counts = {}

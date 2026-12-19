@@ -8,7 +8,6 @@ import path from 'path';
 import { Decoder } from 'cbor-x';
 
 export const OPTIONAL = [
-  { name: 'TomTom', folder: 'TomTom', adds: 'the arrow that points to each step' },
   { name: 'Auctionator', folder: 'Auctionator', adds: 'auction prices for gold, farming and profession plans' },
   { name: 'Polestar', folder: 'Polestar_ItemDB', adds: 'item stats, so gear upgrades work without a second Sync' },
   { name: 'RestedXP', folder: 'RXPGuides', adds: 'real flight times for travel steps' },

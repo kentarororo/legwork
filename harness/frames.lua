@@ -42,9 +42,11 @@ function ChatFrame_OpenChat(text) CHAT = text end
 PRINTED = {}
 function print(...) PRINTED[#PRINTED + 1] = table.concat({ ... }, " ") end
 ARROWS = {}
-TomTom = {
-  AddWaypoint = function(self, m, x, y, o) ARROWS[#ARROWS + 1] = { m = m, x = x, y = y, title = o.title }; return {} end,
-  RemoveWaypoint = function() end,
-}
+-- The game's own map pin (C_Map user waypoint): what Legwork uses for the map now that TomTom is gone.
+C_Map = C_Map or {}
+C_Map.CanSetUserWaypointOnMap = function() return true end
+C_Map.SetUserWaypoint = function(pt) ARROWS[#ARROWS + 1] = { m = pt.m, x = pt.x, y = pt.y } end
+C_Map.ClearUserWaypoint = function() ARROWS = {} end
+UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end }
 Minimap = mock("Minimap")
 UISpecialFrames = {}

@@ -204,6 +204,7 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
       { quest: 8461 },
       { text: 'Set your Hearthstone to Everlook' },
       { text: 'Fly to Winterspring' },
+      { text: 'Delete Linen Cloth from your bags' },
       { quest: 92066, action: 'handin' },
     ] });
     assert.equal(built.saved, 'Felwood list');
@@ -213,6 +214,10 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
     assert.match(inbox, /t = "bind"/, 'Hearthstone step ticks itself');
     assert.match(inbox, /t = "zone"/, 'travel step ticks itself');
+    assert.match(inbox, /t = "noitem"/, 'a Delete step ticks once the item is gone');
+    const at = inbox.indexOf('text = "Fly to Winterspring"');
+    const fly = inbox.slice(at, inbox.indexOf('text = ', at + 10));
+    assert.match(fly, /mode = "fly"/, 'a Fly step is a flight');
 
     // Hand-written steps: missing targets and arrows are filled in, a wrong arrow is moved.
     const hand = await call('save_plan', { goal: 'By hand', steps: [

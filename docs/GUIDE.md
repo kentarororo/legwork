@@ -7,7 +7,6 @@ About 10 minutes. You need **World of Warcraft: Forever** and one AI app from st
 > | Addon | Needed? | Why |
 > | --- | --- | --- |
 > | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
-> | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Adds a map and minimap pin for each step. Legwork draws its own arrow either way. |
 > | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
 > | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats, so gear upgrades are complete straight away. |
 > | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
@@ -28,7 +27,7 @@ Click to download (both files are also in [`dist/`](../dist)):
 ## 2. Install the addon
 
 1. Unzip `Legwork-addon.zip`. You get a folder called `Legwork`.
-2. Move it into your Forever AddOns folder, next to `Questie`, `QuestieDB` and (if you use it) `TomTom`:
+2. Move it into your Forever AddOns folder, next to `Questie` and `QuestieDB`:
    - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 3. Updating? Replace the old `Legwork` folder. Leave `Legwork_Inbox` alone: that's where your plans live (there's a backup too).
@@ -117,7 +116,7 @@ Press **Sync** again. The plan appears on the card:
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Target button:** the small icon next to the card targets the step's NPC or mobs, even when you already have something else targeted. Bind a key in **Options > Keybindings > AddOns > Legwork**.
 - **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
-- **Ask from the game:** type a question on the **Ask** tab and press Enter. While your AI app is open, it syncs, the connector answers it by itself through Claude Code or an API key, and the reply loads in about a minute (in a dungeon it goes out by itself when you leave; with the app closed, it's saved and nothing reloads) (see "Answers without leaving the game" in the README for the one-time setup). Without either, ask your AI app directly. The Gear, Dungeon and Gold tabs fill themselves each time the game saves while your AI app is open, no AI needed.
+- **Ask from the game:** type a question on the **Ask** tab and press Enter. While your AI app is open, it syncs, the connector answers it by itself through Claude Code (your Claude plan) or an API key, and the reply loads in about a minute (in a dungeon it goes out by itself when you leave; with the app closed, it's saved and nothing reloads) Until it's set up, the Ask tab shows the one-time setup: install Claude Code and sign in with your Claude plan (no extra cost), or add an Anthropic API key (billed per question). See "One-time setup" in the README. The Gear, Dungeon and Gold tabs fill themselves each time the game saves while your AI app is open, no AI needed.
 - **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
 - **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". It works for healers, tanks and damage dealers. Legwork turns the combat log (and Advanced Combat Logging, for energy, rage and mana) on by itself inside instances; elsewhere type `/combatlog` first.

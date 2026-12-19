@@ -121,6 +121,18 @@ function nodeStep(node, world, kind) {
     : { done: { t: 'near', m: z.m, x: z.x, y: z.y, r } };
 }
 
+// The nearest flight master the player knows (else any on their side) to a map position, for a
+// hand-written "Fly to X" step: the arrow takes them there first.
+export function nearestFlightPoint(ch, fromWp, fallback = []) {
+  const world = ch?.world;
+  if (!world) return null;
+  const from = toWorld(fromWp, world) || ch.pos || toWorld(ch.map != null ? { m: Number(ch.map), x: Number(ch.x), y: Number(ch.y) } : null, world);
+  if (!from) return null;
+  let best = null, bd = Infinity;
+  for (const n of knownNodes(ch, fallback)) { const d = dist(from, n); if (d < bd) { bd = d; best = n; } }
+  return best ? nodeStep(best, world, 'wp').wp || null : null;
+}
+
 // Insert travel steps (fly / hearth / cross) into a finished, ordered step list, in place.
 // Returns { added, mode } where mode says what the network was built from.
 export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {}) {

@@ -19,7 +19,7 @@ Set.LIST = {
   { key = "recipes",  label = "Record your recipes",                help = "Reads a profession's recipes when you open its window, for crafting and skill-up plans." },
   { key = "bosses",   label = "Tick bosses in dungeon plans",       help = "A boss step ticks itself when that boss dies." },
   { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) for rotation reviews after a fight. Also ticks Advanced Combat Logging, which adds energy, rage and mana to the log." },
-  { key = "autoanswer", label = "Answer what I ask in game",       help = "While your AI app is open on this computer, the Gear, Gold and Dungeon tabs fill themselves each time you Sync and their buttons answer right away. Typed questions also need Claude Code or an API key." },
+  { key = "autoanswer", label = "Answer what I ask in game",       help = "While your AI app is open on this computer, the Gear, Gold and Dungeon tabs fill themselves each time you Sync and their buttons answer right away. Typed questions also need Claude Code set up once (the Ask tab shows how)." },
   { key = "autoload", label = "Load replies by themselves",         help = "When a reply should be ready, Legwork reloads to show it. Never in combat, in a dungeon or while you type: it waits until you're out." },
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "deps",     label = "Warn at login if QuestieDB is missing", help = "Legwork can't plan without QuestieDB." },

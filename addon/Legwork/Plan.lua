@@ -119,6 +119,7 @@ function test(t, plan)
   elseif kind == "quest_accepted" then return C.IsQuestDone(id) or (log[id] ~= nil)
   elseif kind == "quest_ready" then return C.IsQuestDone(id) or (log[id] and log[id].complete) or false
   elseif kind == "item" then return C.ItemCount(id) >= (t.n or 1)
+  elseif kind == "noitem" then return C.BagCount(id) == 0
   elseif kind == "gear" then return (IsEquippedItem and IsEquippedItem(id)) or C.ItemCount(id) >= 1
   elseif kind == "boss" then
     -- Killed since this plan was saved (an older kill was another run).
@@ -167,6 +168,8 @@ end
 function P.IsDone(plan, step, current)
   local pr = progress(plan)
   if pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] then return true end
+  -- Already in the air: the flight step is done, and the card moves on to where you land.
+  if current and step.mode == "fly" and UnitOnTaxi and UnitOnTaxi("player") then pr.manual[step.id] = true; return true end
   local t = step.done and step.done.t
   if WHERE[t] and not current then return false end
   local ok = test(step.done, plan)
@@ -316,12 +319,9 @@ function P.MarkSeen(plan)
   db().seen[C.CharKey()] = plan.created or 0
 end
 
--- The arrow is Legwork's own (Arrow.lua). TomTom, if it's there, only adds the map and minimap pin
--- for the same place; without TomTom the game's own map pin does that where the client has one.
-local wpHandle, pinned
+-- The arrow is Legwork's own (Arrow.lua). The game's own map pin marks the same place on the map.
+local pinned
 function P.ClearWaypoint()
-  if wpHandle and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, wpHandle) end
-  wpHandle = nil
   if pinned and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
   pinned = nil
 end
@@ -332,13 +332,6 @@ function P.PointAt(step)
   if ns.Settings and not ns.Settings.On("arrow") then return false end
   local wp = step and step.wp
   if not (wp and wp.m and wp.x and wp.y) then return false end
-  if TomTom and TomTom.AddWaypoint then
-    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, wp.m, wp.x, wp.y, {
-      title = "Legwork: " .. (wp.title or step.text or ""),
-      persistent = false, minimap = true, world = true, crazy = false, from = "Legwork",
-    })
-    if ok and uid then wpHandle = uid; return true end
-  end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(wp.m) then
     pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(wp.m, wp.x, wp.y))
     pinned = true

@@ -24,6 +24,7 @@ import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
 import { createAnswerer, pickBackend } from './src/answer.mjs';
 import { findSavedVariables } from './src/character.mjs';
+import { nearestFlightPoint } from './src/travel.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,7 +41,7 @@ function ctx() {
   const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb), rxpFlights: loadRxpFlightTimes(path.dirname(p.questieDb)) };
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
-  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0, addonsDir: path.dirname(p.tomtom) };
+  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0, addonsDir: p.addons };
   state.update = updateCheck(state);
   return state;
 }
@@ -488,7 +489,7 @@ server.registerTool('combat_review', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'manual', 'all']);
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
@@ -558,7 +559,9 @@ function checkSteps(s, ch, steps) {
   const warn = [];
   const fixed = { filled: 0, moved: 0, ticks: 0 };
   const picked = new Set();
+  let lastWp = null; // where the player will be before this step, for "Fly to X" steps
   steps.forEach((st, i) => {
+    if (i > 0 && steps[i - 1].wp) lastWp = steps[i - 1].wp;
     const t = st.done || {};
     const qid = typeof st.q === 'number' ? st.q : QUEST_TESTS[t.t] ? t.id : null;
     const role = QUEST_TESTS[t.t];
@@ -594,12 +597,21 @@ function checkSteps(s, ch, steps) {
       const text = String(st.text || '');
       const bind = /(?:set|bind|make)\s+(?:your\s+)?(?:hearth(?:stone)?|home)\s+(?:to|at|in)\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text) || /make\s+([A-Z][\w' ]+?)\s+your\s+home/i.exec(text);
       const go = /^(?:fly|hearth|travel|go|ride|run|walk|head|take the (?:boat|zeppelin|tram))\b.*?\bto\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text);
-      if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
+      // "Delete/Destroy <item>" (guides do this for quest items you no longer need): ticks when it's gone.
+      const del = /^(?:delete|destroy|throw away|discard)\s+(?:the\s+|your\s+|any\s+)?(.+?)(?:\s+from your bags)?(?:[.,;(]|$)/i.exec(text);
+      const item = del && s.db.search('Item', del[1].trim(), 4).find(r => r.name.toLowerCase() === del[1].trim().toLowerCase());
+      if (item) { st.done = { t: 'noitem', id: item.id }; st.kind = 'delete'; fixed.ticks++; }
+      else if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
       else if (go) {
         const zid = s.planner.zoneId(go[1].trim());
         const m = zid && s.zones.name(zid).toLowerCase() === go[1].trim().toLowerCase() ? s.zones.uiMap(zid) : null;
         // A town shares its zone's map, so the test also names the place: it ticks in Marshal's Refuge, not anywhere in Un'Goro.
         if (m) { st.done = { t: 'zone', map: m, name: s.zones.name(zid) }; fixed.ticks++; }
+        // A flight: the arrow goes to the nearest flight master first, and the step ticks once you take off.
+        if (/^fly\b/i.test(text)) {
+          st.kind = 'travel'; st.mode = 'fly';
+          if (!st.wp) { const wp = nearestFlightPoint(ch, lastWp, s.planner.travelCtx(ch)?.fallbackNodes || []); if (wp) { st.wp = wp; fixed.filled++; } }
+        }
       }
     }
   });
@@ -696,7 +708,7 @@ function buildFromList(s, ch, items) {
 
 server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
-  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>" and "Set your Hearthstone to <town>" steps tick themselves too. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
+  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>" and "Delete <exact item name>" steps tick themselves too; a "Fly to" step points at the nearest flight master and ticks on take-off. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
   inputSchema: {
     goal: z.string().describe('Short title shown on the card'),
     items: z.array(z.object({
@@ -873,7 +885,7 @@ server.registerTool('feedback_report', {
 
 server.registerTool('doctor', {
   title: 'Check the setup',
-  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, TomTom, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
+  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
   inputSchema: {},
 }, wrap(async () => {
   const r = { connector: VERSION, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
@@ -889,7 +901,6 @@ server.registerTool('doctor', {
     r.legworkAddon = toc ? `installed, version ${toc}` : 'MISSING: copy the Legwork folder into Interface/AddOns';
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
-    r.tomtom = fs.existsSync(s.p.tomtom) ? 'installed (map arrows on)' : 'not installed (Legwork falls back to the built-in map pin)';
     r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
     try {
       const ch = loadCharacter(s.game);
@@ -909,7 +920,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
-    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game can\'t be answered by themselves on this computer yet: install Claude Code and sign in once, or add an Anthropic API key in the extension settings. Until then, ask here.'; }
+    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game can\'t be answered by themselves on this computer yet. Set up Claude Code once (it uses the player\'s Claude plan, no extra cost): install it from code.claude.com/docs/en/setup, open a terminal, run claude and sign in. Legwork picks it up within a minute. Without a Claude plan, an Anthropic API key in the extension settings works too, billed per question.'; }
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -1002,7 +1013,14 @@ function startAnswering() {
   inboxMeta.alive = Math.floor(Date.now() / 1000); inboxMeta.closed = 0;
   try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
   // Heartbeat every minute, and "closed" when the app quits, so the game knows whether anyone is answering.
-  setInterval(() => { try { inboxMeta.alive = Math.floor(Date.now() / 1000); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {} }, 60 * 1000).unref?.();
+  // Claude Code installed (or an API key added) while the app runs: picked up within a minute, no restart.
+  setInterval(() => {
+    try {
+      const now = answerBackend();
+      if ((now?.via || null) !== (inboxMeta.auto?.via || null)) { inboxMeta.auto = now ? { via: now.via } : { buttons: true }; appendLog(s.p, { e: 'auto_change', via: now?.kind || 'none' }); }
+      inboxMeta.alive = Math.floor(Date.now() / 1000); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox);
+    } catch {}
+  }, 60 * 1000).unref?.();
   const closing = () => {
     try { inboxMeta.auto = null; inboxMeta.closed = Math.floor(Date.now() / 1000); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {}
   };

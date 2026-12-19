@@ -174,7 +174,7 @@ do
   check("survives commands", true)
 end
 
--- 10. Missing addons are named upfront: QuestieDB every login, TomTom once a day; /lw check lists both.
+-- 10. Missing addons are named upfront: QuestieDB every login; TomTom is no longer used at all.
 do
   local lines = {}
   local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
@@ -191,7 +191,7 @@ do
   capture(); ns.CheckDeps(false)
   check("silent when all present", #lines == 0, #lines)
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check lists both", has("QuestieDB installed") and has("TomTom loaded"))
+  check("/lw check lists QuestieDB, never TomTom", has("QuestieDB installed") and not has("TomTom"))
   print = say
 end
 
@@ -688,7 +688,7 @@ do
   n5.Window.Show("ask")
   check("auto: stops when the connector says it can't answer", RELOADS == r3 and LegworkDB.ui.autoload == nil)
   check("auto: hint says why", (LegworkWindow.hint:GetText() or ""):find("not signed in", 1, true) ~= nil, LegworkWindow.hint:GetText())
-  -- Switched off in Settings: says to ask the app instead, never "check Legwork".
+  -- Switched off in Settings: says so, never "check Legwork" or "ask Claude directly".
   local n6 = boot(char({ now = 9100 }), { plans = {}, legwork = { connector = "0.9.0", app = "Claude", auto = { via = "Claude Code" } } }, { settings = { autoanswer = false } })
   n6.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local said = {}
@@ -696,7 +696,7 @@ do
   local r6 = RELOADS
   n6.Window.AskText("hello")
   print = say
-  check("auto off: says ask Claude directly, no reload", table.concat(said, " "):find("ask Claude directly", 1, true) ~= nil and LegworkDB.ui.autoload == nil and RELOADS == r6, table.concat(said, " "))
+  check("auto off: says it's off in Settings, no reload", table.concat(said, " "):find("off in Settings", 1, true) ~= nil and not table.concat(said, " "):find("directly", 1, true) and LegworkDB.ui.autoload == nil and RELOADS == r6, table.concat(said, " "))
   -- No Claude Code or API key: the buttons still answer and load by themselves; typed questions say why not.
   local n8 = boot(char({ now = 9150 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, {})
   n8.fire("PLAYER_LOGIN"); RUN_TIMERS()
@@ -816,6 +816,63 @@ do
   RUN_TIMERS()
   local al = LegworkDB.ui.autoload
   check("left the dungeon: sent with one reload", RELOADS == r0 + 1 and al and not al.later and al.n == 0 and al.sent == 9950, RELOADS - r0)
+end
+
+-- 36. Flights and deleting items (RestedXP-style steps): a "Fly to" step ticks once you take off,
+-- and a "Delete <item>" step ticks when it's gone; the button picks it up for you to drop.
+do
+  local st = char({ now = 9960 })
+  st.bags = { { 5996, 1 } } -- an Elixir of Water Breathing
+  local inbox = { plans = { [KEY] = { plan("guide", 1000, {
+    { id = "fly", kind = "travel", mode = "fly", text = "Fly to Winterspring", wp = { m = 1452, x = 0.6, y = 0.36 }, done = { t = "zone", map = 1452 } },
+    { id = "del", kind = "delete", text = "Delete Elixir of Water Breathing", done = { t = "noitem", id = 5996 } },
+  }) } } }
+  local ns = boot(st, inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local p = ns.Plan.Active()
+  local fly, del = p.steps[1], p.steps[2]
+  check("fly: not ticked on the ground", not ns.Plan.IsDone(p, fly, true))
+  UnitOnTaxi = function() return true end
+  check("fly: ticks once you're in the air", ns.Plan.IsDone(p, fly, true))
+  UnitOnTaxi = nil
+  check("fly: stays ticked after landing", ns.Plan.IsDone(p, fly, true))
+  check("delete: not ticked while it's in the bags", not ns.Plan.IsDone(p, del, true))
+  ns.UI.Refresh()
+  local mt = LegworkTargetButton:GetAttribute("macrotext") or ""
+  check("delete: the button picks the item up", mt == "/run LegworkPickUp(5996)", mt)
+  local picked
+  C_Container.PickupContainerItem = function(b, s) picked = { b, s } end
+  local lines = {}; local say0 = print
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  LegworkPickUp(5996)
+  print = say0
+  check("delete: picked up from its slot", picked and picked[1] == 0 and picked[2] == 1)
+  check("delete: says to drop it, never deletes it", (lines[1] or ""):find("drop it outside your bags", 1, true) ~= nil, lines[1])
+  C_Container.PickupContainerItem = nil
+  st.bags = {}
+  check("delete: ticks once it's gone", ns.Plan.IsDone(p, del, true))
+end
+
+-- 37. No way to answer yet: the Ask tab shows the one-time setup instead of a box that goes nowhere,
+-- the window opens on Plans, and nothing anywhere says "ask Claude directly".
+do
+  local ns = boot(char({ now = 9970 }), { plans = {}, legwork = { connector = "0.13.0", app = "Claude", auto = { buttons = true }, alive = 9960 } }, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns.Window.Show()
+  check("setup: opens on Plans", ns.Window.Tab() == "plans", ns.Window.Tab())
+  ns.Window.Show("ask")
+  local c = ns.Window.Chat()
+  local txt = c.empty:GetText() or ""
+  check("setup: steps for Claude Code, on the Claude plan", txt:find("Claude Code", 1, true) and txt:find("code.claude.com/docs/en/setup", 1, true) and txt:find("nothing extra", 1, true), txt)
+  check("setup: the API key is the fallback, billed", txt:find("API key works too, billed per question", 1, true) ~= nil, txt)
+  check("setup: no question box", not c.input:IsShown() and not c.send:IsShown())
+  check("setup: nothing says ask directly", not txt:find("directly", 1, true) and not (LegworkWindow.hint:GetText() or ""):find("directly", 1, true))
+  ns.Window.AskText("hello")
+  check("setup: the card adds no line about it", ns.Window.Waiting() == nil, ns.Window.Waiting())
+  -- Set up: the box is back.
+  _G.Legwork_Inbox.legwork.auto = { via = "Claude Code" }
+  ns.Window.Refresh()
+  check("set up: the question box shows", c.input:IsShown() and c.send:IsShown())
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

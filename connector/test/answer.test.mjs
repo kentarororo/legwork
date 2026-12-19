@@ -115,11 +115,11 @@ test('A failed answer is tried twice, then the game is told why', async () => {
   assert.equal(seen.length, 2, 'no third try');
 });
 
-test('With no way to answer, the game says to ask in the AI app, never "check Legwork"', async () => {
+test('With no way to answer, the game points at the one-time setup, never "check Legwork"', async () => {
   const w = world({ chat: [{ t: now() - 5, text: 'hi' }] }, { backend: null });
   const r = await createAnswerer(w.deps).check(true);
   assert.ok(r.noBackend);
-  assert.match(w.notes[0].msg, /Claude Code or an API key/);
+  assert.match(w.notes[0].msg, /one-time setup/);
   assert.doesNotMatch(w.notes[0].msg, /check Legwork/);
 });
 
@@ -176,8 +176,9 @@ test('With an API key, Legwork runs its own tool loop and the model replies thro
   assert.equal(reqs[1].messages[2].content[0].tool_use_id, 't1');
 });
 
-test('Picking how to answer: API key first, then Claude Code, then the app; off turns it off', () => {
-  assert.equal(pickBackend({ env: { ANTHROPIC_API_KEY: 'k' }, claude: '/c' }).kind, 'api');
+test('Picking how to answer: Claude Code first (no extra cost), then an API key, then the app; off turns it off', () => {
+  assert.equal(pickBackend({ env: { ANTHROPIC_API_KEY: 'k' }, claude: '/c' }).kind, 'claude', 'Claude Code first: no extra cost');
+  assert.equal(pickBackend({ env: { ANTHROPIC_API_KEY: 'k' }, claude: null }).kind, 'api', 'a key when there is no Claude Code');
   assert.equal(pickBackend({ env: { LEGWORK_ANTHROPIC_API_KEY: '${user_config.anthropic_api_key}' }, claude: '/c' }).kind, 'claude', 'an unfilled setting is no key');
   assert.equal(pickBackend({ env: {}, claude: null, caps: { sampling: {} } }).kind, 'app');
   assert.equal(pickBackend({ env: {}, claude: null, caps: {} }), null);

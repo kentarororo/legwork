@@ -10,6 +10,11 @@ local BINDING = "CLICK LegworkTargetButton:LeftButton"
 _G.BINDING_HEADER_LEGWORK = "Legwork"
 _G["BINDING_NAME_" .. BINDING] = "Target this step's NPC or mob"
 
+function _G.LegworkPickUp(id)
+  if not ns.C.PickUpItem(id) then print("|cffffd14dLegwork:|r it's not in your bags.") return end
+  print("|cffffd14dLegwork:|r drop it outside your bags to delete it.")
+end
+
 function T.Key()
   local k = GetBindingKey and GetBindingKey(BINDING)
   return k
@@ -31,7 +36,10 @@ function T.Build(c)
   btn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    if #names > 0 then
+    if T.deleting then
+      GameTooltip:AddLine("Pick it up", 1, 0.82, 0.3)
+      GameTooltip:AddLine("Click, then drop it outside your bags. The game asks you to confirm.", 0.8, 0.8, 0.8, true)
+    elseif #names > 0 then
       GameTooltip:AddLine("Target: " .. table.concat(names, ", "), 1, 0.82, 0.3)
       GameTooltip:AddLine("Click or press its key to target it when it's in range.", 0.8, 0.8, 0.8, true)
     else
@@ -91,6 +99,12 @@ function T.Set(step)
   end
   if table.concat(names, "|") ~= before then lastSeen = {} end -- a new step may ping again
   wanted = T.Macro(names, step and (step.kind == "do" or step.kind == "item"))
+  -- A "delete this item" step: the button picks it up for you to drop (the game asks to confirm).
+  T.deleting = nil
+  if not wanted and step and not step._done and step.done and step.done.t == "noitem" and step.done.id then
+    T.deleting = step.done.id
+    wanted = ("/run LegworkPickUp(%d)"):format(step.done.id)
+  end
   T.Apply()
 end
 

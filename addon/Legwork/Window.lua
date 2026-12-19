@@ -244,8 +244,8 @@ function Win.AskText(text)
   if ns.Journal then ns.Journal.Add("ask", { kind = "chat" }) end
   -- Nothing to answer it now: keep it (it goes out with the next save) and say where to ask instead. No reload.
   if not ns.Auto() then
-    if not Set.On("autoanswer") then say(("saved. Answering in game is off in Settings: ask %s directly."):format(ns.AppName()))
-    elseif ns.AppOpen() then say(("saved. Answering in game needs Claude Code or an API key on this computer. Ask %s directly for now."):format(ns.AppName()))
+    if not Set.On("autoanswer") then say("saved. Answering in game is off in Settings.")
+    elseif ns.AppOpen() then say("saved. Answers here need a one-time setup: the Ask tab shows how.")
     else say(("saved. %s isn't open on this computer. It answers once it is."):format(ns.AppName())) end
     Win.Refresh(); return true
   end
@@ -257,6 +257,23 @@ function Win.AskText(text)
   return true
 end
 
+-- What the Ask tab shows until questions typed here can be answered: a one-time setup, in steps.
+function Win.SetupText()
+  if not Set.On("autoanswer") then return "Answering questions here is off. Turn it on in Settings." end
+  if not ns.AppOpen() then
+    return ("Open %s on this computer to get answers here. The other tabs work without it."):format(ns.AppName())
+  end
+  return table.concat({
+    "|cffffd14dAnswers here need Claude Code, set up once.|r It runs on your Claude plan, so it costs nothing extra.",
+    "",
+    "1. Install Claude Code. The steps are at code.claude.com/docs/en/setup",
+    "2. Open a terminal (PowerShell on Windows), type  claude  and sign in with your Claude account.",
+    "3. Come back here and press Sync. Legwork finds it by itself within a minute.",
+    "",
+    "|cff9d9d9dNo Claude plan? An Anthropic API key works too, billed per question: Claude app, Settings, Extensions, Legwork, Configure.|r",
+  }, "\n")
+end
+
 -- One short line for the card while something asked in game waits for its answer.
 -- One line for the card: what's on its way, or why it isn't.
 function Win.Waiting()
@@ -266,7 +283,7 @@ function Win.Waiting()
   if not pend then return nil end
   local sent = (pend.t or 0) < loadedAt
   if q and not ns.Auto() then
-    return ns.AppOpen() and ("Ask %s directly: it can't answer in game."):format(ns.AppName()) or ("Saved for when %s is open."):format(ns.AppName())
+    return not ns.AppOpen() and ("Saved for when %s is open."):format(ns.AppName()) or nil
   end
   if not ns.Answering() then return ("Saved for when %s is open."):format(ns.AppName()) end
   if not sent then return Win.Later() end
@@ -409,14 +426,16 @@ local function drawChat()
     y = y + ((h and h > 0) and h or 14) + 12
   end
   for i = #items + 1, #chat.lines do local l = chat.lines[i]; l.who:Hide(); l.when:Hide(); l.text:Hide() end
-  if ns.Auto() then
+  local ready = ns.Auto() ~= nil
+  if ready then
     chat.empty:SetText("Type a question below and press Enter. The reply shows here after a short loading screen.")
-  elseif ns.AppOpen() then
-    chat.empty:SetText(("Answering here needs Claude Code or an API key on this computer (see the README). For now, ask %s directly."):format(ns.AppName()))
   else
-    chat.empty:SetText(("%s isn't open on this computer. Questions typed here wait until it is."):format(ns.AppName()))
+    chat.empty:SetText(Win.SetupText())
   end
-  chat.empty:SetShown(#items == 0)
+  chat.empty:SetShown(#items == 0 or not ready)
+  -- No box to type into until something can answer: a question that goes nowhere feels broken.
+  chat.input:SetShown(ready); chat.send:SetShown(ready)
+  if not ready then for _, l in ipairs(chat.lines) do l.who:Hide(); l.when:Hide(); l.text:Hide() end; y = (chat.empty:GetStringHeight() or 120) + 12 end
   chat.height = y
   chat.body:SetHeight(math.max(y, 10))
   local view = chat.scroll:GetHeight() or 0
@@ -430,10 +449,8 @@ local function drawChat()
   elseif q and ns.Auto() then
     local loading = LegworkDB.ui and LegworkDB.ui.autoload
     frame.hint:SetText(("|cffffd14dSent %s.|r %s"):format(UI.Ago(q.t), loading and "The reply loads by itself." or "Press Sync in a minute."))
-  elseif q and ns.AppOpen() then
-    frame.hint:SetText(("|cffffd14dSaved %s.|r Not answered in game: ask %s directly."):format(UI.Ago(q.t), ns.AppName()))
-  elseif q then
-    frame.hint:SetText(("|cffffd14dSaved %s.|r %s isn't open: it answers when it is."):format(UI.Ago(q.t), ns.AppName()))
+  elseif not ns.Auto() then
+    frame.hint:SetText(ns.AppOpen() and "Press Sync once it's set up." or "")
   else
     frame.hint:SetText("Enter sends. Shift-Enter starts a new line.")
   end
@@ -501,7 +518,8 @@ function Win.Build()
   buildChat()
 
   frame:Hide()
-  frame.tab = st.winTab or "ask"
+  -- Until questions typed here can be answered, the window opens on the plans.
+  frame.tab = st.winTab or (ns.Auto() and "ask" or "plans")
   return frame
 end
 

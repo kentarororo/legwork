@@ -53,7 +53,8 @@ export function pickBackend({ env = process.env, caps = null, claude } = {}) {
     app: caps?.sampling ? { kind: 'app', via: 'your AI app' } : null,
   };
   if (want !== 'auto') return options[want] || null;
-  return options.api || options.claude || options.app || null;
+  // Claude Code first: it runs on the player's Claude plan, so it costs nothing extra. An API key is billed per question.
+  return options.claude || options.api || options.app || null;
 }
 
 // What the player asked before, and the plan on their card, so a follow-up ("and after that?") makes sense.
@@ -102,6 +103,7 @@ function runClaudeOnce(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, 
     '--output-format', 'json', '--no-session-persistence', '--append-system-prompt', SYSTEM];
   const e = { ...env };
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT']) delete e[k]; // not a nested session
+  delete e.LEGWORK_ANTHROPIC_API_KEY; // Claude Code runs on the player's own sign-in (their plan), never on Legwork's billed key
   return new Promise(resolve => {
     let out = '', err = '', done = false;
     let child;
@@ -300,7 +302,7 @@ export function createAnswerer(deps) {
       if (!todo.length) return { buttons: pressed };
       const b = deps.backend();
       if (!b) {
-        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'Needs Claude Code or an API key on this computer.');
+        for (const j of todo) if (j.kind === 'chat') deps.note(ch, j.q.t, 'Needs a one-time setup first. The Ask tab shows how.');
         return { buttons: pressed, noBackend: true };
       }
       if (deps.lockFile && !takeLock(deps.lockFile)) return { buttons: pressed, locked: true };

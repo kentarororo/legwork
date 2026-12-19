@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTravel, bestWay, groundSpeed, toWorld, toZone, SPEED } from '../src/travel.mjs';
+import { addTravel, bestWay, groundSpeed, nearestFlightPoint, toWorld, toZone, SPEED } from '../src/travel.mjs';
 
 // Invented continent 1: three 2000-yard zones in a row (west to east), and continent 0 far away.
 const world = {
@@ -97,4 +97,12 @@ test("RestedXP's flight times are read from the player's own install and used af
   const own = [step('far', 12, 0.5, 0.5)];
   addTravel(own, ch({ flightTimes: { '1>2': 70 } }), { rxpTimes: rxp.Horde });
   assert.match(own[0].why, /\(your own timing\)/);
+});
+
+test('a hand-written "Fly to X" step points at the known flight master nearest the step before it', () => {
+  const wp = nearestFlightPoint(ch(), { m: 12, x: 0.6, y: 0.5 });
+  assert.equal(wp.m, 12); assert.match(wp.title, /Far Post flight master/);
+  const here = nearestFlightPoint(ch(), null); // no step before: from where the player stands
+  assert.equal(here.m, 10); assert.match(here.title, /West Camp/);
+  assert.equal(nearestFlightPoint({ ...ch(), world: null }, null), null, 'no map data, no arrow');
 });
