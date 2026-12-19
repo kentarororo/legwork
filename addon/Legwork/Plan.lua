@@ -176,6 +176,15 @@ function test(t, plan)
     reps = reps or C.RepValues()
     local v = reps[id]
     return type(v) == "number" and v >= (t.n or 0)
+  elseif kind == "fp" then
+    -- A flight path: the flight master's map lists it (recorded when the map opens).
+    local d = LegworkDB and LegworkDB.chars and LegworkDB.chars[C.CharKey()]
+    local want = type(t.name) == "string" and t.name:lower() or nil
+    if not (want and d and d.taxi) then return false end
+    for _, n in ipairs(d.taxi) do
+      if type(n) == "string" and n:lower():find(want, 1, true) then return true end
+    end
+    return false
   elseif kind == "continent" then local c = C.PlayerWorld(); return c ~= nil and c == t.c
   elseif kind == "near" then
     if t.inst and C.InstanceName() == t.inst then return true end
@@ -209,6 +218,23 @@ local function passable(step)
 end
 P.Passable = passable
 
+-- A step's text without a guide's own label: "RXP 54: Fly to Felwood" reads "Fly to Felwood", and
+-- "RXP 53: Vizzie: sell junk" reads "sell junk", so the step's kind is found (#3).
+function P.Bare(text)
+  local t = type(text) == "string" and not (issecretvalue and issecretvalue(text)) and text or ""
+  t = t:gsub("^%s+", "")
+  local label, rest = t:match("^([^:]-):%s*(.+)$")
+  if label and #label <= 24 and label:find("%d") then t = rest end
+  local npc, after = t:match("^(%u[%w' %-]-):%s*(.+)$")
+  if npc and #npc <= 20 and not npc:find("%d") then
+    local a = after:lower()
+    for _, w in ipairs({ "sell", "vendor", "buy", "repair", "restock", "purchase", "train", "learn", "fly", "hearth" }) do
+      if a:sub(1, #w) == w then t = after; break end
+    end
+  end
+  return t
+end
+
 -- What a step waits for you to do, when no quest or item test can see it: "merchant" (sell, buy,
 -- repair), "trainer" or "fly". Plain text works too, so plans saved by older versions tick the same way.
 local function starts(text, words)
@@ -221,7 +247,8 @@ function P.StopKind(step)
   if d.t == "visit" then return d.w end
   if step.mode == "fly" then return "fly" end
   if d.t ~= nil and d.t ~= "manual" and not WHERE[d.t] then return nil end
-  local text = (step.text or ""):lower():gsub("^%s+", "")
+  local text = P.Bare(step.text):lower()
+  if starts(text, { "hearth", "use your hearthstone" }) then return "hearth" end
   if starts(text, { "fly", "take the flight", "take a flight", "take the flight path" }) then return "fly" end
   if starts(text, { "sell", "vendor", "buy", "repair", "restock", "purchase" }) then return "merchant" end
   if starts(text, { "train", "learn" }) then return "trainer" end

@@ -540,7 +540,10 @@ export class Planner {
         }
       }
     }
-    return { q, giver: who(sNpc, sObj), ender: who(fNpc, fObj), objectives };
+    // A quest that starts from an item in your bags (no NPC or object to go to).
+    const sItem = list(at(sb, 3));
+    const itemGiver = !sNpc.length && !sObj.length && sItem.length ? { name: this.db.name('Item', sItem[0]) || `item ${sItem[0]}`, item: sItem[0] } : null;
+    return { q, giver: who(sNpc, sObj) || itemGiver, ender: who(fNpc, fObj), objectives };
   }
 
   // Hand-in steps for every finished quest in the log, except the ones listed.

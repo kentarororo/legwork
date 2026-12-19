@@ -418,7 +418,7 @@ do
   print = function(m) again[#again + 1] = tostring(m) end
   ns.CheckVersions(false)
   print = say
-  check("update tip once a day", not table.concat(again, "\n"):find("0.7.0 is out", 1, true))
+  check("update reminder at every login, not once a day", table.concat(again, "\n"):find("0.7.0 is out", 1, true) ~= nil)
   LegworkDB.settings = { updates = false }
   check("update note off with the switch", ns.VersionNotes().update == nil)
   ns.Window.Show("plans")
@@ -597,6 +597,19 @@ do
   check("town step: ticks in the town", ns.Plan.IsDone(plan, { id = "go2", done = step.done }, true))
   check("zone step: ticks anywhere in the zone", ns.Plan.IsDone(plan, { id = "go3", done = { t = "zone", map = 1449, name = "Un'Goro Crater" } }, true))
   check("zone step without a name still works", ns.Plan.IsDone(plan, { id = "go4", done = { t = "zone", map = 1449 } }, true))
+end
+-- #3: "Get the Light's Hope Chapel flight path" ticks once the flight master's map lists it.
+do
+  local ns = boot(char({ now = 9600 }), { plans = {} }, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local plan = { id = "fp", steps = {} }
+  local step = { id = "fp1", done = { t = "fp", name = "Light's Hope Chapel" } }
+  check("flight path: not known yet", not ns.Plan.IsDone(plan, step, true))
+  LegworkDB.chars = LegworkDB.chars or {}
+  local key = next(LegworkDB.chars) or "Hunter-Realm"
+  LegworkDB.chars[key] = LegworkDB.chars[key] or {}
+  LegworkDB.chars[key].taxi = { "Light's Hope Chapel, Eastern Plaguelands" }
+  check("flight path: ticks once known", ns.Plan.IsDone(plan, { id = "fp2", done = step.done }, true))
 end
 
 -- 34. Up next: a side plan waits while the plan you follow has steps left; at "Done" a plan the player asked for
@@ -919,7 +932,7 @@ do
   check("and can be switched on", ns.Settings.On("autoupdate") == true and LegworkDB.settings.autoupdate == true)
   local n2 = boot(char({ now = 10101, version = "0.14.1" }), { plans = {}, legwork = { connector = "0.14.1", latest = "0.15.0" } }, {})
   n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("new version note says how to get it", (n2.VersionNotes().update or ""):find("Download updates by itself", 1, true) ~= nil, n2.VersionNotes().update)
+  check("new version note says how to get it: ask the AI app", (n2.VersionNotes().update or ""):find('to "update Legwork", then restart the game', 1, true) ~= nil, n2.VersionNotes().update)
   check("no restart line when versions match", not n2.Restart())
 end
 
@@ -947,6 +960,14 @@ do
     { id = "both", text = "Get both", done = { t = "all", of = { { t = "item", id = 1 }, { t = "level", n = 50 } } } },
     { id = "man", text = "Talk to Rexxar", group = true, wp = { m = 1413, x = 0.5, y = 0.5, f = "l" }, done = { t = "manual" } },
     { id = "bad", text = "Broken test", done = { t = "quest_accepted" } },
+    -- #3: Forever's new zones, plain steps with a place, guide labels, hearth, flight paths, dying.
+    { id = "hy", text = "Search the bone piles", wp = { m = 2482, x = 0.432, y = 0.752, title = "Bone piles" }, done = { t = "manual" } },
+    { id = "hn", text = "Go to the West fel pool", wp = { m = 2482, x = 0.43, y = 0.75 }, done = { t = "near", m = 2482, x = 0.43, y = 0.75, r = 0.03 } },
+    { id = "rxf", text = "RXP 54: Fly to Felwood", done = { t = "manual" } },
+    { id = "hs", text = "RXP 64: Hearth to Winterspring", done = { t = "manual" } },
+    { id = "fp", text = "Get the Light's Hope Chapel flight path", done = { t = "fp", name = "Light's Hope Chapel" } },
+    { id = "die", text = "Die and respawn at the Spirit Healer", kind = "die", wp = { m = 1452, x = 0.6, y = 0.4, title = "Spirit Healer" }, done = { t = "near", m = 1452, x = 0.6, y = 0.4, r = 0.05 } },
+    { id = "viz", text = "RXP 53: Vizzie: sell junk, restock food and water", done = { t = "manual" } },
   }
   ALL_KINDS = steps
   local inbox = { plans = { [KEY] = { plan("Onyxia attunement", 1000, steps) } } }
@@ -976,7 +997,19 @@ do
   check("vendor and trainer", t[14].t == "vendor" and t[14].npc == 777 and t[14].npcName == "Grunt" and t[15].t == "train")
   check("plain-text flight", t[16].t == "fly" and t[16].location == "Thorium Point", t[16].location)
   check("an all-of step keeps every part", #g.steps[17].goals == 2 and g.steps[17].goals[1].t == "collect" and g.steps[17].goals[2].t == "level")
-  check("manual step: a task with its text, its live-frame place, and group", t[18].t == "task" and t[18].text == "Talk to Rexxar" and t[18].map == 1413 and t[18].f == nil and t[18].group == true)
+  local g18 = g.steps[18].goals
+  check("manual step with a place: a goto first (Polestar's arrow leads there), then the task, both in a group",
+    g18[1].t == "goto" and g18[1].map == 1413 and g18[1].f == nil and g18[1].group == true and g18[2].t == "task" and g18[2].text == "Talk to Rexxar" and g18[2].group == true)
+  local h = g.steps[20].goals
+  check("#3: Mount Hyjal points go on the live map (no Classic frame there)", h[1].t == "goto" and h[1].map == 2482 and h[1].f == nil and h[2].t == "task", h[1].f)
+  check("#3: a 'be somewhere' step in Hyjal is a live goto", t[21].t == "goto" and t[21].map == 2482 and t[21].f == nil, t[21].f)
+  check("#3: 'RXP 54: Fly to Felwood' is a flight", t[22].t == "fly" and t[22].location == "Felwood", t[22].t)
+  check("#3: 'RXP 64: Hearth to Winterspring' is a hearth", t[23].t == "hearth" and t[23].location == "Winterspring", t[23].t)
+  check("#3: flight path step", t[24].t == "getfp" and t[24].location == "Light's Hope Chapel", t[24].t)
+  check("#3: die and respawn at a place", t[25].t == "die" and t[25].map == 1452 and t[25].location == "Spirit Healer", t[25].t)
+  check("#3: 'RXP 53: Vizzie: sell junk' is a vendor stop", t[26].t == "vendor", t[26].t)
+  check("P.Bare strips guide labels only", ns.Plan.Bare("RXP 94 + 97: Travel to X") == "Travel to X" and ns.Plan.Bare("Note: read it") == "Note: read it"
+    and ns.Plan.Bare("RXP 60 (optional): Delete Y") == "Delete Y", ns.Plan.Bare("Note: read it"))
   check("a goal Polestar would refuse becomes a task", t[19].t == "task" and t[19].text == "Broken test")
   check("every step passes Polestar's checks", Polestar.check(g) == nil, Polestar.check(g))
   -- Polestar shows another guide, then the player picks the Legwork one in Polestar: Legwork follows it.

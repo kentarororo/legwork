@@ -48,7 +48,7 @@ Using ChatGPT, Codex, Gemini, Cursor or another MCP app? Follow [these steps](#u
 
 Something missing? Legwork says so in chat at login, the Legwork window says what to install, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
 
-**Updating:** Legwork tells you in game when a new version is out. Drag the new `legwork.mcpb` onto Claude's Extensions page as before (or switch on **Download updates by itself** in Settings), then restart the game once. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
+**Updating:** when a new version is out, Legwork tells you in chat at every login: *ask your AI app to "update Legwork"*. Your AI app downloads it from GitHub (the `update_legwork` tool) and you restart the app and the game once. Or run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
 
 ### Other addons Legwork works with
 
@@ -77,33 +77,55 @@ Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main
 
 Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server. Any AI app that can run a **local (stdio) MCP server** can use it, with the same tools as in Claude. No Claude account or paid plan needed.
 
-**You need:** [Node.js](https://nodejs.org) 18 or newer.
+**One line installs it.** Install Polestar, Questie and OneForAll - Forever first (step 1 above), then paste this into a terminal:
 
-1. Download [legwork.mcpb](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb), rename it to `legwork.zip` and unzip it to a folder you'll keep, e.g. `~/legwork`. Everything it needs is inside (no `npm install`).
-2. In your AI app, add a local MCP server:
-   - **Command:** `node`
-   - **Argument:** `/full/path/to/legwork/server.mjs`
-   - **Environment (only if the game isn't in the usual folder):** `LEGWORK_WOW_PATH=/path/to/World of Warcraft`
-3. Restart the app and check it lists the Legwork tools (`get_character`, `resolve_goal`, `save_plan`, ...).
+- **Mac or Linux** (Terminal):
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh | sh
+  ```
+- **Windows** (PowerShell, from the Start menu):
+  ```powershell
+  irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
+  ```
 
-| App | Where to add it |
+It installs Node.js if you don't have it (Homebrew on a Mac, winget on Windows), downloads Legwork from this page and checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), puts the Legwork addon into your AddOns folder, and adds Legwork to every AI app it finds: **Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio**. It backs up each config file before it changes it, and only adds or updates the `legwork` entry. Restart your AI app afterwards.
+
+Game somewhere unusual? Run it with the folder: Mac/Linux `... | sh -s -- --wow "/path/to/World of Warcraft"`, Windows `$env:LEGWORK_WOW_PATH="D:\Games\World of Warcraft"` before the line.
+
+Or just ask your AI agent (Codex, Cursor, Claude Code and others that can run commands): *"Install Legwork from github.com/kentarororo/legwork"*. It follows [AGENTS.md](AGENTS.md).
+
+**Apps it can't set up by itself.** At the end the installer prints two values to paste:
+
+| App | Where to paste them |
 | --- | --- |
-| ChatGPT desktop | Settings > MCP servers > Add server > **STDIO**. Command `node`, argument the `server.mjs` path. |
-| Codex CLI | `codex mcp add legwork -- node /full/path/to/legwork/server.mjs` |
-| Gemini CLI | `~/.gemini/settings.json`, block below |
-| Cursor, VS Code, Windsurf, LM Studio, Claude Code, others | the app's MCP config (`mcp.json` or similar), block below |
+| ChatGPT desktop | Settings > MCP servers > Add server > **STDIO**: the **Command** and **Argument** the installer printed. |
+| Claude Code | Run the `claude mcp add ...` line the installer printed. |
+| Any other MCP app | Its MCP config: the block below, with the paths the installer printed (also saved in `legwork-mcp.json` in Legwork's folder). |
 
 ```json
 {
   "mcpServers": {
     "legwork": {
       "command": "node",
-      "args": ["/full/path/to/legwork/server.mjs"],
-      "env": { "LEGWORK_WOW_PATH": "/Applications/World of Warcraft" }
+      "args": ["<Legwork folder>/app/start.mjs"]
     }
   }
 }
 ```
+
+Legwork's folder is `~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows and `~/.local/share/legwork` on Linux.
+
+<details><summary>Installing by hand, without the installer</summary>
+
+You need [Node.js](https://nodejs.org) 18 or newer.
+
+1. Download [legwork.mcpb](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb), rename it to `legwork.zip` and unzip it to a folder you'll keep, e.g. `~/legwork`. Everything it needs is inside (no `npm install`).
+2. In your AI app, add a local MCP server: command `node`, argument `/full/path/to/legwork/start.mjs`. Only if the game isn't in the usual folder, add the environment variable `LEGWORK_WOW_PATH=/path/to/World of Warcraft`.
+3. Restart the app and check it lists the Legwork tools (`get_character`, `resolve_goal`, `save_plan`, ...).
+
+Or run `node /full/path/to/legwork/start.mjs setup` once: it does the AddOns folder and the app configs like the installer does.
+
+</details>
 
 **What to say.** Claude desktop has built-in Replan and What next prompts; in other apps just type it:
 
@@ -222,7 +244,7 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 ### Updates and missing addons
 
 - **Missing addons:** at every login Legwork warns in chat if Polestar, Questie or OneForAll - Forever is missing (or Polestar is switched off), and the Legwork window says what to install; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
-- **New versions:** once a day the connector asks GitHub for Legwork's newest version number, and Legwork tells you in game when there's a newer one. From 0.14.1 it only tells you: download the new `legwork.mcpb` and drag it onto Claude's Extensions page as before. Switch on **Download updates by itself** in Settings and the connector downloads it for you instead, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows) and runs it the next time your AI app starts; if a new version fails to start twice, the one you installed runs again. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
+- **New versions:** once a day the connector asks GitHub for Legwork's newest version number. When there's a newer one, Legwork says so in chat at every login and in the Legwork window: ask your AI app to **"update Legwork"**. That runs the `update_legwork` tool, which downloads `dist/legwork.mcpb` from GitHub, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json) and unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows); restart your AI app and the game once and the new version runs. If a new version fails to start twice, the one you installed runs again. No AI app to hand? Run the install line again (it works without any MCP tools), or drag the new `legwork.mcpb` onto Claude's Extensions page. **Download updates by itself** in Settings skips the asking. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
 - **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the Legwork window says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
@@ -267,6 +289,8 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
+| `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
+| `AGENTS.md` | Install and update steps for AI agents |
 
 ## Build and test
 
@@ -295,6 +319,8 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
 - Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
 - Rotation review hasn't been checked against a real Forever combat log yet; the line layouts come from Classic's documented format. Without Advanced Combat Logging the log has no energy, rage or mana numbers, so waiting for resources can't be split from idle time (the review says so). Energy regeneration is taken as 10 a second. Moving still counts as idle.
+- Guide me fixes typos in words of five letters or more ("Altarac Valley" finds Alterac Valley); a typo in a short word ("scholomance kye") still finds nothing.
+- The installers configure Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio. A config file with comments in it (some VS Code setups) is left alone, and the installer says so.
 - Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
@@ -303,6 +329,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.15.1** (20 Dec 2026), from a play session ([issue #3](https://github.com/kentarororo/legwork/issues/3)) and friends installing it: steps in Forever's new zones (Hyjal and the others) get Polestar's arrow again; plain steps with a place lead with a "go here" goal so the arrow points there; "Get the X flight path", "Fly to X", "Hearth to X", sell/restock, "Die and respawn" and "Delete X" steps from RestedXP-style lists tick by themselves (labels like "RXP 54:" or "Vizzie:" no longer hide the step); `plan_from_quests` adds the pick-up for quests that start from an item, an object or the same NPC you hand in to, and no longer stops on an objective Questie doesn't list; Guide me fixes typos ("Altarac Valley") and explains that it builds one goal, not a whole levelling guide. New one-line installers for Mac, Linux and Windows set up Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio. Updating: Legwork reminds you at every login to ask your AI app to "update Legwork", which the new `update_legwork` tool does from GitHub.
 - **0.15.0** (19 Dec 2026): every guide plays in **Polestar**, which is now required. Legwork hands each plan to Polestar through its public API, so you get Polestar's step list, arrow, map pins and ticking for Guide me and for plans from your AI app. Legwork's own card, arrow and target button are gone; the Legwork window stays for Guide me, your plans and Sync. Steps on the four redrawn maps get their arrow back, because Polestar places them. Without Polestar, Legwork says what to install and keeps your plans.
 - **0.14.2** (19 Dec 2026): OneForAll - Forever is required, like Questie. Until both are installed, Legwork warns in chat at every login (no switch silences it), the card says what to install, and Guide me (in game and in your AI app) asks you to install it instead of building a weaker guide. Plans you already have keep running. Clearer README and guide, with new pictures.
 - **0.14.1** (19 Dec 2026), from a ten-reviewer audit: Legwork no longer answers questions inside the game. The Ask tab, the timed reloads (the game only reloads from a click, so they never fired), the heartbeat, the Claude Code runner and the API key are gone; ask your AI app, then press Sync. Guide me stays and needs no AI. Ticking fixes: vendor and trainer steps tick when you open the window, for the step on your card only; one flight ticks one flight step; boss steps tick on the game's encounter events instead of the combat log, which Forever blocks for addons. The target button's macro stays under 255 characters and marks with the game's own /tm (solo or leading: skull; in a party: only an unmarked mob; in a raid: none unless you lead or assist). Quest state is read by quest ID; hidden positions count as unknown. OneForAll's files run in a locked-down sandbox, and Guide me understands more names ("dm key", "dalaran sewer key"), follows one race's chain for class quests, keeps OneForAll's notes and adds "Reach level N" steps. Updates are notify-only unless you switch on downloading. With Polestar, its arrow leads while you follow one of its guides. On the four maps Forever redrew, the arrow stays off instead of pointing at the wrong spot. Licence changed to GPL-3.0-only.

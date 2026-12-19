@@ -44,6 +44,7 @@ local VERBS = {
   getfp = { location = s }, fly = { location = s }, enter = { location = s }, train = {}, buy = { item = n, itemName = s },
   vendor = {}, level = { level = n }, money = { money = n }, task = { text = s }, note = { text = s },
   skill = { skill = s, level = n }, rep = { faction = n, factionName = s, standing = n }, wait = { seconds = n },
+  die = { location = s, map = n, x = n, y = n },
 }
 function PS.check(def)
   if type(def) ~= "table" or not s(def.id) then return "missing id" end

@@ -42,41 +42,26 @@ Works the same on Mac and Windows.
 2. **Drag `legwork.mcpb` onto that page**, then select **Install** and confirm. (Or **Advanced settings > Install Extension…** and pick the file.) Double-clicking the file works on some computers but often not on Windows, so drag it instead.
 3. That's it. It finds the game in the usual install folder. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
 
-### Any other app (ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, LM Studio...)
+### Any other app (ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf, LM Studio...)
 
-These need [Node.js](https://nodejs.org) 18 or newer.
+Skip steps 1 and 2: one line does everything. Paste it into a terminal:
 
-1. Rename `legwork.mcpb` to `legwork.zip` and unzip it somewhere you'll keep it, for example `~/legwork`. Everything it needs is inside.
-2. Add a local (stdio) MCP server that runs:
+- **Mac or Linux** (Terminal): `curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh | sh`
+- **Windows** (PowerShell): `irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex`
 
-   ```
-   node /full/path/to/legwork/server.mjs
-   ```
+It installs Node.js if it's missing, downloads Legwork and checks its checksum, puts the addon into your AddOns folder, and adds Legwork to **Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio** if you have them (each config file is backed up first). Then restart your AI app. Game somewhere unusual? Mac/Linux: add `-s -- --wow "/path/to/World of Warcraft"` after `sh`. Windows: run `$env:LEGWORK_WOW_PATH="D:\Games\World of Warcraft"` first.
 
-   If the game isn't in the usual folder, also set the environment variable `LEGWORK_WOW_PATH` to your World of Warcraft folder.
+Or ask an AI agent that can run commands (Codex, Cursor, Claude Code...): *"Install Legwork from github.com/kentarororo/legwork"*. It follows the repo's [AGENTS.md](../AGENTS.md).
 
-Where to put that, by app:
+At the end the installer prints what to paste into apps it can't set up by itself:
 
 | App | How |
 | --- | --- |
-| **ChatGPT desktop** | Settings > MCP servers > Add server > **STDIO**. Command `node`, argument `/full/path/to/legwork/server.mjs`. Save, then Restart. |
-| **Codex CLI** | `codex mcp add legwork -- node /full/path/to/legwork/server.mjs` |
-| **Gemini CLI** | Add to `~/.gemini/settings.json` (block below) |
-| **Cursor, VS Code, LM Studio** | Add to the app's `mcp.json` (block below) |
+| **ChatGPT desktop** | Settings > MCP servers > Add server > **STDIO**. Paste the **Command** and **Argument** the installer printed. Save, then Restart. |
+| **Claude Code** | Run the `claude mcp add ...` line the installer printed. |
+| **Anything else** | Its MCP config, using the `legwork-mcp.json` block the installer saved in Legwork's folder. |
 
-```json
-{
-  "mcpServers": {
-    "legwork": {
-      "command": "node",
-      "args": ["/full/path/to/legwork/server.mjs"],
-      "env": { "LEGWORK_WOW_PATH": "/Applications/World of Warcraft" }
-    }
-  }
-}
-```
-
-(`env` is optional when the game is in the usual folder.) If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) into its custom instructions or system prompt. With LM Studio and a local model, everything runs on your computer with no account at all, but smaller models are worse at following long quest chains.
+If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.md](AGENT-INSTRUCTIONS.md) into its custom instructions or system prompt. With LM Studio and a local model, everything runs on your computer with no account at all, but smaller models are worse at following long quest chains.
 
 ## 4. First Sync
 
@@ -127,7 +112,7 @@ More:
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
 - **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". Legwork turns the combat log on by itself inside instances; elsewhere type `/combatlog` first.
 - `/lw lfg` puts a group message in your chat box, `/lw play <name>` plays one of your plans in Polestar, `/lw check` lists the addons Legwork found.
-- **Updates:** Legwork tells you at login when a newer version is out. Drag the new `legwork.mcpb` onto Claude's Extensions page (or switch on **Download updates by itself** in Settings). The connector installs the matching addon, and the Legwork window says **Legwork updated: quit and restart the game** when a full restart is needed.
+- **Updates:** when a newer version is out, Legwork reminds you in chat at every login. Ask your AI app to **"update Legwork"**: it downloads the new version from GitHub and checks it. Then restart your AI app and the game once. No AI app? Run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. Switch on **Download updates by itself** in Settings to skip the asking. The Legwork window says **Legwork updated: quit and restart the game** when a full restart is needed.
 - **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
 
 ## If something's off
@@ -137,6 +122,9 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Polestar, Qu
 | Problem | Fix |
 | --- | --- |
 | Double-clicking `legwork.mcpb` does nothing, or Windows asks which app to open it with | Drag it onto Claude's **Extensions** page instead (step 3). If your browser saved it as `legwork.zip` or `legwork.mcpb.zip`, rename it back to `legwork.mcpb` first. |
+| The installer says "Legwork needs Node.js" | Install the LTS version from [nodejs.org](https://nodejs.org), then run the line again. |
+| The installer skipped a config "it couldn't read" | That file has comments in it. Add the `legwork` block from `legwork-mcp.json` by hand. |
+| "update Legwork" fails | Run the install line again; it does the same from a terminal. |
 | "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
 | In game: "Questie is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |

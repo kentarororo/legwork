@@ -65,7 +65,8 @@ local NEEDS = {
   accept = { quest = num, title = str }, turnin = { quest = num, title = str }, complete = { quest = num, title = str },
   destroy = { item = num, itemName = str }, equip = { item = num, itemName = str }, collect = { item = num, itemName = str },
   kill = { target = str }, ["goto"] = { map = num, x = num, y = num }, enter = { location = str },
-  sethome = { location = str }, fly = { location = str }, level = { level = num }, skill = { skill = str, level = num },
+  sethome = { location = str }, fly = { location = str }, hearth = { location = str }, getfp = { location = str },
+  die = { location = str, map = num, x = num, y = num }, level = { level = num }, skill = { skill = str, level = num },
   rep = { faction = num, factionName = str, standing = num }, vendor = {}, train = {}, task = { text = str },
 }
 function B.Valid(g)
@@ -82,12 +83,20 @@ end
 -- The step's place, in Polestar's 0-100 coordinates. Questie's and OneForAll's points are on the
 -- Classic map frame ("e"); Polestar moves them onto the maps Forever redrew. Points Legwork measured
 -- on the live map carry f = "l" and go as they are.
+-- Forever's new zones (Mount Hyjal and the others) only exist on the live map: there's no Classic frame
+-- to convert from, so their points always go as live ones (#3: Hyjal steps had no arrow).
+B.FOREVER_MAPS = { [2482] = true, [2548] = true, [2652] = true }
+function B.Live(m, f)
+  if f == "l" then return true end
+  if f == "e" then return false end
+  return B.FOREVER_MAPS[m] == true or (num(m) and m >= 2400) or false
+end
 local function place(g, wp)
   if not (type(wp) == "table" and num(wp.m) and num(wp.x) and num(wp.y)) then return g end
   local x, y = wp.x * 100, wp.y * 100
   if x < 0 or x > 100 or y < 0 or y > 100 then return g end
   g.map, g.x, g.y = wp.m, round(x), round(y)
-  if wp.f ~= "l" then g.f = "e" end
+  if not B.Live(wp.m, wp.f) then g.f = "e" end
   return g
 end
 
@@ -130,11 +139,22 @@ local function factionName(id, text)
 end
 
 -- One Legwork completion test as a Polestar goal (nil when there's no matching verb).
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 local function flight(step)
-  local text = step.text
-  local to = type(text) == "string" and (text:match("^[Ff]ly to ([^%.,%(]+)") or text:match("^[Ff]ly from .- to ([^%.,%(]+)")
-    or text:match("^[Tt]ake the flight to ([^%.,%(]+)"))
-  if to then return { t = "fly", location = (to:gsub("%s+$", "")) } end
+  local text = P.Bare(step.text)
+  local to = text:match("^[Ff]ly to ([^%.,%(]+)") or text:match("^[Ff]ly from .- to ([^%.,%(]+)")
+    or text:match("^[Tt]ake the flight to ([^%.,%(]+)")
+  if to then return { t = "fly", location = trim(to) } end
+end
+-- "Hearth to Everlook", "Use your Hearthstone to go to Orgrimmar".
+local function hearth(step)
+  local text = P.Bare(step.text)
+  local lower = text:lower()
+  if not (lower:find("^hearth") or lower:find("^use your hearthstone")) then return nil end
+  local to = text:match(" to ([^%.,%(]+)")
+  if not to then return nil end
+  to = trim(to):gsub("^go to ", ""):gsub("^the ", "")
+  return { t = "hearth", location = to }
 end
 local function goalOf(step, d)
   d = type(d) == "table" and d or {}
@@ -161,7 +181,17 @@ local function goalOf(step, d)
     if str(d.name) then return { t = "enter", location = d.name } end
     return place({ t = "goto", text = text }, step.wp)
   elseif t == "near" then
-    return place({ t = "goto", text = (step.wp and str(step.wp.title)) and step.wp.title or text }, { m = d.m, x = d.x, y = d.y, f = step.wp and step.wp.f })
+    local at = { m = d.m, x = d.x, y = d.y, f = d.f or (step.wp and step.wp.f) }
+    if step.kind == "die" then
+      return place({ t = "die", location = (step.wp and str(step.wp.title)) and step.wp.title or "Spirit Healer" }, at)
+    end
+    return place({ t = "goto", text = (step.wp and str(step.wp.title)) and step.wp.title or text }, at)
+  elseif t == "fp" then
+    return str(d.name) and { t = "getfp", location = d.name } or nil
+  end
+  if t == nil or t == "manual" or step.mode == "hearth" then
+    local h = hearth(step)
+    if h then return h end
   end
   -- Stops with no test of their own (also old plain-text plans): a flight, a vendor, a trainer.
   local stop = P.StopKind and P.StopKind(step)
@@ -182,6 +212,13 @@ function B.Step(step)
   end
   if #goals == 0 or (d.t == "all" and #goals < #subs) then
     goals = { { t = "task", text = str(step.text) and step.text or "Step" } }
+    -- A plain step with a place: Polestar's arrow leads to goals it goes to, not to tasks, so a goto
+    -- leads there first and the task is ticked by hand after (#3).
+    local wp = step.wp
+    if type(wp) == "table" and num(wp.m) and num(wp.x) and num(wp.y) then
+      local go = place({ t = "goto", text = str(wp.title) and wp.title or nil }, wp)
+      if B.Valid(go) then table.insert(goals, 1, go) end
+    end
   end
   local first = goals[1]
   if first.map == nil then place(first, step.wp) end

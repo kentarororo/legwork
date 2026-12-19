@@ -7,6 +7,12 @@ import { VERSION } from './src/version.mjs';
 import { pickRunnable, markBad } from './src/selfupdate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// `node start.mjs setup`: put the addon in and add Legwork to the AI apps on this computer (src/setup.mjs).
+if (process.argv[2] === 'setup') {
+  const { runSetup } = await import('./src/setup.mjs');
+  runSetup(process.argv.slice(3), HERE);
+  process.exit(0);
+}
 let pick = { dir: HERE, version: VERSION };
 try { pick = pickRunnable(HERE, VERSION); } catch {}
 process.env.LEGWORK_BUNDLED_VERSION = VERSION;

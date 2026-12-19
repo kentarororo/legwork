@@ -25,7 +25,7 @@ export async function checkUpdate(p, { force = false, enabled = true, fetchFn = 
     const latest = c?.latest;
     const available = !!latest && newer(latest, VERSION);
     return { current: VERSION, latest, available, checked: c?.checked,
-      text: available ? `Legwork ${latest} is out (you have ${VERSION}). Download both files again: ${DOWNLOAD_URL}` : latest ? `Up to date (${VERSION}).` : undefined };
+      text: available ? `Legwork ${latest} is out (you have ${VERSION}). The update_legwork tool installs it; then restart this app and the game.` : latest ? `Up to date (${VERSION}).` : undefined };
   };
   const cache = readCache(p);
   if (!enabled || process.env.LEGWORK_NO_UPDATE_CHECK) return { ...out(cache), off: true };

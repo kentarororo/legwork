@@ -210,7 +210,11 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     ] });
     assert.equal(built.saved, 'Felwood list');
     assert.ok(built.withTargets >= 3, 'quest steps get targets');
-    assert.ok(built.warnings.some(w => /isn't in the quest log and no earlier step picks it up/.test(w)), 'hand-in never picked up');
+    // 0.15.1 (#3): a hand-in with no pick-up before it gets the pick-up step instead of a warning.
+    assert.ok(!built.warnings.some(w => /no earlier step picks it up/.test(w)), 'no hand-in warning');
+    const steps = readInbox(paths(game)).inbox.plans['Hunter-Realm'][0].steps;
+    const pick = steps.findIndex(x => x.done.t === 'quest_accepted' && x.done.id === 92066);
+    assert.ok(pick >= 0 && pick < steps.findIndex(x => x.done.t === 'quest_done' && x.done.id === 92066), 'picked up first');
     assert.ok(built.warnings.some(w => /Lorekeeper Nok won't talk to the player/.test(w)), 'rep gate warned');
     const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
     assert.match(inbox, /t = "bind"/, 'Hearthstone step ticks itself');
@@ -399,4 +403,54 @@ test('guide: a class quest follows one chain, the one that starts nearest', { sk
       assert.ok(!r.firstSteps.some(t => /Kary Thunderhorn|Kali Remik|Yaw Sharpmane/.test(t)), 'no other race\'s chain');
     }
   } finally { await client.close(); }
+});
+
+// #3 from a play session: Forever-zone points, guide labels, flight paths, deletes, objectives Questie
+// doesn't list, and hand-ins whose quest starts at the same object or NPC.
+test('0.15.1: issue #3 fixes in plan_from_quests', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    const r = await call('plan_from_quests', { goal: 'Issue 3', items: [
+      { quest: 5096, action: 'objective', n: 1 },
+      { quest: 5058, action: 'handin' },
+      { text: 'RXP 54: Fly to Felwood' },
+      { text: 'RXP 64: Hearth to Winterspring' },
+      { text: "Get the Light's Hope Chapel flight path" },
+      { text: 'RXP 60 (optional): Delete any leftover Videre Elixirs' },
+      { text: 'RXP 53: Vizzie: sell junk, restock food and water' },
+      { text: 'Go to the West fel pool, Felblood Scar', wp: { m: 2482, x: 0.43, y: 0.75 } },
+      { text: 'Search the bone piles', wp: { m: 2482, x: 0.432, y: 0.752 } },
+    ] });
+    assert.ok(r.warnings.some(w => /objective\(s\) in Questie's data, not 1/.test(w)), 'a missing objective is a warning, not an error');
+    assert.ok(!r.warnings.some(w => /no earlier step picks it up/.test(w)), 'no hand-in warning for Mrs. Dalson\'s Diary');
+    const plan = readInbox(paths(game)).inbox.plans['Hunter-Realm'][0];
+    const by = re => plan.steps.find(s => re.test(s.text));
+    assert.equal(by(/Scarlet Diversions/).done.t, 'quest_ready');
+    const pick = plan.steps.findIndex(s => s.done.t === 'quest_accepted' && s.done.id === 5058);
+    const hand = plan.steps.findIndex(s => s.done.t === 'quest_done' && s.done.id === 5058);
+    assert.ok(pick >= 0 && pick < hand, 'picks up the diary quest before handing it in');
+    assert.equal(by(/Fly to Felwood/).mode, 'fly');
+    assert.equal(by(/Hearth to Winterspring/).done.t, 'zone');
+    assert.deepEqual(by(/flight path/).done, { t: 'fp', name: "Light's Hope Chapel" });
+    assert.deepEqual(by(/Videre/).done, { t: 'noitem', id: 11243 });
+    assert.equal(by(/Vizzie/).done.t, 'visit');
+    const pool = by(/fel pool/);
+    assert.equal(pool.wp.f, 'l', 'Hyjal points are on the live map');
+    assert.equal(pool.done.t, 'near');
+    assert.equal(pool.done.f, 'l');
+    assert.equal(by(/bone piles/).wp.f, 'l');
+  } finally { await client.close(); }
+});
+
+test('0.15.1: Guide me reads past typos', { skip }, async () => {
+  const { QuestieDB } = await import('../src/db.mjs');
+  const { Zones } = await import('../src/zones.mjs');
+  const { fixTypos, notAGoal } = await import('../src/guide.mjs');
+  const p = paths(findGameDir(real, { defaults: [] }));
+  const db = new QuestieDB(p.toc); const zones = new Zones(p.questieDb);
+  assert.equal(fixTypos('Altarac Valley quest', { db, zones }), 'alterac valley quest');
+  assert.equal(fixTypos('Onyxia attunement', { db, zones }), null);
+  assert.equal(notAGoal('Copy my 56-58 Rested XP guide please'), 'levelling guide');
+  assert.equal(notAGoal('Onyxia attunement'), null);
 });

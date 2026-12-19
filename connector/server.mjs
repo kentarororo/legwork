@@ -25,7 +25,7 @@ import { standingName } from './src/planner.mjs';
 import { createGuideWatch } from './src/guidewatch.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
 import { loadOneForAll } from './src/oneforall.mjs';
-import { findGuide, guideList } from './src/guide.mjs';
+import { findGuide, guideList, fixTypos, notAGoal, coreWords } from './src/guide.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -445,12 +445,21 @@ server.registerTool('combat_review', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'visit', 'manual', 'all']);
+// Which map frame a point is on. Questie's and OneForAll's points are on the Classic map ("e"); Forever's
+// new zones (Mount Hyjal 2482, 2548, 2652 and any later ones) only exist on the live map, so their points
+// are live ("l") whatever the caller said. Polestar finds no Classic frame for them and drew no arrow (#3).
+const FOREVER_MAPS = new Set([2482, 2548, 2652]);
+function frameOf(m, f) {
+  if (FOREVER_MAPS.has(m) || m >= 2400) return 'l';
+  return f === 'l' || f === 'e' ? f : undefined;
+}
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'visit', 'fp', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
   for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
+  if (t.t === 'near' && typeof t.m === 'number') { const f = frameOf(t.m, t.f); if (f) out.f = f; }
   if (t.t === 'visit') out.w = ['merchant', 'trainer'].includes(t.w) ? t.w : 'merchant';
   if (t.t === 'visit' && Number.isInteger(t.npc)) out.npc = t.npc;
   if (t.t === 'visit' && t.any === true) out.any = true;
@@ -470,7 +479,11 @@ function cleanStep(s, i) {
   if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 4).map(n => n.slice(0, 60));
   if (typeof s.q === 'number') out.q = s.q;
   if (Array.isArray(s.pre) && s.pre.length) out.pre = s.pre.filter(n => typeof n === 'number').slice(0, 10);
-  if (s.wp && s.wp.m && s.wp.x >= 0 && s.wp.x <= 1 && s.wp.y >= 0 && s.wp.y <= 1) out.wp = { m: Number(s.wp.m), x: Number(s.wp.x), y: Number(s.wp.y), title: s.wp.title ? String(s.wp.title).slice(0, 60) : undefined };
+  if (s.wp && s.wp.m && s.wp.x >= 0 && s.wp.x <= 1 && s.wp.y >= 0 && s.wp.y <= 1) {
+    out.wp = { m: Number(s.wp.m), x: Number(s.wp.x), y: Number(s.wp.y), title: s.wp.title ? String(s.wp.title).slice(0, 60) : undefined };
+    const f = frameOf(out.wp.m, s.wp.f);
+    if (f) out.wp.f = f;
+  }
   // Other spawn spots on the same map as wp: the arrow visits them nearest first.
   if (out.wp && Array.isArray(s.sp)) {
     const sp = s.sp.filter(p => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1).slice(0, 9).map(p => ({ x: +Number(p.x).toFixed(4), y: +Number(p.y).toFixed(4) }));
@@ -500,16 +513,36 @@ function storePlan(s, charKey, plan) {
 const StepSchema = z.object({
   id: z.string().optional(), text: z.string(), why: z.string().optional(), leg: z.string().optional(), group: z.boolean().optional(),
   done: z.object({ t: z.string(), id: z.number().optional(), n: z.number().optional(), name: z.string().optional(), map: z.number().optional(),
-    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), npc: z.number().optional(), any: z.boolean().optional(), ids: z.array(z.number()).optional(), of: z.array(z.any()).optional() }).optional(),
+    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), npc: z.number().optional(), any: z.boolean().optional(), f: z.enum(['e', 'l']).optional(), ids: z.array(z.number()).optional(), of: z.array(z.any()).optional() }).optional(),
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
-  wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
+  wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional(), f: z.enum(['e', 'l']).optional() }).optional(),
   sp: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
   pts: z.array(z.object({ m: z.number(), x: z.number(), y: z.number(), nm: z.string().optional() })).optional(),
   lvl: z.number().optional(),
 });
 
 // ---------- checking steps before they reach the game ----------
+// A step's text without the guide's own label: "RXP 54: Fly to Felwood" and "RXP 53: Vizzie: sell junk"
+// read as "Fly to Felwood" and "sell junk", so their checks are found (#3: these never ticked).
+function bareText(text) {
+  let t = String(text || '').trim();
+  const label = /^([^:]{1,24}):\s*(.+)$/.exec(t);
+  if (label && /\d/.test(label[1])) t = label[2];
+  const npc = /^([A-Z][\w' -]{1,20}):\s*(.+)$/.exec(t);
+  if (npc && !/\d/.test(npc[1]) && /^(?:sell|vendor|buy|repair|restock|purchase|train|learn|fly|hearth)\b/i.test(npc[2])) t = npc[2];
+  return t;
+}
+// An item by its exact name, also from a plural ("Videre Elixirs").
+function exactItem(db, name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  for (const want of [n, n.replace(/ies$/, 'y'), n.replace(/es$/, ''), n.replace(/s$/, '')]) {
+    const hit = db.search('Item', want, 6).find(r => r.name.toLowerCase() === want);
+    if (hit) return hit;
+  }
+  return null;
+}
 const QUEST_TESTS = { quest_accepted: 'start', quest_ready: 'do', objective: 'do', quest_done: 'end' };
 const far = (a, b) => !a || !b || a.m !== b.m || Math.hypot(a.x - b.x, a.y - b.y) > 0.05;
 // Fills in what a hand-written step is missing from Questie's data (who to target, where the arrow points,
@@ -554,12 +587,12 @@ function checkSteps(s, ch, steps) {
         }
       }
     } else if (!t.t || t.t === 'manual') {
-      const text = String(st.text || '');
+      const text = bareText(st.text);
       const bind = /(?:set|bind|make)\s+(?:your\s+)?(?:hearth(?:stone)?|home)\s+(?:to|at|in)\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text) || /make\s+([A-Z][\w' ]+?)\s+your\s+home/i.exec(text);
       const go = /^(?:fly|hearth|travel|go|ride|run|walk|head|take the (?:boat|zeppelin|tram))\b.*?\bto\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text);
       // "Delete/Destroy <item>" (guides do this for quest items you no longer need): ticks when it's gone.
-      const del = /^(?:delete|destroy|throw away|discard)\s+(?:the\s+|your\s+|any\s+)?(.+?)(?:\s+from your bags)?(?:[.,;(]|$)/i.exec(text);
-      const item = del && s.db.search('Item', del[1].trim(), 4).find(r => r.name.toLowerCase() === del[1].trim().toLowerCase());
+      const del = /^(?:delete|destroy|throw away|discard)\s+(?:(?:the|your|any|all|leftover|left over|extra|remaining|spare)\s+)*(.+?)(?:\s+from your bags)?(?:[.,;(]|$)/i.exec(text);
+      const item = del && exactItem(s.db, del[1]);
       // Vendor and trainer stops tick when the player closes the vendor or trainer window; the arrow
       // goes to the nearest one when the step doesn't say where.
       const shop = /^(sell|vendor|buy|repair|restock|purchase)\b/i.exec(text);
@@ -579,7 +612,13 @@ function checkSteps(s, ch, steps) {
         if (wp) { const { npc, ...pos } = wp; st.wp = pos; fixed.filled++; if (st.done?.t === 'visit') st.done.any = true; }
       }
       if (item || bought || shop || train) return;
-      else if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
+      // "Get the Light's Hope Chapel flight path": ticks once the flight master's map lists it.
+      const fp = /^(?:get|grab|learn|pick up|take|discover)\s+(?:the\s+)?(?:flight path|fp)\s+(?:at|in)\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text)
+        || /^(?:get|grab|learn|pick up|take|discover)\s+(?:the\s+)?([A-Z][\w' ]+?)\s+(?:flight path|fp)\b/i.exec(text);
+      if (fp) { st.done = { t: 'fp', name: fp[1].trim() }; st.kind = 'getfp'; fixed.ticks++; return; }
+      // "Die and respawn at the Spirit Healer": Polestar ticks it when you reach the spot (needs a place).
+      if (/^die\b/i.test(text)) { st.kind = 'die'; if (st.wp) { st.done = { t: 'near', m: st.wp.m, x: st.wp.x, y: st.wp.y, r: 0.05 }; fixed.ticks++; } return; }
+      if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
       else if (go) {
         const zid = s.planner.zoneId(go[1].trim());
         const m = zid && s.zones.name(zid).toLowerCase() === go[1].trim().toLowerCase() ? s.zones.uiMap(zid) : null;
@@ -589,7 +628,11 @@ function checkSteps(s, ch, steps) {
         if (/^fly\b/i.test(text)) {
           st.kind = 'travel'; st.mode = 'fly';
           if (!st.wp) { const wp = nearestFlightPoint(ch, lastWp, s.planner.travelCtx(ch)?.fallbackNodes || []); if (wp) { st.wp = wp; fixed.filled++; } }
-        }
+        } else if (/^hearth/i.test(text)) { st.kind = 'travel'; st.mode = 'hearth'; }
+      }
+      // "Go to the West fel pool" with a place: ticks when you get there.
+      if ((!st.done || st.done.t === 'manual') && st.wp && /^(?:go|head|run|walk|ride|travel|move|return)\b/i.test(text)) {
+        st.done = { t: 'near', m: st.wp.m, x: st.wp.x, y: st.wp.y, r: 0.03 }; fixed.ticks++;
       }
     }
   });
@@ -642,7 +685,8 @@ function listSource(items) {
 }
 function buildFromList(s, ch, items) {
   s.planner.use(ch);
-  const steps = []; const skipped = [];
+  const steps = []; const skipped = []; const notes = [];
+  const pickedUp = new Set();
   items.forEach((it, i) => {
     if (!it.quest) {
       if (!it.text) throw new Error(`Item ${i + 1} needs a quest id or text.`);
@@ -653,10 +697,15 @@ function buildFromList(s, ch, items) {
     if (!pl) throw new Error(`Quest ${it.quest} isn't in Questie's Forever data. Use find to get the right id.`);
     const q = pl.q; const st = s.planner.status(q.id, ch); const act = it.action || 'all';
     const id = `q${q.id}`;
-    const one = (kind, extra) => steps.push({ id: `${id}-${kind}${extra.n ? extra.n : ''}`, q: q.id, kind: kind === 'obj' ? 'do' : kind, why: it.why, ...extra, text: it.text && act !== 'all' ? it.text : extra.text });
+    const one = (kind, extra) => steps.push({ id: `${id}-${kind}${extra.n ? extra.n : ''}`, q: q.id, kind: kind === 'obj' ? 'do' : kind, why: it.why, ...extra, text: it.text && act !== 'all' && !extra.auto ? it.text : extra.text });
     if (st === 'done') { skipped.push(`${q.name}: already done`); return; }
-    if ((act === 'pickup' || act === 'all') && st === 'todo') {
-      one('start', { text: `Pick up "${q.name}" from ${pl.giver?.name || 'the quest giver'}${pl.giver?.place ? ' ' + pl.giver.place : ''}`, done: { t: 'quest_accepted', id: q.id }, lvl: q.requiredLevel || undefined, pre: s.planner.preOf(q) });
+    // A hand-in with no pick-up before it, for a quest that isn't in the log yet: these start from
+    // an item, an object or the same NPC you hand in to (Mrs. Dalson's Diary, A Donation of Wool), so
+    // picking it up is part of the step. Pick it up first instead of warning (#3).
+    const autoPick = act === 'handin' && st === 'todo' && !pickedUp.has(q.id);
+    if (((act === 'pickup' || act === 'all') && st === 'todo') || autoPick) {
+      pickedUp.add(q.id);
+      one('start', { auto: autoPick || undefined, text: pl.giver?.item ? `Start "${q.name}" by using ${pl.giver.name} from your bags` : `Pick up "${q.name}" from ${pl.giver?.name || 'the quest giver'}${pl.giver?.place ? ' ' + pl.giver.place : ''}`, done: { t: 'quest_accepted', id: q.id }, lvl: q.requiredLevel || undefined, pre: s.planner.preOf(q) });
     } else if (act === 'pickup') skipped.push(`${q.name}: already in the log`);
     if ((act === 'do' || act === 'all') && st !== 'ready') {
       const o = pl.objectives;
@@ -667,9 +716,15 @@ function buildFromList(s, ch, items) {
         why: o.length > 1 ? `For "${q.name}": ${o.map(x => x.text).join('; ')}.` : `For "${q.name}".`, done: { t: 'quest_ready', id: q.id },
         tg: tg.length ? tg : undefined, pts });
     }
+    if (act === 'do' || act === 'objective') pickedUp.add(q.id);
     if (act === 'objective') {
       const n = it.n || 1; const o = pl.objectives[n - 1];
-      if (!o) throw new Error(`"${q.name}" has ${pl.objectives.length} objective(s) in Questie's data; there's no objective ${n}.`);
+      // Questie doesn't list that objective: wait for the whole quest instead of refusing the plan (#3).
+      if (!o) {
+        notes.push(`Item ${i + 1}: "${q.name}" has ${pl.objectives.length} objective(s) in Questie's data, not ${n}, so that step ticks when the quest is ready to hand in.`);
+        if (st !== 'ready') one('do', { text: it.text || `Complete "${q.name}"`, why: `For "${q.name}".`, done: { t: 'quest_ready', id: q.id } });
+        return;
+      }
       one('obj', { n, text: `${o.text}${o.place ? ' ' + o.place : ''} (for "${q.name}")`, done: { t: 'objective', id: q.id, n }, wp: o.wp, sp: o.sp, tg: o.tg });
     }
     if (act === 'handin' || act === 'all') {
@@ -681,6 +736,7 @@ function buildFromList(s, ch, items) {
   const seen = new Map();
   for (const st of steps) { const n = (seen.get(st.id) || 0) + 1; seen.set(st.id, n); if (n > 1) st.id += `-${n}`; }
   const check = checkSteps(s, ch, steps);
+  if (notes.length) check.warnings = [...notes, ...(check.warnings || [])];
   return { list: steps.map(cleanStep), skipped, check };
 }
 
@@ -745,6 +801,20 @@ function saveGuide(s, ch, { title, items, steps, src, sw }) {
   return { plan, list, skipped, check, r };
 }
 function runGuide(goal, ch, sw) {
+  const r = runGuide0(goal, ch, sw);
+  if (r) return r;
+  // A typo ("Altarac Valley"): try again with the words fixed.
+  const s = ctx();
+  let fixed = null; try { fixed = fixTypos(goal, { db: s.db, zones: s.zones, names: guideList(oneForAll(s), ch, s.db) }); } catch {}
+  // Then without filler words ("... quest", "please"), which Questie's name search can't skip.
+  for (const g of [fixed, coreWords(fixed || goal)]) {
+    if (!g || g === goal) continue;
+    const r2 = runGuide0(g, ch, sw);
+    if (r2) return { ...r2, readAs: g };
+  }
+  return null;
+}
+function runGuide0(goal, ch, sw) {
   const s = ctx();
   const ofa = oneForAll(s);
   const g = findGuide(goal, { ofa, db: s.db, planner: s.planner, ch });
@@ -785,6 +855,11 @@ server.registerTool('guide', {
     found: false, missing: 'OneForAll - Forever',
     error: s.ofaError ? `Couldn't read OneForAll: ${s.ofaError}` : 'OneForAll - Forever is not installed. Legwork needs it (with Questie) for Guide me.',
     next: `Tell the player to install "OneForAll - Forever" by Smoergi from CurseForge (${OFA_URL}), restart the game and press Sync, then ask again. Don't build this guide another way.`,
+  };
+  if (notAGoal(goal)) return {
+    found: false, startingPoint: standing(ch), levellingGuide: true,
+    oneForAll: 'Guide me builds one goal at a time (a key, an attunement, a quest chain). It doesn\'t copy levelling guides from other addons.',
+    next: 'If the player wants to follow a RestedXP (or other) guide: get its steps for their level range, then build the plan with plan_from_quests in the guide\'s order.',
   };
   const r = runGuide(goal, ch, sw);
   if (r) return { startingPoint: standing(ch), ...r, next: 'Press Sync in game to load it.' };
@@ -883,6 +958,31 @@ server.registerTool('feedback_report', {
   const text = buildReport({ ch, plans, log: readLog(s.p), info, days: Math.max(1, Math.min(60, days)) });
   fs.writeFileSync(reportPath(s.p), text);
   return { saved: reportPath(s.p), share: ISSUE_URL, howToShare: 'Open the link, paste the report into the form and submit. Nothing is sent unless the player does this.', report: text };
+}));
+
+// ---------- update: "update Legwork" in any AI app ----------
+// The game tells the player to ask their AI app to "update Legwork". With the connector running, this
+// tool fetches the newest version from GitHub (checked against its SHA-256 in dist/latest.json); it runs
+// the next time the app starts Legwork. Apps that can run commands can also run the install line again.
+const INSTALL_MAC = 'curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh | sh';
+const INSTALL_WIN = 'irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex';
+server.registerTool('update_legwork', {
+  title: 'Update Legwork',
+  description: 'Use when the player asks to update Legwork (the game tells them to). Downloads the newest Legwork from GitHub, checks it, and sets it to run the next time this app starts Legwork. Then tell the player to restart this app and the game once. If it fails and you can run commands, run the install line it returns instead.',
+  inputSchema: {},
+}, wrap(async () => {
+  const r = await fetchUpdate({ running: VERSION });
+  const app = inboxMeta.app || 'your AI app';
+  if (r.upToDate) return { upToDate: VERSION, text: `Legwork ${VERSION} is the newest version.` };
+  if (r.ready) {
+    inboxMeta.ready = r.ready;
+    try { const s = ctx(); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); appendLog(s.p, { e: 'self_update', ...r, asked: true }); } catch {}
+    return { ready: r.ready, text: `Legwork ${r.ready} is downloaded and checked. Restart ${app} so it switches to it (the new addon goes into the game then), and restart the game once.` };
+  }
+  return {
+    error: r.error || r.skipped || 'self-update is switched off (LEGWORK_NO_SELF_UPDATE)',
+    next: `Update another way. If you can run commands: on Mac or Linux run \`${INSTALL_MAC}\`; on Windows (PowerShell) run \`${INSTALL_WIN}\`. In Claude desktop: download https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb and drag it onto Settings > Extensions.`,
+  };
 }));
 
 server.registerTool('doctor', {

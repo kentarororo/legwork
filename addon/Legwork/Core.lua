@@ -168,17 +168,17 @@ function ns.VersionNotes()
     -- The connector downloaded the new version itself; it runs the next time the AI app starts it.
     out.update = ("Legwork %s is downloaded. It switches on the next time you start %s, then restart the game once."):format(lw.ready, ns.AppName())
   elseif lw and lw.latest and Set.On("updates") and newer(lw.latest, mine) then
-    out.update = ("Legwork %s is out (you have %s). Get it from github.com/kentarororo/legwork, or switch on \"Download updates by itself\" in Settings."):format(lw.latest, mine or "?")
+    -- Updating is one sentence to the AI app: it runs Legwork's update (or the install line from GitHub).
+    out.update = ("Legwork %s is out (you have %s). Ask %s to \"update Legwork\", then restart the game."):format(lw.latest, mine or "?", ns.AppName())
   end
   return out
 end
 function ns.CheckVersions(always)
   local v = ns.VersionNotes()
   if v.mismatch then print(L .. "|cffff6060" .. v.mismatch .. "|r") end
-  local today = date and date("%Y-%m-%d") or ""
-  if v.update and (always or LegworkDB.updateTip ~= today) then
-    LegworkDB.updateTip = today
-    print(L .. v.update)
+  -- Every login while there's a newer Legwork, not once a day: it's the only place the player hears of it.
+  if v.update then
+    print(L .. "|cff66ccff" .. v.update .. "|r")
   elseif always and not v.mismatch then
     print(L .. "Legwork " .. (C.AddonVersion() or "?") .. (Set.On("updates") and ", up to date as of the last check." or ". The update check is off in Settings."))
   end

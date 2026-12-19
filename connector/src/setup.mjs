@@ -1,0 +1,144 @@
+// One-step setup for AI apps other than Claude desktop (which installs legwork.mcpb itself).
+// The install line (install.sh / install.ps1 at the repo root) unpacks legwork.mcpb into Legwork's own
+// folder and runs `node start.mjs setup`, which:
+//   1. puts the Legwork addon and the Legwork_Inbox folder into the game's AddOns folder;
+//   2. adds Legwork to every AI app it finds on this computer (Codex, Gemini CLI, Cursor, VS Code,
+//      Windsurf, LM Studio), pointing at this copy with the full path to Node, so apps
+//      started from the dock (which don't see the terminal's PATH) still find it;
+//   3. prints what it did, and the two lines to paste into any app it couldn't set up (ChatGPT desktop).
+// Running it again is how Legwork updates: the folder is replaced, the app entries already point at it.
+// It only ever adds or replaces the "legwork" entry, keeps a .legwork-backup of each file it changes,
+// and leaves a file it can't read (comments in JSON, say) alone.
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { findForeverDir, paths, cleanSetting } from './character.mjs';
+import { ensureInboxAddon, installAddon } from './inbox.mjs';
+import { VERSION } from './version.mjs';
+
+const NAME = 'legwork';
+
+// Where each app keeps its MCP servers. `dir` must exist (the app is installed) for Legwork to be added.
+export function appTargets(home = os.homedir(), platform = process.platform, env = process.env) {
+  const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  const code = platform === 'win32' ? path.join(appData, 'Code', 'User')
+    : platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Code', 'User')
+    : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Code', 'User');
+  return [
+    { app: 'Codex', dir: path.join(home, '.codex'), file: path.join(home, '.codex', 'config.toml'), kind: 'codex' },
+    { app: 'Gemini CLI', dir: path.join(home, '.gemini'), file: path.join(home, '.gemini', 'settings.json'), kind: 'json', key: 'mcpServers' },
+    { app: 'Cursor', dir: path.join(home, '.cursor'), file: path.join(home, '.cursor', 'mcp.json'), kind: 'json', key: 'mcpServers' },
+    { app: 'VS Code', dir: code, file: path.join(code, 'mcp.json'), kind: 'json', key: 'servers', type: true },
+    { app: 'Windsurf', dir: path.join(home, '.codeium', 'windsurf'), file: path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
+    { app: 'LM Studio', dir: path.join(home, '.lmstudio'), file: path.join(home, '.lmstudio', 'mcp.json'), kind: 'json', key: 'mcpServers' },
+  ];
+}
+
+function backup(file) {
+  try { if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.legwork-backup`); } catch {}
+}
+
+// JSON apps: { <key>: { legwork: { command, args, env? } } }. VS Code also wants type: "stdio".
+export function addToJson(file, key, entry, { type = false } = {}) {
+  let doc = {};
+  if (fs.existsSync(file)) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (text.trim()) {
+      try { doc = JSON.parse(text); } catch { return { skipped: `couldn't read ${file} (it may have comments); add Legwork by hand` }; }
+    }
+  }
+  if (typeof doc !== 'object' || Array.isArray(doc) || doc === null) return { skipped: `${file} isn't a settings object` };
+  const servers = doc[key] && typeof doc[key] === 'object' ? doc[key] : {};
+  const before = JSON.stringify(servers[NAME] || null);
+  servers[NAME] = type ? { type: 'stdio', ...entry } : entry;
+  if (JSON.stringify(servers[NAME]) === before) return { same: true };
+  doc[key] = servers;
+  backup(file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
+  return before === 'null' ? { added: true } : { updated: true };
+}
+
+const tomlStr = s => JSON.stringify(String(s)); // a TOML basic string is JSON-compatible for these paths
+// Codex: a [mcp_servers.legwork] table in ~/.codex/config.toml. Replaces Legwork's own table only.
+export function addToCodex(file, entry) {
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch {}
+  const lines = text.split(/\r?\n/);
+  const out = []; let skip = false;
+  for (const l of lines) {
+    const h = /^\s*\[([^\]]+)\]\s*$/.exec(l);
+    if (h) skip = h[1].trim() === `mcp_servers.${NAME}` || h[1].trim().startsWith(`mcp_servers.${NAME}.`);
+    if (!skip) out.push(l);
+  }
+  while (out.length && out[out.length - 1].trim() === '') out.pop();
+  const block = [`[mcp_servers.${NAME}]`, `command = ${tomlStr(entry.command)}`, `args = [${entry.args.map(tomlStr).join(', ')}]`];
+  if (entry.env && Object.keys(entry.env).length) {
+    block.push(`env = { ${Object.entries(entry.env).map(([k, v]) => `${k} = ${tomlStr(v)}`).join(', ')} }`);
+  }
+  const next = (out.length ? out.join('\n') + '\n\n' : '') + block.join('\n') + '\n';
+  if (next === text) return { same: true };
+  backup(file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, next);
+  return /\[mcp_servers\.legwork\]/.test(text) ? { updated: true } : { added: true };
+}
+
+export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env } = {}) {
+  const lines = [];
+  const say = s => lines.push(s);
+  const start = path.join(appDir, 'start.mjs');
+  const wow = cleanSetting(wowPath || env.LEGWORK_WOW_PATH || '');
+  const entry = { command: node, args: [start], ...(wow ? { env: { LEGWORK_WOW_PATH: wow } } : {}) };
+  say(`Legwork ${VERSION} is in ${appDir}`);
+
+  // 1. The addon.
+  let game = null;
+  try { game = findForeverDir(wow, { platform }); } catch {}
+  if (game) {
+    try {
+      const p = paths(game);
+      ensureInboxAddon(p);
+      const a = installAddon(p, path.join(appDir, 'addon'));
+      say(a.skipped ? `Game: found ${game}. Addon left as it is (${a.skipped}).` : `Game: found ${game}. Legwork addon ${a.to || VERSION} is in its AddOns folder.`);
+    } catch (e) { say(`Game: found ${game}, but couldn't put the addon in (${e.message || e}).`); }
+  } else {
+    say('Game: WoW Forever not found in the usual folder. Run this again with your game folder, e.g. --wow "D:\\Games\\World of Warcraft".');
+  }
+
+  // 2. The AI apps.
+  const done = [];
+  for (const t of appTargets(home, platform, env)) {
+    if (!fs.existsSync(t.dir)) continue;
+    let r;
+    try { r = t.kind === 'codex' ? addToCodex(t.file, entry) : addToJson(t.file, t.key, entry, { type: t.type }); }
+    catch (e) { r = { skipped: String(e.message || e).slice(0, 120) }; }
+    if (r.skipped) say(`${t.app}: not set up, ${r.skipped}.`);
+    else { done.push(t.app); say(`${t.app}: Legwork ${r.same ? 'already set up' : r.updated ? 'updated' : 'added'} (${t.file}).`); }
+  }
+
+  // 3. Anything else: the two values to paste, also saved to a file.
+  const json = { mcpServers: { [NAME]: entry } };
+  const snippet = path.join(path.dirname(appDir), 'legwork-mcp.json');
+  try { fs.writeFileSync(snippet, JSON.stringify(json, null, 2) + '\n'); } catch {}
+  say('');
+  say(done.length ? `Set up in: ${done.join(', ')}. Restart ${done.length > 1 ? 'those apps' : 'it'} so ${done.length > 1 ? 'they' : 'it'} load Legwork.` : 'No AI app found to set up by itself.');
+  say('Other apps (ChatGPT desktop: Settings > MCP servers > Add server > STDIO):');
+  say(`  Command:   ${node}`);
+  say(`  Argument:  ${start}`);
+  say(`  (Same thing as JSON: ${snippet})`);
+  // Claude Code keeps its servers in ~/.claude.json with everything else: its own command adds Legwork.
+  // (The connector never starts other programs, so this is a line to run, not something it runs.)
+  const q = a => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
+  say(`Claude Code: claude mcp add --scope user ${NAME} -- ${[entry.command, ...entry.args].map(q).join(' ')}`);
+  say('');
+  say('Then: install Polestar, Questie and OneForAll - Forever from CurseForge, start WoW, open Legwork (minimap button or /lw) and press Sync.');
+  return { lines, game, apps: done, entry };
+}
+
+// `node start.mjs setup [--wow <folder>] [--node <path>]`
+export function runSetup(argv, appDir) {
+  const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '' });
+  process.stdout.write(r.lines.join('\n') + '\n');
+  return r;
+}

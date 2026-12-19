@@ -168,3 +168,54 @@ export function guideList(ofa, ch, db) {
   if (!ofa) return [];
   return candidates(ofa, ch, db).map(c => c.title);
 }
+
+// ---------- typos ----------
+// "Altarac Valley quest" found nothing (#3). Each word that isn't a known word is swapped for the known
+// word one letter away (two for long words), from zone, dungeon, quest and OneForAll guide names.
+function close(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+const vocabs = new WeakMap();
+function vocabFor(db, zones, extra) {
+  let v = vocabs.get(db);
+  if (!v) {
+    v = new Map(); // word -> how many names use it
+    const add = name => { for (const w of norm(name).split(' ')) if (w.length >= 3) v.set(w, (v.get(w) || 0) + 1); };
+    for (const [, n] of db.index('Quest')) add(n);
+    if (zones?.names) for (const n of zones.names.values()) add(n);
+    vocabs.set(db, v);
+  }
+  if (extra) for (const n of extra) for (const w of norm(n).split(' ')) if (w.length >= 3 && !v.has(w)) v.set(w, 1);
+  return v;
+}
+export function fixTypos(goal, { db, zones, names } = {}) {
+  const v = vocabFor(db, zones, names);
+  let changed = false;
+  const out = norm(goal).split(' ').map(w => {
+    if (w.length < 5 || v.has(w) || STOP.has(w) || SYNONYMS[w] || /\d/.test(w)) return w;
+    const max = w.length >= 8 ? 2 : 1;
+    let best = null, uses = 0;
+    for (const [k, n] of v) if (n > uses && k[0] === w[0] && close(w, k, max)) { best = k; uses = n; }
+    if (best) { changed = true; return best; }
+    return w;
+  });
+  return changed ? out.join(' ') : null;
+}
+// The goal without filler words ("alterac valley quest" -> "alterac valley"), for the Questie search.
+export function coreWords(goal) { const w = words(goal).join(' '); return w && w !== norm(goal) ? w : null; }
+// A request Guide me can't build: a whole levelling guide from another addon.
+export function notAGoal(goal) {
+  if (/\b(rested ?xp|rxp|zygor|questie guide|leveling guide|levelling guide)\b/i.test(String(goal))) return 'levelling guide';
+  return null;
+}
