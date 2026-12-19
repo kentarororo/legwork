@@ -9,7 +9,7 @@ ns.Settings = Set
 -- In the order the Settings tab lists them.
 Set.LIST = {
   { key = "card",     label = "Show the tracker card",              help = "The card with your current step (the target button sits beside it). The Legwork window and minimap button still work when it's hidden." },
-  { key = "arrow",    label = "Show the arrow",                     help = "Legwork's own arrow points at the nearest place for your step and walks you from camp to camp. With TomTom you also get a map and minimap pin." },
+  { key = "arrow",    label = "Show the arrow",                     help = "Legwork's own arrow points at the nearest place for your step and walks you from camp to camp. The step also gets a pin on the world map." },
   { key = "target",   label = "Target button",                      help = "A button (and a key you can bind) that targets the current step's NPC or mob when you press it." },
   { key = "headsup",  label = "Say when a step's target is nearby", help = "A chat line and a ping when its nameplate appears, out of combat only." },
   { key = "travel",   label = "Flights and Hearthstone in plans",   help = "Plans include flight, Hearthstone and boat steps when they're quicker. Off: plans only list where to go." },
@@ -19,7 +19,7 @@ Set.LIST = {
   { key = "recipes",  label = "Record your recipes",                help = "Reads a profession's recipes when you open its window, for crafting and skill-up plans." },
   { key = "bosses",   label = "Tick bosses in dungeon plans",       help = "A boss step ticks itself when that boss dies." },
   { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) for rotation reviews after a fight. Also ticks Advanced Combat Logging, which adds energy, rage and mana to the log." },
-  { key = "autoanswer", label = "Answer what I ask in game",       help = "While your AI app is open on this computer, the Gear, Gold and Dungeon tabs fill themselves each time you Sync and their buttons answer right away. Typed questions also need Claude Code set up once (the Ask tab shows how)." },
+  { key = "autoanswer", label = "Answer what I ask in game",       help = "While your AI app is open on this computer, Guide me answers right away (one loading screen). Typed questions on the Ask tab also need Claude Code set up once (the Ask tab shows how)." },
   { key = "autoload", label = "Load replies by themselves",         help = "When a reply should be ready, Legwork reloads to show it. Never in combat, in a dungeon or while you type: it waits until you're out." },
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "deps",     label = "Warn at login if QuestieDB is missing", help = "Legwork can't plan without QuestieDB." },

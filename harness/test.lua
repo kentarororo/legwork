@@ -424,15 +424,14 @@ do
   check("plans listed newest first", rows[1].b:GetText() == "two" and rows[2].b:GetText() == "one", rows[1].b:GetText())
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to follow it", ns.Plan.Active().id == "one")
-  ns.Window.Show("gear")
-  check("gear report shown", rows[1].b:GetText() == "Horns of Varrox" and LegworkWindow.head:GetText() == "Upgrades: ranged", rows[1].b:GetText())
+  check("only Guide, Ask and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "plans,ask,settings")
   local before = RELOADS
   MOCK.now = 5000
-  ns.Window.Ask("gear")
-  check("ask saved, no reload while nothing can answer it", LegworkDB.asks[KEY].gear.t == 5000 and RELOADS == before)
-  check("ask pending until answered", ns.Window.Pending("gear") ~= nil)
-  inbox.reports[KEY].gear.t = 5100
-  check("answered when the report is newer", ns.Window.Pending("gear") == nil)
+  ns.Window.Guide("Onyxia attunement")
+  check("guide ask saved, no reload while nothing can answer it", LegworkDB.asks[KEY].guide.t == 5000 and LegworkDB.asks[KEY].guide.arg == "Onyxia attunement" and RELOADS == before)
+  check("guide pending until a plan arrives", ns.Window.Pending("guide") ~= nil)
+  table.insert(inbox.plans[KEY], 1, plan("ony", 5100, { { id = "c", text = "C", done = { t = "manual" } } }))
+  check("answered when a newer plan lands", ns.Window.Pending("guide") == nil)
   ns.Window.Show("settings")
   local arrowRow
   for _, r in ipairs(rows) do if r.b:GetText() == "Show the arrow" then arrowRow = r end end
@@ -700,13 +699,13 @@ do
   -- No Claude Code or API key: the buttons still answer and load by themselves; typed questions say why not.
   local n8 = boot(char({ now = 9150 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, {})
   n8.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  n8.Window.Ask("gold")
-  check("buttons only: gold ask loads by itself", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "gold")
+  n8.Window.Guide("Scholomance key")
+  check("buttons only: guide ask loads by itself", LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "guide")
   check("buttons only: before the reload the card says it goes out with it", (n8.Window.Waiting() or "") == "Goes out with your next reload.", n8.Window.Waiting())
   MOCK.now = 9152
   local n8b = boot(char({ now = 9152 }), { plans = {}, legwork = { connector = "0.11.0", app = "Claude", auto = { buttons = true } } }, LegworkDB)
   n8b.fire("PLAYER_LOGIN")
-  check("buttons only: after it, says what's happening, no chore", (n8b.Window.Waiting() or "") == "Working out a gold plan.", n8b.Window.Waiting())
+  check("buttons only: after it, says what's happening, no chore", (n8b.Window.Waiting() or "") == "Finding your guide.", n8b.Window.Waiting())
   n8 = n8b
   LegworkDB.ui.autoload = nil
   n8.Window.AskText("hello")
@@ -789,12 +788,14 @@ do
   ns3.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("asked-for plan takes over", LegworkBar.goal:GetText() == "asked", LegworkBar.goal:GetText())
 
-  -- Plans tab: Line up next asks the connector, which answers with no AI.
-  local ns4 = boot(char({ now = 9900 }), { plans = { [KEY] = { cur } }, legwork = { connector = "0.12.0", app = "Claude", auto = { buttons = true }, alive = 9890 } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
+  -- Guide tab: type a goal, Guide me asks the connector, which answers from OneForAll with no AI.
+  local ns4 = boot(char({ now = 9900 }), { plans = { [KEY] = { cur } }, legwork = { connector = "0.14.0", app = "Claude", auto = { buttons = true }, alive = 9890 } }, { active = { [KEY] = "main" }, seen = { [KEY] = 1000 } })
   ns4.fire("PLAYER_LOGIN"); RUN_TIMERS()
   ns4.Window.Show("plans")
+  LegworkWindowGuide:SetText("  Onyxia attunement ")
   ns4.Window.AskTab()
-  check("line up next: asked and armed", LegworkDB.asks[KEY].upnext ~= nil and LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "upnext")
+  check("guide me: asked and armed", LegworkDB.asks[KEY].guide and LegworkDB.asks[KEY].guide.arg == "Onyxia attunement" and LegworkDB.ui.autoload and LegworkDB.ui.autoload.kind == "guide")
+  check("guide me: box cleared", (rawget(LegworkWindowGuide, "_text") or "") == "")
 end
 
 -- 35. A question asked inside a dungeon waits, then goes out by itself once you leave (one reload).
@@ -873,6 +874,51 @@ do
   _G.Legwork_Inbox.legwork.auto = { via = "Claude Code" }
   ns.Window.Refresh()
   check("set up: the question box shows", c.input:IsShown() and c.send:IsShown())
+end
+
+-- 38. Vendor, trainer and flight stops tick by themselves (also old plain-text steps), and the arrow
+-- shows on every step: a step with no place of its own points at the next one that has a place.
+do
+  local inbox = { plans = { [KEY] = { plan("town", 1000, {
+    { id = "lvl", text = "Reach level 61", done = { t = "level", n = 61 } },
+    { id = "sell", text = "Sell your junk", wp = { m = 1454, x = 0.5, y = 0.6, title = "Shimra (General Goods)" }, done = { t = "visit", w = "merchant" } },
+    { id = "train", text = "Train new skills", done = { t = "manual" } },
+    { id = "fly", text = "Fly to Crossroads", done = { t = "manual" } },
+    { id = "end", text = "Talk to Thork", wp = { m = 1413, x = 0.52, y = 0.31, title = "Thork" }, done = { t = "manual" } },
+  }) } } }
+  local ns = boot(char({ now = 9990 }), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local p = ns.Plan.Active()
+  check("stops: kinds read from old plain text too", ns.Plan.StopKind(p.steps[3]) == "trainer" and ns.Plan.StopKind(p.steps[4]) == "fly" and ns.Plan.StopKind(p.steps[2]) == "merchant")
+  -- "Reach level 61" has no place: the arrow and the card point at the vendor after it.
+  local aim = ns.Plan.ArrowStep(ns.UI.CurrentStep())
+  check("arrow: a step with no place points at the next one", aim.id == "lvl" and aim.wp and aim.wp.title == "Next: Shimra (General Goods)", aim.wp and aim.wp.title)
+  -- Closing a vendor while the card is on "Reach level 61" does nothing: a level isn't passed by shopping.
+  ns.fire("MERCHANT_CLOSED")
+  check("vendor: no tick when the card's step is a quest or a level", not p.steps[2]._done)
+  local lv = MOCK.level; MOCK.level = 61
+  ns.UI.Refresh()
+  check("vendor: on the card now", ns.UI.CurrentStep().id == "sell", ns.UI.CurrentStep().id)
+  ns.fire("MERCHANT_CLOSED")
+  check("vendor: closing the vendor ticks it", p.steps[2]._done and ns.UI.CurrentStep().id == "train", ns.UI.CurrentStep().id)
+  ns.fire("TRAINER_CLOSED")
+  check("trainer: closing the trainer ticks it", p.steps[3]._done and ns.UI.CurrentStep().id == "fly")
+  check("arrow: the flight step, with no place, points ahead", ns.Plan.ArrowStep(ns.UI.CurrentStep()).wp.title == "Next: Thork")
+  UnitOnTaxi = function() return true end
+  ns.fire("PLAYER_CONTROL_LOST"); RUN_TIMERS()
+  UnitOnTaxi = nil
+  check("fly: taking off ticks an old plain-text flight step", p.steps[4]._done and ns.UI.CurrentStep().id == "end")
+  MOCK.level = lv
+  -- Taking off when the card is on a click step passes it and ticks the flight after it.
+  local inbox2 = { plans = { [KEY] = { plan("t2", 1000, {
+    { id = "talk", text = "Talk to the flight master", done = { t = "manual" } },
+    { id = "fly", kind = "travel", mode = "fly", text = "Fly from Orgrimmar to Crossroads", done = { t = "near", m = 1413, x = 0.51, y = 0.3, r = 0.03 } },
+  }) } } }
+  local ns2 = boot(char({ now = 9995 }), inbox2, {})
+  ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns2.Did("fly")
+  local p2 = ns2.Plan.Active()
+  check("fly: the click step before it is passed", p2.steps[1]._done and p2.steps[2]._done)
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

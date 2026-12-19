@@ -14,7 +14,7 @@ const connect = async (cfg) => {
 };
 
 test('Claude Code reaches the running connector\'s tools over 127.0.0.1, one token per run, calls counted', async () => {
-  const ep = await startLocalMcp({ tools, version: '0.13.1' });
+  const ep = await startLocalMcp({ tools, version: '0.14.0' });
   try {
     assert.match(ep.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
     const run = ep.newRun();

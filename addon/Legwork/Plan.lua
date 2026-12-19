@@ -169,7 +169,7 @@ function P.IsDone(plan, step, current)
   local pr = progress(plan)
   if pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] then return true end
   -- Already in the air: the flight step is done, and the card moves on to where you land.
-  if current and step.mode == "fly" and UnitOnTaxi and UnitOnTaxi("player") then pr.manual[step.id] = true; return true end
+  if current and P.StopKind(step) == "fly" and UnitOnTaxi and UnitOnTaxi("player") then pr.manual[step.id] = true; return true end
   local t = step.done and step.done.t
   if WHERE[t] and not current then return false end
   local ok = test(step.done, plan)
@@ -182,7 +182,63 @@ end
 -- if you handed in the quest, you went there and bought what you needed.
 local function passable(step)
   local t = step.done and step.done.t
-  return t == nil or t == "manual" or WHERE[t] or t == "bind"
+  return t == nil or t == "manual" or WHERE[t] or t == "bind" or t == "visit"
+end
+P.Passable = passable
+
+-- What a step waits for you to do, when no quest or item test can see it: "merchant" (sell, buy,
+-- repair), "trainer" or "fly". Plain text works too, so plans saved by older versions tick the same way.
+local function starts(text, words)
+  for _, w in ipairs(words) do
+    if text:sub(1, #w) == w and not text:sub(#w + 1, #w + 1):match("%w") then return true end
+  end
+end
+function P.StopKind(step)
+  local d = step and step.done or {}
+  if d.t == "visit" then return d.w end
+  if step.mode == "fly" then return "fly" end
+  if d.t ~= nil and d.t ~= "manual" and not WHERE[d.t] then return nil end
+  local text = (step.text or ""):lower():gsub("^%s+", "")
+  if starts(text, { "fly", "take the flight", "take a flight", "take the flight path" }) then return "fly" end
+  if starts(text, { "sell", "vendor", "buy", "repair", "restock", "purchase" }) then return "merchant" end
+  if starts(text, { "train", "learn" }) then return "trainer" end
+end
+
+-- You did what a step waits for: closed a vendor, a trainer, or took off on a flight. Ticks the step
+-- on the card, or the one after it when the card's step only waits for a click or a place
+-- (that one is passed: you clearly moved on). Returns the step it ticked.
+function P.Did(kind)
+  local plan = P.Active()
+  if not plan then return nil end
+  P.Evaluate()
+  local pr = progress(plan)
+  local open = {}
+  for _, s in ipairs(plan.steps or {}) do
+    if not s._done then open[#open + 1] = s; if #open == 2 then break end end
+  end
+  for i, s in ipairs(open) do
+    if P.StopKind(s) == kind then
+      for j = 1, i - 1 do pr.passed[open[j].id] = true end
+      pr.manual[s.id] = true
+      return s
+    end
+    if not passable(s) then break end
+  end
+end
+
+-- What the arrow follows for a step: the step itself, or, when it has no place of its own
+-- ("Reach level 30", a vendor stop with no vendor known), the next open step that has one.
+function P.ArrowStep(step)
+  if not step or not ns.Arrow or #ns.Arrow.Places(step) > 0 then return step end
+  local plan, found = P.Active(), false
+  for _, s in ipairs(plan and plan.steps or {}) do
+    if found and not s._done and #ns.Arrow.Places(s) > 0 then
+      local wp = s.wp and { m = s.wp.m, x = s.wp.x, y = s.wp.y, title = "Next: " .. (s.wp.title or s.text or "") }
+      return { id = step.id, q = s.q, done = s.done, pts = s.pts, sp = s.sp, wp = wp, text = step.text, ahead = s.id }
+    end
+    if s.id == step.id then found = true end
+  end
+  return step
 end
 -- Only finishing a quest step proves you went somewhere. Dinging a level, a rep tick or a skill-up
 -- can happen anywhere, so they never pass the steps before them.
@@ -328,6 +384,7 @@ end
 
 function P.PointAt(step)
   P.ClearWaypoint()
+  step = P.ArrowStep(step)
   if ns.Arrow then ns.Arrow.Set(step) end
   if ns.Settings and not ns.Settings.On("arrow") then return false end
   local wp = step and step.wp

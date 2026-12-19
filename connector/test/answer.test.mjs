@@ -45,40 +45,37 @@ function fakeSpawn(result, seen) {
   };
 }
 
-test('Gear, Gold and Dungeon buttons run their tool with no AI, once each; there is no Replan button', async () => {
+test('Guide me runs the guide tool with no AI, once; old Gear, Gold, Dungeon and Replan asks are ignored', async () => {
   const t = now() - 10;
-  const w = world({ gear: { t }, gold: { t }, dungeon: { t, arg: 'Blackmaw Hold' }, replan: { t } }, { backend: null });
-  const r = await createAnswerer(w.deps).check(true);
-  assert.deepEqual(w.calls.map(c => c[0]).sort(), ['dungeon_brief', 'gear_upgrades', 'gold_plan']);
-  assert.equal(w.calls.find(c => c[0] === 'dungeon_brief')[1].dungeon, 'Blackmaw Hold');
-  assert.ok(w.calls.every(c => c[1].character === 'Hunter-Realm'));
-  assert.deepEqual(r.buttons.sort(), ['dungeon', 'gear', 'gold']);
-});
-
-test('Tabs fill themselves after each save, with no button pressed, at most every 10 minutes', async () => {
-  const w = world({ dungeon: { t: now() - 9 * 3600, arg: 'Blackmaw Hold' } }, { backend: null, time: now() - 5 });
+  const w = world({ guide: { t, arg: 'Onyxia attunement' }, gear: { t }, gold: { t }, dungeon: { t, arg: 'Blackmaw Hold' }, replan: { t } }, { backend: null });
+  w.deps.callTool = async (name, args) => { w.calls.push([name, args]); return JSON.stringify({ found: true, source: 'OneForAll 6.8.1' }); };
   const a = createAnswerer(w.deps);
   const r = await a.check(true);
-  assert.deepEqual(w.calls.map(c => c[0]).sort(), ['dungeon_brief', 'gear_upgrades', 'gold_plan'], 'Gear, Gold and the last dungeon asked about');
-  assert.ok(r.buttons.every(b => b.endsWith('(filled in)')));
-  // Same snapshot again: nothing new to fill.
+  assert.deepEqual(w.calls, [['guide', { goal: 'Onyxia attunement', character: 'Hunter-Realm' }]]);
+  assert.deepEqual(r.buttons, ['guide']);
   w.touch(); await a.check();
-  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
-  // A newer snapshot a minute later: gear was filled just now, so it waits.
-  w.ch.time = now(); w.touch(); await a.check();
-  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
+  assert.equal(w.calls.length, 1, 'once per ask');
 });
 
-test('Tab filling is off when the feature or autofill is switched off', async () => {
-  const w = world({}, { backend: null, time: now() - 5, settings: { gear: false, autofill: false } });
+test('A guide nothing knows tells the game to ask the AI app, which can search online', async () => {
+  const errs = [];
+  const w = world({ guide: { t: now() - 5, arg: 'Moonglade fishing trophy' } }, { backend: null });
+  w.deps.callTool = async (name, args) => { w.calls.push([name, args]); return JSON.stringify({ found: false }); };
+  w.deps.reportError = (c, kind, msg) => errs.push([kind, msg]);
+  w.deps.appName = () => 'Claude';
   await createAnswerer(w.deps).check(true);
-  assert.equal(w.calls.length, 0);
+  assert.equal(errs.length, 1);
+  assert.equal(errs[0][0], 'guide');
+  assert.match(errs[0][1], /Nothing for "Moonglade fishing trophy" in OneForAll or Questie\. Ask Claude: it can look it up online\./);
 });
 
-test('A button already answered, or asked long ago, is left alone', async () => {
-  const w = world({ gear: { t: now() - 50 }, gold: { t: now() - 8 * 3600 } }, { inbox: { reports: { 'Hunter-Realm': { gear: { t: now() } } } }, backend: null });
+test('A guide already saved, or asked long ago, is left alone', async () => {
+  const plans = { 'Hunter-Realm': [{ id: 'ony', created: now() }] };
+  const w = world({ guide: { t: now() - 50, arg: 'Onyxia' } }, { inbox: { plans }, backend: null });
   await createAnswerer(w.deps).check(true);
-  assert.equal(w.calls.length, 0);
+  const w2 = world({ guide: { t: now() - 8 * 3600, arg: 'Onyxia' } }, { backend: null });
+  await createAnswerer(w2.deps).check(true);
+  assert.equal(w.calls.length + w2.calls.length, 0);
 });
 
 test('A typed question goes to Claude Code with only the Legwork tools, and the reply lands in the game', async () => {
@@ -225,32 +222,6 @@ test('The question prompt starts from where the player stands', () => {
   assert.match(p, /reply_in_game with question_time 5/);
 });
 
-test('Up next: lined up by itself near the end of a plan, once, and on a press of Line up next', async () => {
-  const steps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
-  const plans = { 'Hunter-Realm': [{ id: 'main', created: now() - 600, steps }] };
-  const w = world({}, { backend: null, settings: { autofill: false }, inbox: { plans } });
-  w.ch.activePlan = 'main';
-  w.ch.progress = { main: { started: now() - 500, doneAt: { a: 1 } } };
-  const a = createAnswerer({ ...w.deps, readDB: () => ({ db: { settings: { upnext: true } }, mtime: 1 }) });
-  await a.check(true);
-  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 0, 'three steps left: not yet');
-  w.ch.progress.main.doneAt.b = 2;
-  await a.check(true);
-  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 1, 'two left: lined up');
-  await a.check(true);
-  assert.equal(w.calls.filter(c => c[0] === 'up_next').length, 1, 'only once per plan');
-  // A newer plan already waits: nothing to line up.
-  const w2 = world({}, { backend: null, inbox: { plans: { 'Hunter-Realm': [{ id: 'main', created: 100, steps }, { id: 'other', created: 200, steps }] } } });
-  w2.ch.activePlan = 'main'; w2.ch.progress = { main: { started: 1, doneAt: { a: 1, b: 1, c: 1 } } };
-  await createAnswerer(w2.deps).check(true);
-  assert.equal(w2.calls.filter(c => c[0] === 'up_next').length, 0);
-  // Pressed in game: built even with autofill off.
-  const w3 = world({ upnext: { t: now() - 5 } }, { backend: null, settings: { autofill: false } });
-  const r = await createAnswerer(w3.deps).check(true);
-  assert.equal(w3.calls.filter(c => c[0] === 'up_next').length, 1);
-  assert.ok(r.buttons.includes('upnext'));
-});
-
 test('A follow-up question carries the last answers and the plan on the card', () => {
   const ch = { key: 'A-B', activePlan: 'p', asks: { chat: [{ t: 1, text: 'first?' }, { t: 2, text: 'second?' }, { t: 3, text: 'and then?' }] } };
   const inbox = { answers: { 'A-B': [{ qt: 1, a: 'one' }, { qt: 2, a: 'two' }] }, plans: { 'A-B': [{ id: 'p', goal: 'Blackmaw prep', steps: [{}, {}] }] } };
@@ -260,16 +231,4 @@ test('A follow-up question carries the last answers and the plan on the card', (
   assert.match(p, /The plan on their card: "Blackmaw prep" \(2 steps\)/);
   assert.match(p, /switch false/);
   assert.doesNotMatch(questionPrompt({ t: 1, text: 'first?' }, ch, inbox), /Earlier in game/);
-});
-
-test('Gear refills at once after the player equips something, even inside the 10 minutes', async () => {
-  const w = world({}, { backend: null, time: now() - 5 });
-  w.ch.raw = { gear: { 1: 100 } }; w.ch.level = 30;
-  const a = createAnswerer(w.deps);
-  await a.check(true);
-  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1);
-  w.ch.time = now(); w.touch(); await a.check();
-  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 1, 'same gear: waits');
-  w.ch.raw = { gear: { 1: 200 } }; w.ch.time = now() + 1; w.touch(); await a.check();
-  assert.equal(w.calls.filter(c => c[0] === 'gear_upgrades').length, 2, 'new helmet: refilled');
 });

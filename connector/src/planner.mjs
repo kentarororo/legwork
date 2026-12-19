@@ -163,6 +163,45 @@ export class Planner {
     return null;
   }
 
+  // ---------- vendors and trainers ----------
+  // Vendors, repairers and the player's class trainers on their side, for "Sell junk" and "Train" steps.
+  // Questie's npcFlags use the classic bits: 4 vendor, 16 trainer, 0x4000 repair.
+  serviceNpcs(kind, ch) {
+    this._svc ??= {};
+    const fac = ch?.faction === 'Alliance' ? 'A' : 'H';
+    const cls = String(ch?.classFile || '').toLowerCase();
+    const key = `${kind}:${fac}:${cls}`;
+    if (this._svc[key]) return this._svc[key];
+    const out = [];
+    for (const id of this.db.ids('Npc')) {
+      const n = this.db.npc(id);
+      if (!n || !String(n.friendlyToFaction || '').includes(fac)) continue;
+      const f = Number(n.npcFlags) || 0;
+      if (kind === 'repair' && !(f & 0x4000)) continue;
+      if (kind === 'vendor' && !(f & 4)) continue;
+      if (kind === 'trainer' && (!(f & 16) || !cls || String(n.subName || '').toLowerCase() !== `${cls} trainer`)) continue;
+      const l = this.where('npc', id);
+      const wp = l && !l.instance ? this.wp(l, n.subName ? `${n.name} (${n.subName})` : n.name) : null;
+      if (wp) out.push(wp);
+    }
+    return (this._svc[key] = out);
+  }
+  // The nearest one to a map position (the step before), on the same continent.
+  nearestService(kind, ch, from) {
+    const list = this.serviceNpcs(kind, ch);
+    if (!list.length || !from) return null;
+    const world = ch?.world;
+    const a = world ? worldOf(from, world) : null;
+    let best = null, bd = Infinity;
+    for (const wp of list) {
+      let d;
+      if (a) { const b = worldOf(wp, world); if (!b || b.c !== a.c) continue; d = Math.hypot(a.x - b.x, a.y - b.y); }
+      else { if (wp.m !== from.m) continue; d = Math.hypot(wp.x - from.x, wp.y - from.y); }
+      if (d < bd) { bd = d; best = wp; }
+    }
+    return best;
+  }
+
   // ---------- travel ----------
   // Questie's flight masters, used as flight points until the addon has recorded the real network.
   flightMasters() {

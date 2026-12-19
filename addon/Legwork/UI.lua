@@ -197,7 +197,7 @@ function UI.Build()
       card.where:SetText(UI.Where(title or card.target, d))
     end
     -- New objective progress changes which camps the arrow still needs.
-    if ns.Arrow then ns.Arrow.Set(UI.CurrentStep()) end
+    if ns.Arrow then ns.Arrow.Set(P.ArrowStep(UI.CurrentStep())) end
   end)
 
   -- The list: every step, grouped by leg; finished ones fold away.
@@ -345,7 +345,7 @@ local function drawCard(plan, done, total, cur)
       local goal = (nxt.goal or "the next plan"):gsub("^Up next: ", "")
       card.step:SetText(("Up next: %s, %d steps. Click to start."):format(goal, P.OpenSteps(nxt)))
     else
-      card.step:SetText(("All done. Tell %s your next goal, or use Line up next on the Plans tab."):format(ns.AppName()))
+      card.step:SetText(("All done. Type your next goal on the Guide tab, or tell %s."):format(ns.AppName()))
     end
   else
     local leg = cur.leg or "Next step"
@@ -363,8 +363,9 @@ local function drawCard(plan, done, total, cur)
     y = y + height(card.obj, 12) + 4
   end
   y = y + 2
-  if cur and cur.wp then
-    card.target = cur.wp.title or "Target"
+  local aim = cur and P.ArrowStep(cur)
+  if aim and aim.wp then
+    card.target = aim.wp.title or "Target"
     card.arrow:ClearAllPoints(); card.arrow:SetPoint("TOPLEFT", PAD + 2, -y); card.arrow:Show()
     card.where:ClearAllPoints(); card.where:SetPoint("LEFT", card.arrow, "RIGHT", 4, 0)
     card.where:SetText(UI.Where(card.target, P.Distance())); card.where:Show()

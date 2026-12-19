@@ -14,7 +14,6 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { mcpConfigFor } from './localmcp.mjs';
 
-export const FILL_GAP = 10 * 60; // tabs filled without a press refresh at most this often
 export const MAX_AGE = 6 * 3600; // older questions are left for the player to ask again
 const TRIES = 2;
 const TIMEOUT = 240000;
@@ -200,59 +199,27 @@ export function createAnswerer(deps) {
   const tried = new Map();
   let lastMtime = 0, busy = false;
   const secs = [];
-  const gearSig = new Map();
   const now = () => Math.floor(Date.now() / 1000);
   const once = (k, max = 1) => { const n = tried.get(k) || 0; if (n >= max) return false; tried.set(k, n + 1); return true; };
 
-  async function buttons(ch, inbox, settings = {}) {
+  // "Guide me" in game: the connector runs the guide tool itself (OneForAll, then Questie). No AI.
+  async function buttons(ch, inbox) {
     const rep = inbox.reports?.[ch.key] || {};
     const done = [];
-    const run = async (kind, tool, args, asked) => {
-      try { await deps.callTool(tool, { ...args, character: ch.key }); done.push(asked ? kind : `${kind} (filled in)`); deps.log({ e: asked ? 'auto_button' : 'auto_fill', kind }); }
-      catch (e) {
-        const err = String(e.message || e).slice(0, 160);
-        deps.log({ e: asked ? 'auto_button_error' : 'auto_fill_error', kind, err });
-        // Say why in the game's tab, so the button never just waits. A fill nobody asked for stays quiet.
-        if (asked && deps.reportError) try { deps.reportError(ch, kind, err); } catch {}
-      }
-    };
-    for (const [kind, tool] of [['gear', 'gear_upgrades'], ['gold', 'gold_plan'], ['dungeon', 'dungeon_brief']]) {
-      const a = ch.asks?.[kind];
-      const had = rep[kind]?.t || 0;
-      const args = kind === 'dungeon' ? { dungeon: a?.arg } : {};
-      if (a?.t && now() - a.t <= MAX_AGE && had < a.t && (kind !== 'dungeon' || a.arg)) {
-        if (once(`${kind}:${a.t}`)) await run(kind, tool, args, true);
-        continue;
-      }
-      // Nobody pressed anything: keep the tab filled anyway, so it's ready when the player opens it.
-      // Refreshed when the game has saved a newer snapshot, at most every FILL_GAP seconds per tab.
-      if (settings.autofill === false || settings[kind] === false) continue;
-      if (kind === 'dungeon' && !a?.arg) continue; // the last dungeon asked about, if any
-      // Gear also refills straight away when what the player wears, their level or role changed.
-      const sig = kind === 'gear' ? JSON.stringify([ch.raw?.gear || {}, ch.level, ch.role]) : null;
-      const changed = sig !== null && gearSig.has(ch.key) && gearSig.get(ch.key) !== sig;
-      if (sig !== null && !gearSig.has(ch.key)) gearSig.set(ch.key, sig);
-      if (!ch.time || ch.time <= had || (now() - had < FILL_GAP && !changed)) continue;
-      if (once(`${kind}:fill:${ch.time}`)) { await run(kind, tool, args, false); if (sig !== null) gearSig.set(ch.key, sig); }
-    }
-    // Up next: a plan lined up for when this one ends, built without the AI. On a press of Line up next,
-    // and by itself when the plan on the card is down to its last two steps and nothing newer waits.
+    const a = ch.asks?.guide;
+    if (!a?.t || !a.arg || now() - a.t > MAX_AGE || (rep.guide?.t || 0) >= a.t) return done;
     const plans = Array.isArray(inbox.plans?.[ch.key]) ? inbox.plans[ch.key] : Object.values(inbox.plans?.[ch.key] || {});
-    const un = plans.find(p => p.id === 'up-next');
-    const ua = ch.asks?.upnext;
-    if (ua?.t && now() - ua.t <= MAX_AGE && (un?.created || 0) < ua.t && (rep.upnext?.t || 0) < ua.t) {
-      if (once(`upnext:${ua.t}`)) await run('upnext', 'up_next', {}, true);
-    } else if (settings.autofill !== false && settings.upnext !== false && plans.length) {
-      const newest = [...plans].sort((a, b) => (b.created || 0) - (a.created || 0))[0];
-      const act = plans.find(p => p.id === ch.activePlan) || newest;
-      const pr = ch.progress?.[act.id] || {};
-      const ticked = new Set([...Object.keys(pr.doneAt || {}), ...Object.keys(pr.manual || {}), ...Object.keys(pr.skipped || {}), ...Object.keys(pr.passed || {})]);
-      const open = (act.steps || []).filter(st => !ticked.has(st.id)).length;
-      const waiting = plans.some(p => p.id !== act.id && (p.created || 0) > (act.created || 0));
-      // A finished Up next plan is replaced by the next one (same id, so the card just carries on).
-      const due = act.id === 'up-next' ? open === 0 : open <= 2 && !waiting;
-      if (due && pr.started && once(`upnext:${act.id}:${act.created}:${open === 0}`)) await run('upnext', 'up_next', {}, false);
-    }
+    if (plans.some(p => (p.created || 0) >= a.t)) return done; // already saved
+    if (!once(`guide:${a.t}`)) return done;
+    let err = null;
+    try {
+      const out = await deps.callTool('guide', { goal: String(a.arg), character: ch.key });
+      let r = null; try { r = JSON.parse(out); } catch {}
+      if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online.`;
+      else done.push('guide');
+    } catch (e) { err = String(e.message || e).slice(0, 160); }
+    deps.log({ e: err ? 'guide_error' : 'guide_button', arg: String(a.arg).slice(0, 60), err: err || undefined });
+    if (err && deps.reportError) try { deps.reportError(ch, 'guide', err); } catch {}
     return done;
   }
 
@@ -310,7 +277,7 @@ export function createAnswerer(deps) {
     try {
       let ch; try { ch = deps.loadCharacter(); } catch { return { none: 'no character yet' }; }
       const inbox = deps.readInbox();
-      const pressed = await buttons(ch, inbox, r.db?.settings || {});
+      const pressed = await buttons(ch, inbox);
       const todo = jobs(ch, deps.readInbox()).filter(j => once(`${j.kind}:${j.q.t}`, TRIES));
       if (!todo.length) return { buttons: pressed };
       const b = deps.backend();

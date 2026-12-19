@@ -26,6 +26,8 @@ import { createAnswerer, pickBackend, testClaude } from './src/answer.mjs';
 import { findSavedVariables } from './src/character.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
 import { startLocalMcp } from './src/localmcp.mjs';
+import { loadOneForAll } from './src/oneforall.mjs';
+import { findGuide, guideList } from './src/guide.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -157,7 +159,7 @@ function addonNote() {
   return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.`;
 }
 // Buttons and the Ask tab in the in-game window queue asks; the next AI turn answers them.
-const ASK_TOOL = { gear: 'gear_upgrades', gold: 'gold_plan', dungeon: 'dungeon_brief', next: 'from_here, then resolve_goal and save_plan', upnext: 'up_next' };
+const ASK_TOOL = { guide: 'guide', next: 'from_here, then guide or resolve_goal and save_plan' };
 function pendingAsks(ch) {
   const out = [];
   let inbox = {}; try { inbox = readInbox(ctx().p).inbox; } catch {}
@@ -166,7 +168,8 @@ function pendingAsks(ch) {
   const newestPlan = Math.max(0, ...plans.map(p => p.created || 0));
   for (const [k, a] of Object.entries(ch.asks || {})) {
     if (k === 'chat' || k === 'replan' || !a || !a.t) continue;
-    const answered = k === 'next' ? newestPlan : k === 'upnext' ? Math.max(plans.find(p => p.id === 'up-next')?.created || 0, rep[k]?.t || 0) : rep[k]?.t;
+    if (!ASK_TOOL[k]) continue; // asks from older versions (gear, gold, dungeon tabs)
+    const answered = k === 'next' ? newestPlan : k === 'guide' ? Math.max(newestPlan, rep[k]?.t || 0) : rep[k]?.t;
     if (answered && answered >= a.t) continue;
     out.push(`${k}${a.arg ? ` (${a.arg})` : ''}, asked ${ago(a.t)}: call ${ASK_TOOL[k] || k}`);
   }
@@ -490,12 +493,13 @@ server.registerTool('combat_review', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'manual', 'all']);
+const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'visit', 'manual', 'all']);
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
   for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
+  if (t.t === 'visit') out.w = ['merchant', 'trainer'].includes(t.w) ? t.w : 'merchant';
   if (t.t === 'all') out.of = (t.of || []).slice(0, 8).map(cleanTest);
   return out;
 }
@@ -541,7 +545,7 @@ function storePlan(s, charKey, plan) {
 const StepSchema = z.object({
   id: z.string().optional(), text: z.string(), why: z.string().optional(), leg: z.string().optional(), group: z.boolean().optional(),
   done: z.object({ t: z.string(), id: z.number().optional(), n: z.number().optional(), name: z.string().optional(), map: z.number().optional(),
-    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), of: z.array(z.any()).optional() }).optional(),
+    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), of: z.array(z.any()).optional() }).optional(),
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
@@ -601,7 +605,24 @@ function checkSteps(s, ch, steps) {
       // "Delete/Destroy <item>" (guides do this for quest items you no longer need): ticks when it's gone.
       const del = /^(?:delete|destroy|throw away|discard)\s+(?:the\s+|your\s+|any\s+)?(.+?)(?:\s+from your bags)?(?:[.,;(]|$)/i.exec(text);
       const item = del && s.db.search('Item', del[1].trim(), 4).find(r => r.name.toLowerCase() === del[1].trim().toLowerCase());
+      // Vendor and trainer stops tick when the player closes the vendor or trainer window; the arrow
+      // goes to the nearest one when the step doesn't say where.
+      const shop = /^(sell|vendor|buy|repair|restock|purchase)\b/i.exec(text);
+      const train = /^(train|learn)\b/i.exec(text);
+      const buy = /^(?:buy|purchase)\s+(?:(\d+)\s*x?\s+)?(?:a\s+|an\s+|some\s+)?(.+?)(?:\s+(?:from|at)\b.*)?(?:[.,;(]|$)/i.exec(text);
+      const bought = buy && s.db.search('Item', buy[2].trim(), 4).find(r => r.name.toLowerCase() === buy[2].trim().toLowerCase());
       if (item) { st.done = { t: 'noitem', id: item.id }; st.kind = 'delete'; fixed.ticks++; }
+      else if (bought) { st.done = { t: 'item', id: bought.id, n: buy[1] ? Number(buy[1]) : 1 }; st.kind = 'vendor'; fixed.ticks++; }
+      else if (shop || train) {
+        const w = shop ? 'merchant' : 'trainer';
+        st.done = { t: 'visit', w }; st.kind = shop ? 'vendor' : 'train'; fixed.ticks++;
+      }
+      if ((shop || train) && !st.wp) {
+        const from = lastWp || (ch.map != null ? { m: Number(ch.map), x: Number(ch.x), y: Number(ch.y) } : null);
+        const wp = s.planner.nearestService(train ? 'trainer' : /^repair/i.test(text) ? 'repair' : 'vendor', ch, from);
+        if (wp) { st.wp = wp; fixed.filled++; }
+      }
+      if (item || bought || shop || train) return;
       else if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }
       else if (go) {
         const zid = s.planner.zoneId(go[1].trim());
@@ -709,7 +730,7 @@ function buildFromList(s, ch, items) {
 
 server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
-  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>" and "Delete <exact item name>" steps tick themselves too; a "Fly to" step points at the nearest flight master and ticks on take-off. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
+  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player closes its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
   inputSchema: {
     goal: z.string().describe('Short title shown on the card'),
     items: z.array(z.object({
@@ -746,54 +767,68 @@ server.registerTool('plan_from_quests', {
   };
 }));
 
-// ---------- Up next: a plan ready for when the current one ends ----------
-// Built by the connector itself (no AI): finished quests to hand in, quests already in the log, and a few
-// to pick up near the player. It waits in the plan list (switch false) and the card offers it at "Done".
-const UP_NEXT_ID = 'up-next';
-function upNextItems(s, ch) {
-  s.planner.use(ch);
-  const items = [];
-  const solo = id => { const q = s.planner.quest(id); return q && !s.planner.z.dungeon(q.zoneOrSort); };
-  const logQs = [...ch.log.values()].filter(q => q.id && solo(Number(q.id)));
-  for (const q of logQs.filter(q => q.complete)) items.push({ quest: Number(q.id), action: 'handin' });
-  const open = logQs.filter(q => !q.complete && (q.level || 0) <= ch.level + 2).sort((a, b) => (b.level || 0) - (a.level || 0));
-  for (const q of open.slice(0, 3)) items.push({ quest: Number(q.id), action: 'all' });
-  let near = []; try { near = s.planner.available(ch, { zone: ch.zone, limit: 8 }); } catch {}
-  for (const q of near.filter(q => !q.group).slice(0, Math.max(1, 4 - Math.min(open.length, 3)))) items.push({ quest: q.id, action: 'all' });
-  return items.slice(0, 8);
+// ---------- guide: the one way in ----------
+// OneForAll's hand-checked guides first (read from the player's own install), then Questie's quest chains.
+// Saved straight onto the card: no draft, no planning questions.
+function oneForAll(s) {
+  if (s.ofa === undefined) { try { s.ofa = loadOneForAll(s.addonsDir); } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); } }
+  return s.ofa;
 }
-function upNextTitle(s, items) {
-  const handIns = items.filter(i => i.action === 'handin').length;
-  const first = items.find(i => i.action !== 'handin');
-  const name = first ? s.planner.quest(first.quest)?.name : null;
-  const more = items.filter(i => i.action !== 'handin').length - 1;
-  const t = name ? `Up next: ${name}${more > 0 ? ` +${more}` : ''}` : `Up next: hand in ${handIns} quest${handIns === 1 ? '' : 's'}`;
-  return t.slice(0, 48);
+function saveGuide(s, ch, { title, items, steps, src, sw }) {
+  let list, skipped = [], check = {};
+  if (items) ({ list, skipped, check } = buildFromList(s, ch, items));
+  else list = steps.map(cleanStep);
+  if (!list.length) return null;
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined, src };
+  const r = storePlan(s, ch.key, plan);
+  appendLog(s.p, { e: 'guide', plan: plan.id, goal: plan.goal, steps: list.length, source: src.via });
+  return { plan, list, skipped, check, r };
 }
-function buildUpNext(s, ch) {
-  const items = upNextItems(s, ch);
-  if (!items.length) throw new Error('Nothing to suggest here. Ask for a goal instead.');
-  // Quests that fail to build (missing from Questie) are dropped rather than failing the whole plan.
-  const ok = items.filter(it => { try { buildFromList(s, ch, [it]); return true; } catch { return false; } });
-  if (!ok.length) throw new Error('Nothing to suggest from here. Ask for a goal instead.');
-  const { list } = buildFromList(s, ch, ok);
-  const goal = upNextTitle(s, ok);
-  const plan = { id: UP_NEXT_ID, goal, created: Math.floor(Date.now() / 1000), steps: list, switch: false, auto: true, src: { goal, kind: 'list', items: listSource(ok) } };
-  storePlan(s, ch.key, plan);
-  appendLog(s.p, { e: 'up_next', steps: list.length, items: ok.length });
-  return plan;
+function runGuide(goal, ch, sw) {
+  const s = ctx();
+  const ofa = oneForAll(s);
+  const g = findGuide(goal, { ofa, db: s.db, planner: s.planner, ch });
+  let saved = null, source = null, summaryText;
+  if (g) {
+    saved = saveGuide(s, ch, { title: g.title, items: g.items, sw, src: { goal: g.title, kind: 'list', items: listSource(g.items), via: 'oneforall' } });
+    source = g.source; summaryText = g.summary;
+    if (!saved) return { found: true, source, done: `Nothing left to do for ${g.title}: it's all done.` };
+  } else {
+    let r = null; try { r = resolve(goal, 'auto', ch); } catch {}
+    if (r?.steps?.length) {
+      const title = String(r.goal || goal).slice(0, 48);
+      saved = saveGuide(s, ch, { title, steps: r.steps, sw, src: { goal: String(goal).slice(0, 80), kind: 'auto', via: 'questie' } });
+      source = `Questie ${s.db.version}`;
+    }
+  }
+  if (!saved) return null;
+  return {
+    found: true, source, saved: saved.plan.goal, character: ch.key, steps: saved.list.length, summary: summaryText,
+    firstSteps: saved.list.slice(0, 6).map(x => x.text), skipped: saved.skipped?.length ? saved.skipped : undefined, warnings: saved.check?.warnings,
+    note: saved.r.restoredNote || (saved.r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
+  };
 }
 
-server.registerTool('up_next', {
-  title: 'Line up the next plan',
-  description: 'Builds a short plan from where the player stands, with no goal needed: finished quests to hand in, quests already in the log, and a few to pick up in this zone. It is saved as "Up next" and waits: the current plan stays on the card, and the card offers this one when the current plan is done. The connector also does this by itself near the end of a plan. Use it for "what now" when the player has no goal in mind.',
-  inputSchema: { character: z.string().optional() },
-}, wrap(({ character }) => {
+server.registerTool('guide', {
+  title: 'Guide me to a goal',
+  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step straight onto the Legwork card: every quest step gets its target, arrow and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find).',
+  inputSchema: {
+    goal: z.string().describe('What the player wants, in their words, e.g. "Onyxia attunement", "Scholomance key", "Summon Warhorse", "Rhok\'delar"'),
+    character: z.string().optional(),
+    switch: z.boolean().optional().describe('false: a side plan that waits in the plan list. Default true (it goes on the card).'),
+  },
+}, wrap(({ goal, character, switch: sw }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
-  const plan = buildUpNext(s, ch);
-  return { startingPoint: standing(ch), saved: plan.goal, steps: plan.steps.length, firstSteps: plan.steps.slice(0, 6).map(x => x.text),
-    next: 'It shows as Up next on the card when the current plan is done (after the next Sync).' };
+  const r = runGuide(goal, ch, sw);
+  if (r) return { startingPoint: standing(ch), ...r, next: 'Press Sync in game to load it.' };
+  const ofa = oneForAll(s);
+  return {
+    found: false, startingPoint: standing(ch),
+    oneForAll: ofa ? `OneForAll ${ofa.version} has no guide for "${goal}".` : 'OneForAll is not installed, so only Questie was checked.',
+    next: 'Search the web for the steps (Wowhead or a guide site), then build the plan with plan_from_quests using quest ids from find. Tell the player where the steps came from.',
+    oneForAllGuides: ofa ? guideList(ofa, ch, s.db).slice(0, 40) : undefined,
+  };
 }));
 
 server.registerTool('replan', {
@@ -1021,7 +1056,7 @@ function startAnswering() {
     reportError: (ch, kind, err) => {
       const { inbox } = readInbox(s.p);
       const old = inbox.reports?.[ch.key]?.[kind] || {};
-      putReport(s, ch.key, kind, { title: old.title || { gear: 'Gear upgrades', gold: 'Gold', dungeon: 'Dungeon' }[kind] || kind, sub: old.sub || '', rows: old.rows || [], tips: old.tips, err });
+      putReport(s, ch.key, kind, { title: old.title || { guide: 'Guide' }[kind] || kind, sub: old.sub || '', rows: old.rows || [], tips: old.tips, err });
     },
     createMessage: params => server.server.createMessage(params),
     lockFile: path.join(path.dirname(s.p.mirror), 'Legwork-answering.lock'),

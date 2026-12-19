@@ -1,5 +1,5 @@
 -- Legwork: the Legwork window. Opens from the Menu button on the card, the minimap button,
--- /lw menu or a key. Tabs: Ask, Plans, Gear, Dungeon, Gold, Settings.
+-- /lw menu or a key. Tabs: Guide, Ask, Settings.
 -- The game can't reach the AI app, so asking works by Sync: the question is saved with your
 -- character and the connector (running inside the AI app) answers it: the Gear, Gold and Dungeon
 -- buttons by itself, typed questions through Claude Code or an API key. The answer comes back in the
@@ -10,8 +10,8 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "ask", label = "Ask" }, { id = "plans", label = "Plans" }, { id = "gear", label = "Gear" },
-  { id = "dungeon", label = "Dungeon" }, { id = "gold", label = "Gold" }, { id = "settings", label = "Settings" } }
+-- Guide first: type what you want, get the steps on the card. Ask is for anything else.
+local TABS = { { id = "plans", label = "Guide" }, { id = "ask", label = "Ask" }, { id = "settings", label = "Settings" } }
 local MAX_QUESTION = 240
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
@@ -75,17 +75,16 @@ function Win.Pending(kind)
   local a = asks()[kind]
   if not a or not a.t then return nil end
   local answered = (report(kind) or {}).t or 0
-  if kind == "next" then answered = math.max(answered, (P.Plans()[1] or {}).created or 0) end
-  if kind == "upnext" then answered = math.max(answered, (P.Find("up-next") or {}).created or 0) end
+  if kind == "next" or kind == "guide" then answered = math.max(answered, (P.Plans()[1] or {}).created or 0) end
   if answered >= (a.t or 0) then return nil end
   if time() - a.t > STALE then return nil end
   return a
 end
 
--- Line up next failed (nothing to suggest from here): the connector's reason, if it's newer than the plan.
-function Win.UpNextError()
-  local r = report("upnext")
-  if r and r.err and (r.t or 0) > ((P.Find("up-next") or {}).created or 0) then return r end
+-- A guide the connector couldn't find: its reason, if it's newer than the newest plan.
+function Win.GuideError()
+  local r = report("guide")
+  if r and r.err and (r.t or 0) > ((P.Plans()[1] or {}).created or 0) then return r end
 end
 
 -- Why the connector couldn't answer a question by itself, if it couldn't.
@@ -113,7 +112,7 @@ local function leaveOpen(tab) LegworkDB.ui = LegworkDB.ui or {}; LegworkDB.ui.re
 -- ---------- loading the reply by itself ----------
 -- The reply can only reach the game at a loading screen. When the connector answers by itself, Legwork
 -- reloads once the reply should be ready (never in combat, in a dungeon or while you type), up to 3 times.
-local TAB_OF_ASK = { gear = true, dungeon = true, gold = true, next = true, upnext = true }
+local TAB_OF_ASK = { guide = true, next = true }
 -- Waits for every ask that has gone out, not just the last one: questions are answered one at a time.
 local function stillWaiting(al)
   for _, q in ipairs(asks().chat or {}) do
@@ -148,7 +147,7 @@ local function tryLoad(tries)
   else
     al.n = (al.n or 0) + 1
   end
-  LegworkDB.ui.reopen = al.kind == "chat" and "ask" or ((al.kind == "next" or al.kind == "upnext") and "plans") or al.kind
+  LegworkDB.ui.reopen = al.kind == "chat" and "ask" or ((al.kind == "next" or al.kind == "guide") and "plans") or al.kind
   ns.Sync()
 end
 Win.TryLoad = tryLoad
@@ -187,9 +186,9 @@ function Win.ResumeLoad()
   C_Timer.After(wait, function() tryLoad(0) end)
 end
 
-local WHAT = { gear = "gear upgrades", dungeon = "the dungeon", gold = "a gold plan", next = "a next goal", upnext = "what's next" }
-local WHAT_SHORT = { gear = "Finding gear upgrades.", dungeon = "Looking up the dungeon.", gold = "Working out a gold plan.", next = "Finding a next goal.", upnext = "Lining up what's next." }
-local TAB_OF = { gear = "gear", dungeon = "dungeon", gold = "gold", next = "plans", upnext = "plans", chat = "ask", replan = "plans" }
+local WHAT = { guide = "your guide", next = "a next goal" }
+local WHAT_SHORT = { guide = "Finding your guide.", next = "Finding a next goal." }
+local TAB_OF = { guide = "plans", next = "plans", chat = "ask", replan = "plans", gear = "plans", gold = "plans", dungeon = "plans" }
 -- Inside a dungeon Legwork never reloads for an ask: it goes out with the next loading screen you take.
 local function inRun() return IsInInstance and IsInInstance() end
 local function say(msg) print("|cffffd14dLegwork:|r " .. msg) end
@@ -274,7 +273,8 @@ function Win.SetupText()
   }, "\n")
 end
 
--- One short line for the card while something asked in game waits for its answer.
+function Win.Tabs() local t = {} for i, x in ipairs(TABS) do t[i] = x.id end return t end
+
 -- One line for the card: what's on its way, or why it isn't.
 function Win.Waiting()
   local q = Win.ChatPending()
@@ -510,16 +510,16 @@ function Win.Build()
   if frame.hint.SetMaxLines then frame.hint:SetMaxLines(2) end
   frame.ask = UI.Button(frame, "Ask", function() Win.AskTab() end, nil, 22)
   frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
-  -- Dungeon name for the Dungeon tab's ask, on the left of the footer.
-  frame.edit = textBox(frame, "LegworkWindowDungeon", false)
-  frame.edit:SetSize(200, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
-  frame.edit.hint:SetText("Dungeon name")
+  -- What the player wants a guide for, on the Guide tab's footer.
+  frame.edit = textBox(frame, "LegworkWindowGuide", false)
+  frame.edit:SetSize(W - 2 * PAD - 100, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
+  frame.edit.hint:SetText("Onyxia attunement")
   frame.edit.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); Win.AskTab() end)
   buildChat()
 
   frame:Hide()
   -- Until questions typed here can be answered, the window opens on the plans.
-  frame.tab = st.winTab or (ns.Auto() and "ask" or "plans")
+  frame.tab = st.winTab or "plans"
   return frame
 end
 
@@ -547,14 +547,6 @@ local function setRows(list)
   return #list > ROWS
 end
 
-local function reportRows(rep)
-  local out = {}
-  for _, x in ipairs(rep and rep.rows or {}) do
-    out[#out + 1] = { a = x.a, b = x.b, c = x.c, tip = { x.b or "", { x.c or "", 1, 1, 1 } } }
-  end
-  return out
-end
-
 local function status(kind, rep)
   local pend = Win.Pending(kind)
   if pend and ns.Answering() then
@@ -577,57 +569,23 @@ end
 
 function DRAW.plans()
   local plans, active = P.Plans(), P.Active()
-  frame.head:SetText(#plans > 0 and "Plans" or "No plans yet")
-  frame.sub:SetText(#plans > 0 and "Click a plan to follow it. Newest first."
-    or ("Tell %s your goal, for example: get me ready for Blackmaw Hold."):format(ns.AppName()))
+  frame.head:SetText("What do you want to get or do?")
+  frame.sub:SetText("Type it below, e.g. Onyxia attunement, Scholomance key, Summon Warhorse.")
   local list = {}
   for _, p in ipairs(plans) do
     local n = #(p.steps or {})
     local isActive = active and active.id == p.id
-    list[#list + 1] = { a = isActive and "Following" or (p.auto and "Suggested" or ""), b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
+    list[#list + 1] = { a = isActive and "Following" or "", b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
       onClick = function() P.SetActive(p.id); UI.Refresh(true) end,
       tip = { p.goal or p.id, { "Click to follow this plan on the card.", 1, 1, 1 } } }
   end
   setRows(list)
-  frame.ask:SetLabel("Line up next")
-  frame.hint:SetText(status("upnext", Win.UpNextError()) or ("Line up next: a short plan from where you stand. For a goal, ask %s."):format(ns.AppName()))
-end
-
-local function reportTab(kind, empty, button)
-  local rep = report(kind)
-  frame.head:SetText(rep and rep.title or empty)
-  local sub = rep and rep.sub or ""
-  if kind == "gear" then sub = ("Role: %s. %s"):format(Set.ROLE_NAMES[Set.Role()] or Set.Role(), sub) end
-  frame.sub:SetText(sub)
-  local list = reportRows(rep)
-  for _, t in ipairs(rep and rep.tips or {}) do list[#list + 1] = { a = "Tip", b = "", c = t, aColor = K.GREY, tip = { "Tip", { t, 1, 1, 1 } } } end
-  local more = setRows(list)
-  frame.ask:SetLabel(rep and "Refresh" or button)
-  frame.hint:SetText(status(kind, rep) or "")
-  if not rep and not Win.Pending(kind) and ns.Answering() and kind ~= "dungeon" then
-    -- The connector fills this tab by itself each time the game saves, while the AI app is open.
-    frame.hint:SetText(("Fills in by itself each time you Sync while %s is open."):format(ns.AppName()))
-  end
-  return rep, more
-end
-
-function DRAW.gear()
-  local rep, more = reportTab("gear", "Gear upgrades", "Find upgrades")
-  if not rep and frame.hint:GetText() == "" then frame.hint:SetText(status("gear") or "Finds the best upgrades you can get soon and where they drop.") end
-  if more and not Win.Pending("gear") then frame.hint:SetText(frame.hint:GetText() .. " Scroll for more.") end
-end
-function DRAW.dungeon()
-  local rep = reportTab("dungeon", "Dungeon brief", "Get brief")
-  if not rep then frame.hint:SetText(status("dungeon") or "Quests to pick up first, boss order and loot for you.") end
-  if (frame.edit.edit:GetText() or "") == "" then
-    frame.edit.edit:SetText(C.InstanceName() or (rep and rep.title) or "")
-  end
+  frame.ask:SetLabel("Guide me")
+  local err = Win.GuideError()
+  frame.hint:SetText(status("guide", err) or "Steps come from OneForAll, then Questie. No AI needed. Your plans are listed above; click one to follow it.")
   frame.edit.Placeholder()
 end
-function DRAW.gold()
-  local rep = reportTab("gold", "Gold", "Make a plan")
-  if not rep and frame.hint:GetText() == "" then frame.hint:SetText(status("gold") or "Uses your own Auctionator prices. Run a Full Scan at the auction house first.") end
-end
+
 function DRAW.settings()
   frame.head:SetText("Settings")
   frame.sub:SetText("Click a line to turn it on or off. Applies to all your characters.")
@@ -646,13 +604,18 @@ function DRAW.settings()
 end
 
 function Win.AskTab()
-  local t = frame.tab
-  if t == "dungeon" then
-    local d = (frame.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if d == "" then print("|cffffd14dLegwork:|r type a dungeon name first."); return end
-    Win.Ask("dungeon", d)
-  elseif t == "gear" or t == "gold" then Win.Ask(t)
-  elseif t == "plans" then Win.Ask("upnext") end
+  if frame.tab ~= "plans" then return end
+  local d = (frame.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if d == "" then print("|cffffd14dLegwork:|r type what you want first, e.g. Onyxia attunement."); return end
+  Win.Guide(d)
+end
+
+-- "Guide me": the connector finds it (OneForAll, then Questie) and puts it on the card. No AI.
+function Win.Guide(text)
+  text = (text or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 80)
+  if text == "" then return false end
+  if frame and frame.edit then frame.edit.edit:SetText(""); frame.edit.edit:ClearFocus() end
+  return Win.Ask("guide", text)
 end
 
 function Win.Refresh()
@@ -673,7 +636,7 @@ function Win.Refresh()
   local isAsk = t == "ask"
   chat:SetShown(isAsk)
   frame.head:SetShown(not isAsk); frame.sub:SetShown(not isAsk)
-  frame.ask:SetShown(not isAsk and t ~= "settings"); frame.edit:SetShown(t == "dungeon")
+  frame.ask:SetShown(not isAsk and t ~= "settings"); frame.edit:SetShown(t == "plans")
   frame.ask:SetEnabled(not fighting)
   frame.hint:ClearAllPoints()
   if isAsk then
@@ -689,7 +652,7 @@ for _, t in ipairs(TABS) do TAB_IDS[t.id] = true end
 function Win.Show(tab)
   Win.Build()
   if tab and not TAB_IDS[tab] then tab = TAB_OF[tab] end
-  if not TAB_IDS[frame.tab or ""] then frame.tab = "ask" end
+  if not TAB_IDS[frame.tab or ""] then frame.tab = "plans" end
   if tab and tab ~= frame.tab then offset = 0; frame.tab = tab; LegworkDB.ui.winTab = tab end
   frame:Show()
   Win.Refresh()

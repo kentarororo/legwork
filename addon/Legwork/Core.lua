@@ -43,6 +43,13 @@ function ns.LFG()
 end
 
 local pending = false
+-- You did what a step waits for (closed a vendor or trainer, took off): tick it and move the arrow on.
+function ns.Did(kind)
+  local s = P.Did(kind)
+  if s then UI.Refresh(true) end
+  return s
+end
+
 local function refreshSoon()
   if pending then return end
   pending = true
@@ -179,7 +186,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
     local plan, done, total = P.Evaluate()
     if waits then
-      UI.Toast(("%s is saved. It comes up when this plan is done (or pick it on the Plans tab)."):format(newest.goal or "A new plan"))
+      UI.Toast(("%s is saved. It comes up when this plan is done (or pick it on the Guide tab)."):format(newest.goal or "A new plan"))
       P.MarkSeen(newest)
     elseif plan and P.IsNew(plan) then
       UI.Toast(("new plan, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done))
@@ -200,7 +207,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Quest, money and bag data can lag behind PLAYER_LOGIN, so wait a moment.
     C_Timer.After(5, function() S.Take() end)
     -- Learn real flight times from your own flights.
-    if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
+    -- Taking off ticks a flight step, even if the card never looks while you're in the air.
+    if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot); ns.Did("fly") end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
     -- Look up stats for the items your AI asked about (gear upgrades).
@@ -213,7 +221,8 @@ f:SetScript("OnEvent", function(self, event, ...)
                          "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED", "PLAYER_CONTROL_LOST",
                          "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED",
                          "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
-                         "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE" }) do
+                         "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE",
+                         "MERCHANT_CLOSED", "TRAINER_CLOSED" }) do
       pcall(self.RegisterEvent, self, e)
     end
   elseif event == "PLAYER_LOGOUT" then
@@ -245,7 +254,12 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "PLAYER_CONTROL_GAINED" then
     S.FlightEnd(); refreshSoon()
   elseif event == "PLAYER_CONTROL_LOST" then
-    refreshSoon() -- taking off ticks the flight step
+    -- Taking off ticks the flight step.
+    C_Timer.After(1, function() if UnitOnTaxi and UnitOnTaxi("player") then ns.Did("fly") end end)
+  elseif event == "MERCHANT_CLOSED" then
+    ns.Did("merchant") -- a sell, buy or repair stop is done once you close the vendor
+  elseif event == "TRAINER_CLOSED" then
+    ns.Did("trainer")
   elseif event == "HEARTHSTONE_BOUND" then
     S.TakeHearth(); S.TakeSoon()
   elseif event == "NAME_PLATE_UNIT_ADDED" then
@@ -277,14 +291,14 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "menu" or cmd == "window" then ns.Window.Toggle()
-  elseif cmd == "gear" or cmd == "gold" or cmd == "settings" or cmd == "plans" or cmd == "ask" then ns.Window.Show(cmd)
-  elseif cmd == "dungeon" then
-    ns.Window.Show("dungeon")
-    if rest ~= "" then ns.Window.Ask("dungeon", rest) end
+  elseif cmd == "settings" or cmd == "plans" or cmd == "ask" then ns.Window.Show(cmd)
+  elseif cmd == "guide" or cmd == "g" then
+    ns.Window.Show("plans")
+    if rest ~= "" then ns.Window.Guide(rest) end
   elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r card and window positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw (steps), /lw menu, /lw ask, /lw sync, /lw next, /lw skip, /lw goal <name>, /lw gear, /lw gold, /lw dungeon <name>, /lw lfg, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw (steps), /lw menu, /lw sync, /lw skip, /lw goal <name>, /lw check, /lw note <what went wrong>")
   end
 end

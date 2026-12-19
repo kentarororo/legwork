@@ -4,7 +4,9 @@
 
 A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and an arrow on screen that points at the next stop and walks you through every spot a mob spawns.
 
-It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, and shows the answers in the **Legwork window** in game.
+Type a goal on the **Guide** tab in game ("Onyxia attunement", "Scholomance key", "Rhok'delar") and Legwork builds the steps straight from **OneForAll**'s guides, with no AI: the curated chain, in order, for your faction and class. Nothing in OneForAll? It falls back to Questie, and your AI app can look the rest up online.
+
+It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, in your AI app.
 
 Built with Claude (Dec 2026). Zero hand-written code.
 
@@ -17,6 +19,7 @@ Built with Claude (Dec 2026). Zero hand-written code.
 | Addon | Needed? | What Legwork uses it for |
 | --- | --- | --- |
 | [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data, read from your AddOns folder. Questie itself can stay switched off in game. Without it Legwork can't plan anything. |
+| **OneForAll** (by Smoergi) | Recommended | Its guides (dungeon keys, attunements, class quests, special quest chains) become Legwork plans with one press of **Guide me**. Without it, guides come from Questie's quest data. |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
 | [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away. Without it, Legwork asks the game for item stats at your next Sync. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
@@ -111,25 +114,25 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 - In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call, so you don't have to tell the AI to.
 - In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
-- **The arrow:** Legwork's own arrow (drag it anywhere; right-click it to skip to the next spot) points from where you stand and turns as you turn, with the distance in yards. For kill and loot steps it goes to the nearest camp, moves on to the next one when you get there, and drops an objective's camps once that objective is done. It hides in dungeons and says so when the stop is on another continent.
+- **The arrow:** Legwork's own arrow (drag it anywhere; right-click it to skip to the next spot) points from where you stand and turns as you turn, with the distance in yards. For kill and loot steps it goes to the nearest camp, moves on to the next one when you get there, and drops an objective's camps once that objective is done. It hides in dungeons and says so when the stop is on another continent. Every step has it: a step with no place of its own ("Reach level 30", a flight) points at the next step that has one, marked "Next:".
 - **Target key:** bind **Legwork: Target this step's NPC or mob** (Options > Keybindings > AddOns). It always looks for the step's own mob, even if you already have something else targeted, skips objectives you've finished, and says in chat when none is in range.
 - **Change or redo a plan:** tell your AI ("my plan is off, redo it from here", "skip the Timbermaw part"). It sees where you are and rebuilds the plan; there's no replan button in game.
-- **Up next:** a plan never ends on a dead end. When a plan is nearly done, the connector lines up a short next plan from where you stand (quests to hand in, quests in your log, a few to pick up nearby), with no AI. At **Done** the card offers it: click to start, no loading screen. A plan you asked your AI for that's waiting behind the current one starts by itself. **Line up next** on the Plans tab makes one any time.
-- **Side questions don't replace your plan.** Ask "where does X drop?" halfway through a plan and the answer waits on the Plans tab until your plan is done. A new goal you ask for still replaces it.
+- **Guide me (in game):** on the **Guide** tab, type what you want ("Onyxia attunement", "scholo key", "Deadwood of the North") and press Enter, or type `/lw guide Onyxia attunement`. With your AI app open, the connector builds it from OneForAll first, then Questie, with no AI, and it's on your card after one loading screen. If neither knows it, the tab says so: ask your AI app, which can search online. A plan you asked for that's waiting behind the current one starts by itself when that one is done.
+- **Side questions don't replace your plan.** Ask "where does X drop?" halfway through a plan and the answer waits on the Guide tab until your plan is done. A new goal you ask for still replaces it.
 - **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Ask**, **Plans**, **Gear**, **Dungeon**, **Gold** and **Settings**.
+- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Guide** (your plans and the Guide me box), **Ask** and **Settings**.
 - **Ask from the game:** type a question on the **Ask** tab and press Enter. While your AI app is open on the same computer, it goes out with one loading screen, the connector answers it by itself, and Legwork loads the reply about a minute later (one more loading screen). In a dungeon or a fight it waits, and goes out by itself once you're out. When nothing on the computer can answer, it's saved with no loading screen at all. See [Answers without leaving the game](#answers-without-leaving-the-game).
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, "Fly to Winterspring" points at the nearest flight master and ticks once you take off, "Set your Hearthstone to Everlook" ticks when it's set, and "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it).
+- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, "Fly to Winterspring" points at the nearest flight master and ticks once you take off, "Set your Hearthstone to Everlook" ticks when it's set, and "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it). "Sell your junk", "Repair" and "Buy food" steps point at the nearest vendor and tick when you close the vendor; "Buy 200 Jagged Arrow" ticks when they're in your bags; "Train new skills" points at your class trainer and ticks when you close the trainer. Plans saved by older versions tick the same way.
 - **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
 - **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
-- In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you.
+- In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. In any AI app, "guide me to the Onyxia attunement" uses the same OneForAll guide as the game.
 
 ### Answers without leaving the game
 
 The game can't talk to your AI app, and no AI app lets a connector start a chat by itself. So the connector, which runs inside your AI app, watches for what you ask in the Legwork window and answers it on its own:
 
-- **Gear, Gold and Dungeon tabs fill themselves.** Each time the game saves (Sync, a reload, logout), the connector works out Gear, Gold and the last dungeon you looked at, with no AI and no button, so the tabs are ready when you open them. **Refresh** on a tab gets a new answer straight away (one loading screen there and back).
+- **Guide me needs no AI.** The connector reads OneForAll's guide (or Questie's quest data) and saves the plan by itself, so it works without Claude Code or an API key, as long as your AI app is open.
 - **Typed questions and Next goal** go to Claude through one of these, the first one it finds:
   1. **Claude Code** on the same computer, signed in with your Claude plan. This costs nothing beyond your plan. It runs with only Legwork's tools: no shell, no files;
   2. an Anthropic API key in the extension's settings, for players without a Claude plan. It's billed per question to your Anthropic Console account (a few cents each);
@@ -139,7 +142,7 @@ The game can't talk to your AI app, and no AI app lets a connector start a chat 
 - **The game knows whether anyone is answering.** The connector writes a heartbeat into the inbox every minute while your AI app is open, and says so when it closes. Legwork only reloads when something will answer: with the app closed, a question is saved and goes out the next time the game saves with the app open. The card says which: "Question sent", "Goes out with your next reload" or "Saved for when Claude is open".
 - **Several questions in a row** don't each cost a reload: Legwork waits for every question that went out before it loads the answers, and never reloads during a dungeon run (a question asked inside goes out by itself when you leave).
 - **Follow-ups make sense.** Each answer gets your last three questions and replies, and the plan on your card, so "and after that?" works.
-- Nothing set up? The Ask tab shows the setup steps instead of a question box, and the window opens on Plans.
+- Nothing set up? The Ask tab shows the setup steps instead of a question box, and the window opens on the Guide tab.
 - Turn either part off on the Settings tab: **Answer what I ask in game** and **Load replies by themselves**. `LEGWORK_ANSWER_WITH=api|claude|app|off` picks one way for non-Claude setups.
 
 #### One-time setup (about 5 minutes)
@@ -154,7 +157,7 @@ Your AI app has to be open (Claude desktop keeps its extensions running while it
 
 ### Gear upgrades
 
-Ask "what gear upgrades can I get?" (or press **Find upgrades** on the Gear tab). It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
+Ask your AI app "what gear upgrades can I get?". It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Save them as a plan and each one ticks when it's in your bags or on you.
 
 - **Role:** worked out from your class and where your talent points are. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Caster).
 - **Item stats** come from the game itself (Legwork looks up the items your AI asks about, a few at a time) or from Polestar if you have it. The first time, without Polestar, the list fills in after one more Sync.
@@ -162,7 +165,7 @@ Ask "what gear upgrades can I get?" (or press **Find upgrades** on the Gear tab)
 
 ### Dungeon brief and route
 
-Ask "brief me on Scarlet Monastery" (or type the dungeon on the Dungeon tab and press **Get brief**). You get:
+Ask your AI app "brief me on Scarlet Monastery". You get:
 
 - whether your level fits, and the dungeon quests to pick up first (with their chains);
 - the route inside as the bosses in order, with each quest objective placed right after the boss it needs;
@@ -173,7 +176,7 @@ Inside the dungeon each boss step ticks itself when that boss dies. Addons get n
 
 ### Gold, farming and professions
 
-Ask "how should I make gold?" (or the Gold tab). From your own **Auctionator** prices it lists:
+Ask your AI app "how should I make gold?". From your own **Auctionator** prices it lists:
 
 - **Sell:** items in your bags worth more at the auction house than at a vendor (and flags thin markets);
 - **Gather:** the best nodes for your Mining or Herbalism skill, the zone with the most of them, and gold per hour, saved as a route with the arrow on the thickest spot;
@@ -290,6 +293,8 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 MIT. Quest data is not included: Legwork reads your own Questie install at runtime.
 
 ## Changelog
+
+- **0.14.0** (19 Dec 2026), rebuilt around OneForAll after playtesting: one way in, **Guide me**. Type a goal on the Guide tab (or `/lw guide <goal>`, or ask your AI app) and the connector builds the steps from OneForAll's guides (dungeon keys, attunements, class quests, special chains), then Questie, with no AI; if neither knows it, your AI app searches online. The Gear, Gold and Dungeon tabs and Up next are gone from the game (your AI app still answers those). Sell, buy, repair and train steps point at the nearest vendor or your class trainer and tick when you close its window; flight steps tick the moment you take off, including plain "Fly to" steps in plans saved by older versions; the arrow shows on every step, pointing at the next place when a step has none.
 
 - **0.13.1** (19 Dec 2026): in-game answers work inside Claude desktop on Windows (issue #2). Claude Code used to start a second copy of the connector, which needs a real Node; inside Claude desktop there isn't one, so Claude Code ran with no Legwork tools and its "no tools" message was saved as the answer. Now Claude Code connects back to the connector that's already running, over 127.0.0.1 with a one-run token, so no Node is needed. A run that never reaches the tools counts as a failure (tried again, then the game says why), and `doctor` with `test_answers` runs Claude Code once to prove it works.
 - **0.13.0** (19 Dec 2026), from playtest feedback: TomTom is gone; Legwork's own arrow and the game's map pin do everything. "Fly to X" steps point at the nearest flight master and tick once you're in the air. "Delete <item>" steps (guides do this for quest items) tick when it's gone, and the target button picks the item up for you to drop (the game confirms; Legwork never deletes anything). Typed questions go through Claude Code first, on your Claude plan at no extra cost; an API key is only for players without one. Until something can answer, the Ask tab shows the setup steps instead of a question box, and the window opens on Plans. Claude Code installed while the app runs is picked up within a minute.

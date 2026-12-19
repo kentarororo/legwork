@@ -18,12 +18,14 @@ const skip = real ? false : 'set LEGWORK_TEST_WOW to run against real Questie da
 const here = path.dirname(new URL(import.meta.url).pathname);
 
 // A throwaway game folder: real QuestieDB linked in, a made-up level 54 Horde hunter snapshot.
-function sandbox(extra = '') {
+function sandbox(extra = '', opts = {}) {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-live-'));
   const addons = path.join(game, 'Interface', 'AddOns');
   fs.mkdirSync(addons, { recursive: true });
   fs.symlinkSync(path.join(findGameDir(real, { defaults: [] }), 'Interface', 'AddOns', 'QuestieDB'), path.join(addons, 'QuestieDB'));
   fs.cpSync(path.join(here, '..', '..', 'addon', 'Legwork'), path.join(addons, 'Legwork'), { recursive: true });
+  // OneForAll (GPL-3) is never in this repo: tests link the tester's own copy when LEGWORK_TEST_OFA points at it.
+  if (opts.ofa && process.env.LEGWORK_TEST_OFA) fs.symlinkSync(process.env.LEGWORK_TEST_OFA, path.join(addons, 'OneForAll'));
   const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables');
   fs.mkdirSync(sv, { recursive: true });
   fs.writeFileSync(path.join(sv, 'Legwork.lua'), `LegworkDB = {
@@ -83,7 +85,7 @@ test('Blackmaw Hold prep at level 54, saved, replanned and restored', { skip, ti
 });
 
 // 0.5.0: gear upgrades, gold plan and dungeon brief through the server, and the reports the window shows.
-test('Gear, gold and dungeon tools write window reports', { skip, timeout: 120000 }, async () => {
+test('Gear, gold and dungeon tools still answer in Claude; an old Gear tab ask is not listed', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
   // A level 30 troll hunter wearing a few low pieces, with tailoring recipes, loot records and asks.
@@ -109,13 +111,11 @@ test('Gear, gold and dungeon tools write window reports', { skip, timeout: 12000
   const { client, call } = await connect(game);
   try {
     const ch = await call('get_character');
-    assert.ok(ch.askedInGame?.[0].startsWith('gear'), 'the in-game ask is listed');
+    assert.equal(ch.askedInGame, undefined, 'asks from the old Gear tab are left alone');
     const g = await call('gear_upgrades', {});
     assert.match(g.role, /ranged/);
     if (pole) { assert.ok(g.upgrades.length > 3, 'Polestar stats give a list'); assert.ok(g.draft_id); }
     else assert.ok(g.waitingForStats, 'without stats the items go to the game to look up');
-    const again = await call('get_character');
-    assert.equal(again.askedInGame, undefined, 'answered asks drop off');
     const gold = await call('gold_plan', {});
     assert.match(gold.prices, /today/);
     assert.equal(gold.sell[0].name, 'Linen Cloth');
@@ -247,12 +247,12 @@ test('The connector installs the matching addon and never touches the inbox', as
   fs.rmSync(game, { recursive: true, force: true }); fs.rmSync(bundle, { recursive: true, force: true });
 });
 
-test('A question typed in game is answered by itself through Claude Code, and the Gear button fills its tab', { skip, timeout: 120000 }, async () => {
+test('A question typed in game is answered by itself through Claude Code', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
   const t = Math.floor(Date.now() / 1000) - 20;
   fs.writeFileSync(sv, fs.readFileSync(sv, 'utf8').replace('["lastChar"] = "Hunter-Realm",',
-    `["lastChar"] = "Hunter-Realm",\n  ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${t}, ["text"] = "What now?" } }, ["gear"] = { ["t"] = ${t} } } },`));
+    `["lastChar"] = "Hunter-Realm",\n  ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${t}, ["text"] = "What now?" } } } },`));
   const log = path.join(game, 'fake-claude.json');
   const client = new Client({ name: 'Claude', version: '1' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')],
@@ -264,10 +264,9 @@ test('A question typed in game is answered by itself through Claude Code, and th
     for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 500));
       inbox = readInbox(p).inbox;
-      if (inbox.answers?.['Hunter-Realm']?.length && inbox.reports?.['Hunter-Realm']?.gear) break;
+      if (inbox.answers?.['Hunter-Realm']?.length) break;
     }
     assert.equal(inbox.legwork.auto.via, 'Claude Code', 'the game is told questions get answered by themselves');
-    assert.ok(inbox.reports['Hunter-Realm'].gear.t >= t, 'Gear tab filled with no AI');
     const a = inbox.answers['Hunter-Realm'][0];
     assert.equal(a.qt, t);
     assert.match(a.a, /^From where you are: /);
@@ -320,22 +319,14 @@ test('0.11: faction-right goals, attunement names, dungeon short names, guide pl
   } finally { await client.close(); }
 });
 
-test('0.12: Up next is built from where the player stands, and side plans wait', { skip, timeout: 120000 }, async () => {
+test('0.12: the heartbeat says when something answers, and side plans wait', { skip, timeout: 120000 }, async () => {
   const game = sandbox();
   const { client, call } = await connect(game);
   try {
-    const r = await call('up_next', {});
-    assert.match(r.saved, /^Up next: /);
     // Heartbeat: while the app is open the inbox says so, so the game knows something will answer.
     await new Promise(r => setTimeout(r, 2500)); // the watcher starts 1.5 s after the app connects
     const alive = readInbox(paths(game)).inbox.legwork;
     assert.ok(alive.alive > Date.now() / 1000 - 60 && alive.auto, 'alive and answering');
-    assert.ok(r.steps >= 2, 'at least one quest to pick up and do');
-    const { inbox } = readInbox(paths(game));
-    const un = inbox.plans['Hunter-Realm'].find(p => p.id === 'up-next');
-    assert.equal(un.switch, false, 'it waits behind the plan on the card');
-    assert.equal(un.auto, true);
-    assert.equal(un.src.kind, 'list', 'replan can rebuild it');
     // A plan saved as a side plan keeps the flag; a normal one doesn't carry it.
     await call('plan_from_quests', { goal: 'Side job', items: [{ text: 'Buy arrows' }], switch: false });
     await call('plan_from_quests', { goal: 'Main job', items: [{ text: 'Sell junk' }] });
@@ -352,4 +343,57 @@ test('0.12: Up next is built from where the player stands, and side plans wait',
   await new Promise(r => setTimeout(r, 800));
   const bye = readInbox(paths(game)).inbox.legwork;
   assert.ok(bye.closed && !bye.auto, JSON.stringify(bye));
+});
+
+const ofaSkip = real && process.env.LEGWORK_TEST_OFA ? false : 'set LEGWORK_TEST_WOW and LEGWORK_TEST_OFA (a OneForAll folder) to run';
+test('guide: OneForAll first, then Questie, else found false with what to do next', { skip: ofaSkip, timeout: 120000 }, async () => {
+  const game = sandbox('', { ofa: true });
+  const { client, call } = await connect(game);
+  try {
+    const ony = await call('guide', { goal: 'Onyxia attunement' });
+    assert.match(ony.source, /^OneForAll /, 'the attunement comes from OneForAll');
+    assert.match(ony.saved, /Drakefire Amulet/);
+    assert.ok(ony.steps >= 8, `a real chain (${ony.steps} steps)`);
+    assert.ok(!ony.firstSteps.some(t => /Dragonkin Menace|Helendis/.test(t)), 'no Alliance steps for a Horde character');
+    const inbox = readInbox(paths(game)).inbox;
+    const plan = inbox.plans['Hunter-Realm'].find(p => p.goal === ony.saved);
+    assert.ok(plan.steps.some(st => st.done.t === 'item' && st.done.id === 16309), 'ticks when the amulet is in the bags');
+    assert.ok(plan.steps.filter(st => st.tg).length >= 3, 'quest steps get targets');
+
+    const key = await call('guide', { goal: 'how do i get the scholo key' });
+    assert.match(key.saved, /Skeleton Key/, 'everyday names work');
+
+    const hunter = await call('guide', { goal: "Rhok'delar" });
+    assert.match(hunter.saved, /Rhok'delar/, 'class quests for this character\'s class');
+
+    const q = await call('guide', { goal: 'Deadwood of the North' });
+    assert.match(q.source, /^(OneForAll|Questie) /, 'a plain quest still works');
+
+    const none = await call('guide', { goal: 'zzqx nothing like this' });
+    assert.equal(none.found, false);
+    assert.match(none.next, /Search the web/);
+    assert.ok(none.oneForAllGuides.some(t => /Skeleton Key/.test(t)), 'lists what OneForAll can guide');
+  } finally { await client.close(); }
+});
+
+test('0.14: sell, buy, repair and train steps tick by themselves and point at the nearest vendor or trainer', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    // The sandbox has no world map data, so "nearest" means on the same map as the step before.
+    const r = await call('plan_from_quests', { goal: 'Town stop', items: [
+      { text: 'Go to Orgrimmar', wp: { m: 1454, x: 0.5, y: 0.5 } }, { text: 'Sell your junk' }, { text: 'Buy 200 Jagged Arrow' }, { text: 'Repair your gear' }, { text: 'Train new skills' }, { text: 'Talk to Marshal Bluewall' },
+    ] });
+    assert.equal(r.steps, 6);
+    const plan = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(p => p.goal === 'Town stop');
+    const [, sell, buy, repair, train, talk] = plan.steps;
+    assert.deepEqual(sell.done, { t: 'visit', w: 'merchant' });
+    assert.equal(sell.wp?.m, 1454, 'the arrow goes to a vendor in Orgrimmar');
+    assert.equal(buy.done.t, 'item'); assert.equal(buy.done.n, 200, 'buying ticks when the arrows are in the bags');
+    assert.deepEqual(repair.done, { t: 'visit', w: 'merchant' });
+    assert.ok(repair.wp, 'the arrow goes to someone who repairs');
+    assert.deepEqual(train.done, { t: 'visit', w: 'trainer' });
+    assert.match(train.wp?.title || '', /Hunter Trainer/, 'the class trainer, not any trainer');
+    assert.equal(talk.done.t, 'manual');
+  } finally { await client.close(); }
 });
