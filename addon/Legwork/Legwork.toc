@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Legwork
-## Notes: Ask your AI where to go next, what to wear, how to make gold and how to run a dungeon; the plan shows here as a checklist. Needs QuestieDB (comes with Questie). Optional: Auctionator (prices), Polestar (item stats), RestedXP (flight times).
+## Notes: Guides on a tracker card with an arrow: steps from OneForAll and Questie, or from your AI app. Ticks itself as you play. Needs QuestieDB (comes with Questie).
 ## Author: The Legwork authors (built with Claude)
 ## X-License: GPL-3.0-only
-## Version: 0.14.0
+## Version: 0.14.1
 ## SavedVariables: LegworkDB
 ## OptionalDeps: Legwork_Inbox, Auctionator, Polestar
 ## IconTexture: Interface\Icons\INV_Misc_Map_01

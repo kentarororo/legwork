@@ -8,7 +8,13 @@ Type a goal on the **Guide** tab in game ("Onyxia attunement", "Scholomance key"
 
 It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, in your AI app.
 
-Built with Claude (Dec 2026). Zero hand-written code.
+Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI: they come straight from OneForAll and Questie data.
+
+Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of Polestar, OneForAll or Questie.
+
+> **Privacy.** Legwork sends nothing anywhere by itself. But when your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. The only thing Legwork fetches is its own version number from GitHub, once a day.
+
+> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. The target button works because you press it, and the game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
 
 ![How it works](docs/img/how.png)
 
@@ -21,7 +27,7 @@ Built with Claude (Dec 2026). Zero hand-written code.
 | [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data, read from your AddOns folder. Questie itself can stay switched off in game. Without it Legwork can't plan anything. |
 | **OneForAll** (by Smoergi) | Recommended | Its guides (dungeon keys, attunements, class quests, special quest chains) become Legwork plans with one press of **Guide me**. Without it, guides come from Questie's quest data. |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
-| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away. Without it, Legwork asks the game for item stats at your next Sync. |
+| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats and drop chances from its item database, so gear upgrades are complete straight away (without it, Legwork asks the game at your next Sync). Legwork works alongside Polestar's own guides: while you follow one of them, Polestar's arrow leads. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
 | [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
 
@@ -47,6 +53,7 @@ Unzip `Legwork-addon.zip`. Move the `Legwork` folder into your Forever AddOns fo
    No Extensions row? Go to **Settings > Desktop app** and click **Manage** next to **Extensions**.
 2. **Drag `legwork.mcpb` from your Downloads folder onto that page.**
 3. Click **Install**, then confirm.
+4. The first time Claude uses a Legwork tool it asks for permission: choose **Always allow**, so it doesn't ask on every step.
 
 > **Windows: don't double-click the file.** Windows usually doesn't know to open `.mcpb` files with Claude, so nothing happens. Drag it onto the Extensions page instead. If your browser saved it as `legwork.mcpb.zip`, rename it to `legwork.mcpb` first.
 
@@ -116,44 +123,19 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 - In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
 - **The arrow:** Legwork's own arrow (drag it anywhere; right-click it to skip to the next spot) points from where you stand and turns as you turn, with the distance in yards. For kill and loot steps it goes to the nearest camp, moves on to the next one when you get there, and drops an objective's camps once that objective is done. It hides in dungeons and says so when the stop is on another continent. Every step has it: a step with no place of its own ("Reach level 30", a flight) points at the next step that has one, marked "Next:".
 - **Target key:** bind **Legwork: Target this step's NPC or mob** (Options > Keybindings > AddOns). It always looks for the step's own mob, even if you already have something else targeted, skips objectives you've finished, and says in chat when none is in range.
+- **Guides keep working with Claude closed.** The card, the checklist ticking itself, the arrow and the target button all run in the game. Your AI app only needs to be open to make a new plan (Guide me included).
 - **Change or redo a plan:** tell your AI ("my plan is off, redo it from here", "skip the Timbermaw part"). It sees where you are and rebuilds the plan; there's no replan button in game.
-- **Guide me (in game):** on the **Guide** tab, type what you want ("Onyxia attunement", "scholo key", "Deadwood of the North") and press Enter, or type `/lw guide Onyxia attunement`. With your AI app open, the connector builds it from OneForAll first, then Questie, with no AI, and it's on your card after one loading screen. If neither knows it, the tab says so: ask your AI app, which can search online. A plan you asked for that's waiting behind the current one starts by itself when that one is done.
+- **Guide me (in game):** on the **Guide** tab, type what you want ("Onyxia attunement", "scholo key", "Deadwood of the North") and press Enter, or type `/lw guide Onyxia attunement`. That saves it with one loading screen. With your AI app open, the connector builds the guide from OneForAll first, then Questie, with no AI; press **Sync** a few seconds later and it's on your card. If neither knows it, the tab says so: ask your AI app, which can search online. In a dungeon or a fight it's saved without a loading screen; press Sync once you're out. A plan you asked for that's waiting behind the current one starts by itself when that one is done.
 - **Side questions don't replace your plan.** Ask "where does X drop?" halfway through a plan and the answer waits on the Guide tab until your plan is done. A new goal you ask for still replaces it.
 - **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Guide** (your plans and the Guide me box), **Ask** and **Settings**.
-- **Ask from the game:** type a question on the **Ask** tab and press Enter. While your AI app is open on the same computer, it goes out with one loading screen, the connector answers it by itself, and Legwork loads the reply about a minute later (one more loading screen). In a dungeon or a fight it waits, and goes out by itself once you're out. When nothing on the computer can answer, it's saved with no loading screen at all. See [Answers without leaving the game](#answers-without-leaving-the-game).
+- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Guide** (your plans and the Guide me box) and **Settings**.
+- **Questions go to your AI app.** Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear should I chase?", "where does this drop?"), then press **Sync** in game to load any plan it saved.
+- **With Polestar installed:** while you follow one of Polestar's guides that you started after your Legwork plan, Polestar's arrow leads and Legwork's arrow and map pin step aside, so two arrows never point different ways. Pick your Legwork plan again and its arrow comes back.
 - `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, "Fly to Winterspring" points at the nearest flight master and ticks once you take off, "Set your Hearthstone to Everlook" ticks when it's set, and "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it). "Sell your junk", "Repair" and "Buy food" steps point at the nearest vendor and tick when you close the vendor; "Buy 200 Jagged Arrow" ticks when they're in your bags; "Train new skills" points at your class trainer and ticks when you close the trainer. Plans saved by older versions tick the same way.
+- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, "Fly to Winterspring" points at the nearest flight master and ticks once you take off, "Set your Hearthstone to Everlook" ticks when it's set, and "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it). "Sell your junk", "Repair" and "Buy food" steps point at the nearest vendor and tick when you open a vendor there (any vendor, when the plan only guessed the nearest one); "Buy 200 Jagged Arrow" ticks when they're in your bags; "Train new skills" points at your class trainer and ticks when you open the trainer. One flight ticks one flight step. Plans saved by older versions tick the same way.
 - **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
 - **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
 - In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. In any AI app, "guide me to the Onyxia attunement" uses the same OneForAll guide as the game.
-
-### Answers without leaving the game
-
-The game can't talk to your AI app, and no AI app lets a connector start a chat by itself. So the connector, which runs inside your AI app, watches for what you ask in the Legwork window and answers it on its own:
-
-- **Guide me needs no AI.** The connector reads OneForAll's guide (or Questie's quest data) and saves the plan by itself, so it works without Claude Code or an API key, as long as your AI app is open.
-- **Typed questions and Next goal** go to Claude through one of these, the first one it finds:
-  1. **Claude Code** on the same computer, signed in with your Claude plan. This costs nothing beyond your plan. It runs with only Legwork's tools: no shell, no files;
-  2. an Anthropic API key in the extension's settings, for players without a Claude plan. It's billed per question to your Anthropic Console account (a few cents each);
-  3. the AI app itself, if it supports MCP sampling (VS Code does; Claude desktop doesn't yet).
-
-  Claude starts from where you stand, answers, saves a plan when the answer is a route, and sends the short reply to the game. Most answers take 30 to 90 seconds.
-- **The game knows whether anyone is answering.** The connector writes a heartbeat into the inbox every minute while your AI app is open, and says so when it closes. Legwork only reloads when something will answer: with the app closed, a question is saved and goes out the next time the game saves with the app open. The card says which: "Question sent", "Goes out with your next reload" or "Saved for when Claude is open".
-- **Several questions in a row** don't each cost a reload: Legwork waits for every question that went out before it loads the answers, and never reloads during a dungeon run (a question asked inside goes out by itself when you leave).
-- **Follow-ups make sense.** Each answer gets your last three questions and replies, and the plan on your card, so "and after that?" works.
-- Nothing set up? The Ask tab shows the setup steps instead of a question box, and the window opens on the Guide tab.
-- Turn either part off on the Settings tab: **Answer what I ask in game** and **Load replies by themselves**. `LEGWORK_ANSWER_WITH=api|claude|app|off` picks one way for non-Claude setups.
-
-#### One-time setup (about 5 minutes)
-
-1. Install Claude Code. Mac: open Terminal and run `curl -fsSL https://claude.ai/install.sh | bash`. Windows: open PowerShell and run `irm https://claude.ai/install.ps1 | iex`. Full steps: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup).
-2. In the same window, type `claude` and sign in with your Claude account (the one your plan is on). Then close it.
-3. In game, press **Sync**. Legwork finds Claude Code by itself within a minute; there's no need to restart the Claude app. The Ask tab gets its question box back.
-
-No Claude plan? Create a key at [console.anthropic.com](https://console.anthropic.com), then in Claude desktop open Settings, Extensions, Legwork, Configure, and paste it into **Anthropic API key**. Each question is billed to that account.
-
-Your AI app has to be open (Claude desktop keeps its extensions running while it's open). Questions asked while it was closed are answered when it next starts, up to six hours later.
 
 ### Gear upgrades
 
@@ -211,13 +193,13 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 ### Updates and missing addons
 
 - **Missing addons:** at login Legwork warns in chat if QuestieDB is missing; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
-- **Updates install themselves (from 0.10.0):** once a day the connector looks on GitHub for a newer Legwork. When there is one, it downloads that version's `legwork.mcpb` (the same file as the manual download), checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), and unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows). The next time your AI app starts the extension, the new version runs and puts its matching addon in your game folder; restart the game once and Legwork says so at login. If a new version fails to start twice, the one you installed runs again. Turn it off with **Update Legwork by itself** in Settings (that also stops the daily check) or `LEGWORK_NO_SELF_UPDATE=1`. Versions before 0.10.0 can't update themselves: install the `.mcpb` by hand once.
-- **Addon updates come with the connector:** from 0.8.0 the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; Legwork says so at login. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
+- **New versions:** once a day the connector asks GitHub for Legwork's newest version number, and Legwork tells you in game when there's a newer one. From 0.14.1 it only tells you: download the new `legwork.mcpb` and drag it onto Claude's Extensions page as before. Switch on **Download updates by itself** in Settings and the connector downloads it for you instead, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json), unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows) and runs it the next time your AI app starts; if a new version fails to start twice, the one you installed runs again. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
+- **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the card says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, the login warnings, answering by itself, loading replies by themselves and the minimap button. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the card, the arrow, the target button and its heads-up, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, boss ticking, the play log, combat logging in instances, the update check, downloading updates by itself (off unless you switch it on), the login warnings and the minimap button. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -229,7 +211,7 @@ Legwork adds travel steps only where they beat going over land: **"Fly from Cros
 
 ### Target button
 
-A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them; mobs to kill also get a skull. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
+A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them. Mobs to kill also get a skull when you're solo or leading the group; in a party it only marks a mob nobody has marked yet, and in a raid it leaves marks to the leader and assists. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
 
 **Mobs with several camps:** the arrow goes to the nearest spot where they spawn, and when you get there it moves on to the next one you haven't checked. The step says when it's a rare or a patrol.
 
@@ -249,7 +231,9 @@ Addons can't use the internet or read files while the game runs, so Legwork uses
 
 The planner follows prerequisite chains, starts the route where you stand and keeps each zone together, uses the flight points you know, puts quests you can't take yet in a "Come back at level N" leg, folds finished quests whose hand-in is on the way into the route, uses Questie's drop rates and its per-faction corrections, and leaves out quests your reputation still blocks.
 
-Everything stays on your computer. The only thing the extension fetches is Legwork's own version number from GitHub, once a day, to tell you about updates; nothing about you is sent, and **Settings > Check for Legwork updates** (or `LEGWORK_NO_UPDATE_CHECK=1`) turns it off.
+Legwork sends nothing anywhere by itself; the only thing it fetches is its own version number from GitHub, once a day (**Settings > Tell me when a new Legwork is out** or `LEGWORK_NO_UPDATE_CHECK=1` turns that off). What your AI app sees, it sends to its AI provider: see the privacy note at the top.
+
+OneForAll's guides are read from your own install in a locked-down Lua sandbox: only plain table code runs (no files, no programs, no network), and a file that runs too long is stopped.
 
 ## What's here
 
@@ -285,7 +269,6 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 - Gear stat weights are levelling defaults per role; set bonuses, enchants and procs aren't counted.
 - Gold per hour is an estimate from node counts and your prices until Legwork has seen you gather or farm for a while.
 - Rotation review hasn't been checked against a real Forever combat log yet; the line layouts come from Classic's documented format. Without Advanced Combat Logging the log has no energy, rage or mana numbers, so waiting for resources can't be split from idle time (the review says so). Energy regeneration is taken as 10 a second. Moving still counts as idle.
-- Loading a reply by itself uses the game's reload, which hasn't been tried on the Forever client yet; if it doesn't fire, press Sync.
 - Boss order for the newest Forever dungeons (Blackmaw Hold and others not in the client tables ForeverDB lists) is a guess from quest targets.
 
 ## License
@@ -294,6 +277,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.14.1** (19 Dec 2026), from a ten-reviewer audit: Legwork no longer answers questions inside the game. The Ask tab, the timed reloads (the game only reloads from a click, so they never fired), the heartbeat, the Claude Code runner and the API key are gone; ask your AI app, then press Sync. Guide me stays and needs no AI. Ticking fixes: vendor and trainer steps tick when you open the window, for the step on your card only; one flight ticks one flight step; boss steps tick on the game's encounter events instead of the combat log, which Forever blocks for addons. The target button's macro stays under 255 characters and marks with the game's own /tm (solo or leading: skull; in a party: only an unmarked mob; in a raid: none unless you lead or assist). Quest state is read by quest ID; hidden positions count as unknown. OneForAll's files run in a locked-down sandbox, and Guide me understands more names ("dm key", "dalaran sewer key"), follows one race's chain for class quests, keeps OneForAll's notes and adds "Reach level N" steps. Updates are notify-only unless you switch on downloading. With Polestar, its arrow leads while you follow one of its guides. Licence changed to GPL-3.0-only.
 - **0.14.0** (19 Dec 2026), rebuilt around OneForAll after playtesting: one way in, **Guide me**. Type a goal on the Guide tab (or `/lw guide <goal>`, or ask your AI app) and the connector builds the steps from OneForAll's guides (dungeon keys, attunements, class quests, special chains), then Questie, with no AI; if neither knows it, your AI app searches online. The Gear, Gold and Dungeon tabs and Up next are gone from the game (your AI app still answers those). Sell, buy, repair and train steps point at the nearest vendor or your class trainer and tick when you close its window; flight steps tick the moment you take off, including plain "Fly to" steps in plans saved by older versions; the arrow shows on every step, pointing at the next place when a step has none.
 
 - **0.13.1** (19 Dec 2026): in-game answers work inside Claude desktop on Windows (issue #2). Claude Code used to start a second copy of the connector, which needs a real Node; inside Claude desktop there isn't one, so Claude Code ran with no Legwork tools and its "no tools" message was saved as the answer. Now Claude Code connects back to the connector that's already running, over 127.0.0.1 with a one-run token, so no Node is needed. A run that never reaches the tools counts as a failure (tried again, then the game says why), and `doctor` with `test_answers` runs Claude Code once to prove it works.
