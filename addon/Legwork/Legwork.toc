@@ -5,7 +5,7 @@
 ## X-License: GPL-3.0-only
 ## Version: 0.14.0
 ## SavedVariables: LegworkDB
-## OptionalDeps: Legwork_Inbox, Auctionator
+## OptionalDeps: Legwork_Inbox, Auctionator, Polestar
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 
 Compat.lua

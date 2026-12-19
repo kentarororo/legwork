@@ -50,8 +50,18 @@ function P.Active()
 end
 
 function P.SetActive(planId)
-  db().active[C.CharKey()] = planId
+  local d = db()
+  d.active[C.CharKey()] = planId
+  d.activeAt = d.activeAt or {}
+  d.activeAt[C.CharKey()] = time()
   P.activeStep = nil
+end
+
+-- When the plan on the card became the one you follow: picked, or saved (whichever is later).
+function P.ActiveSince()
+  local d, plan = db(), P.Active()
+  if not plan then return nil end
+  return math.max((d.activeAt or {})[C.CharKey()] or 0, plan.created or 0)
 end
 
 function P.Cycle(dir)
@@ -446,6 +456,7 @@ function P.PointAt(step)
   step = P.ArrowStep(step)
   if ns.Arrow then ns.Arrow.Set(step) end
   if ns.Settings and not ns.Settings.On("arrow") then return false end
+  if ns.PolestarLeads and ns.PolestarLeads() then return false end -- Polestar's guide has the map pin
   local wp = step and step.wp
   if not (wp and wp.m and wp.x and wp.y) then return false end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(wp.m) then

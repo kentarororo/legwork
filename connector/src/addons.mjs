@@ -17,6 +17,13 @@ export function addonStatus(addonsDir) {
   return OPTIONAL.map(a => ({ ...a, installed: fs.existsSync(path.join(addonsDir, a.folder)) }));
 }
 
+// Polestar the guide addon itself (its .toc), with its version: Legwork hands guides to it from 0.15.
+export function polestarStatus(addonsDir) {
+  let toc; try { toc = fs.readFileSync(path.join(addonsDir, 'Polestar', 'Polestar.toc'), 'utf8'); } catch { return null; }
+  const version = (/^##\s*Version:\s*(.+)$/m.exec(toc) || [])[1]?.trim() || '?';
+  return { version };
+}
+
 // ---------- Auctionator ----------
 // AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, ["<realm> <faction>"] = "<CBOR as a Lua string>" }.
 // Each entry: { m = newest lowest price, h = { [day] = high }, l = { [day] = low }, a = { [day] = seen } },

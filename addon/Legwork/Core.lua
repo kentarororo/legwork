@@ -68,6 +68,7 @@ end
 local L = "|cffffd14dLegwork:|r "
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
+  { "OneForAll", "OneForAll", "hand-checked attunement, key and class quest guides for Guide me (the connector reads its files)" },
   { "Auctionator", "Auctionator", "auction prices for gold, farming and profession plans (do a Full Scan now and then)" },
   { "Polestar_ItemDB", "Polestar", "item stats, so gear upgrades are complete without a second Sync" },
   { "RXPGuides", "RestedXP", "real flight times for travel steps" },
@@ -84,10 +85,22 @@ function ns.CheckDeps(always)
   elseif always then
     out[#out + 1] = "QuestieDB " .. db .. ". Plans can be made" .. (db == "installed" and " (it's fine switched off)." or ".")
   end
+  -- Guide me without OneForAll only has Questie's chains: say so at login, once a week.
+  local week = math.floor(time() / (7 * 86400))
+  if not always and Set.On("deps") and C.AddonState("OneForAll") == "missing" and LegworkDB.ofaNote ~= week then
+    LegworkDB.ofaNote = week
+    out[#out + 1] = "Guide me works best with OneForAll installed (CurseForge): it adds hand-checked attunement, key and class quest guides."
+  end
   if always then
     for _, o in ipairs(OPTIONAL) do
       local st = C.AddonState(o[1])
       out[#out + 1] = ("%s: %s. Adds %s."):format(o[2], st == "missing" and "not installed (optional)" or "installed", o[3])
+    end
+    local ps = _G.Polestar
+    if C.AddonState("Polestar") ~= "missing" or ps then
+      out[#out + 1] = (ps and ps.API and ps.API.version == 1) and
+        "Polestar: API v1 found. While you follow one of its guides, its arrow leads and Legwork's hides." or
+        "Polestar: installed, but its API wasn't found (switched off, or a version Legwork doesn't know)."
     end
     local fight = false
     for _, n in ipairs(FIGHT) do if C.AddonState(n) ~= "missing" then fight = true end end
@@ -117,6 +130,40 @@ local function newer(a, b)
   for i = 1, 3 do if (pa[i] or 0) ~= (pb[i] or 0) then return (pa[i] or 0) > (pb[i] or 0) end end
   return false
 end
+-- ---------- Polestar ----------
+-- When Polestar (a full guide addon) is loaded and you started one of its guides after the Legwork
+-- plan on the card, Polestar's arrow leads and Legwork's stays hidden, so two arrows never point at
+-- different places. Read through Polestar's public API v1 only: GUIDE_CHANGED says which guide is
+-- active; the time it changed is kept, so a login that restores the same guide changes nothing.
+local function polestar()
+  local API = _G.Polestar and _G.Polestar.API
+  return API and API.version == 1 and type(_G.Polestar.On) == "function" and _G.Polestar or nil
+end
+function ns.PolestarGuide(guideId)
+  LegworkDB = type(LegworkDB) == "table" and LegworkDB or {}
+  local ps = LegworkDB.polestar or {}
+  if guideId ~= ps.guide then ps = { guide = guideId, t = guideId and time() or nil } end
+  LegworkDB.polestar = ps
+  if UI and UI.Refresh then pcall(UI.Refresh) end
+end
+function ns.PolestarLeads()
+  if not polestar() then return false end
+  local ps = type(LegworkDB) == "table" and LegworkDB.polestar
+  if not (ps and ps.guide and ps.t) then return false end
+  local since = P.ActiveSince()
+  return since == nil or ps.t > since
+end
+function ns.HookPolestar()
+  local ps = polestar()
+  if not ps or ns.polestarHooked then return ps ~= nil end
+  ns.polestarHooked = true
+  pcall(ps.On, "GUIDE_CHANGED", function(guideId) ns.PolestarGuide(type(guideId) == "string" and guideId or guideId and tostring(guideId) or nil) end)
+  return true
+end
+-- Hooked as soon as this file loads (Polestar loads first: it's an OptionalDep), so the guide Polestar
+-- restores at login reaches Legwork too.
+ns.HookPolestar()
+
 -- The connector put newer addon files in place: the game only loads them after a restart.
 function ns.Restart()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork

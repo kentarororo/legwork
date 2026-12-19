@@ -1014,5 +1014,58 @@ do
   check("no restart line when versions match", not n2.Restart())
 end
 
+-- 42. With Polestar: its arrow leads while you follow a Polestar guide started after the Legwork plan;
+-- a Legwork plan picked later takes the arrow back; a login restoring the same guide changes nothing.
+do
+  local handlers = {}
+  Polestar = { API = { version = 1 }, On = function(msg, fn) handlers[msg] = fn; return 1 end }
+  local inbox = { plans = { [KEY] = { plan("lw", 1000, { { id = "a", text = "Talk to Thork", wp = { m = 1413, x = 0.5, y = 0.5, title = "Thork" }, done = { t = "manual" } } }) } } }
+  local ns = boot(char({ now = 10200 }), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("polestar: hooked through its public API", handlers.GUIDE_CHANGED ~= nil)
+  check("polestar: no guide open, Legwork's arrow shows", not ns.PolestarLeads())
+  MOCK.now = 10300
+  handlers.GUIDE_CHANGED("polestar-guide-1")
+  check("polestar: a guide started after the plan leads", ns.PolestarLeads())
+  check("polestar: no Legwork map pin while it leads", ns.Plan.PointAt(ns.UI.CurrentStep()) == false)
+  -- A reload restores the same Polestar guide: still Polestar's.
+  local db = LegworkDB
+  MOCK.now = 10400
+  local h2 = {}
+  Polestar.On = function(msg, fn) h2[msg] = fn; return 1 end
+  local n2 = boot(char({ now = 10400 }), inbox, db)
+  n2.fire("PLAYER_LOGIN"); h2.GUIDE_CHANGED("polestar-guide-1"); RUN_TIMERS()
+  check("polestar: login restoring the same guide keeps it leading", n2.PolestarLeads())
+  -- The player picks the Legwork plan again: Legwork leads.
+  MOCK.now = 10500
+  n2.Plan.SetActive("lw")
+  check("polestar: picking the Legwork plan later takes the arrow back", not n2.PolestarLeads())
+  h2.GUIDE_CHANGED(nil)
+  check("polestar: guide closed", not n2.PolestarLeads())
+  Polestar = nil
+  check("without Polestar, Legwork's arrow always", not n2.PolestarLeads())
+end
+
+-- 43. /lw check: OneForAll and Polestar's API; a login note when OneForAll is missing, once a week.
+do
+  local st = char({ now = 10600 }); st.addons = { QuestieDB = "installed", OneForAll = "missing", Polestar = "loaded" }
+  Polestar = { API = { version = 1 }, On = function() return 1 end }
+  local ns = boot(st, { plans = {} }, {})
+  local lines = {}
+  print = function(m) lines[#lines + 1] = tostring(m) end
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local login = table.concat(lines, "\n"); lines = {}
+  ns.CheckDeps(false)
+  local again = table.concat(lines, "\n"); lines = {}
+  SlashCmdList.LEGWORK("check")
+  print = say
+  local all = table.concat(lines, "\n")
+  Polestar = nil
+  check("login: OneForAll note", login:find("works best with OneForAll", 1, true) ~= nil, login)
+  check("login: the note once a week", not again:find("OneForAll", 1, true))
+  check("/lw check: Polestar API found", all:find("Polestar: API v1 found", 1, true) ~= nil, all)
+  check("/lw check: OneForAll listed", all:find("OneForAll: not installed", 1, true) ~= nil)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -18,7 +18,7 @@ import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, markGood } from './src/selfupdate.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
-import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
+import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
@@ -882,7 +882,7 @@ server.registerTool('doctor', {
   description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
   inputSchema: {},
 }, wrap(async () => {
-  const r = { connector: VERSION, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
+  const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
   try {
     const s = ctx();
     r.gameFolder = s.game;
@@ -896,6 +896,15 @@ server.registerTool('doctor', {
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
     r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
+    // The guide sources, each found / loaded / failed.
+    const ofa = oneForAll(s);
+    r.oneForAll = s.ofaError ? `FAILED to read: ${s.ofaError}`
+      : !ofa ? 'not installed: Guide me then uses Questie only (OneForAll on CurseForge adds hand-checked attunement, key and class quest guides)'
+      : ofa.failed.length ? `loaded ${ofa.version}, but ${ofa.failed.length} file(s) failed: ${ofa.failed.join(', ')}`
+      : `loaded ${ofa.version}: ${guideList(ofa, { faction: 'Horde', classFile: '' }, s.db).length}+ guides`;
+    r.questie = r.questieData.startsWith('ok') ? `loaded (${r.questieData.slice(4)})` : r.questieData;
+    const ps = polestarStatus(s.addonsDir);
+    r.polestar = ps ? `installed ${ps.version}: while you follow one of its guides, its arrow leads and Legwork's hides (in game, /lw check says whether its API was found)` : 'not installed';
     try {
       const ch = loadCharacter(s.game);
       const f = pricesFor(s, ch).freshness();

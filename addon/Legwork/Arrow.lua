@@ -144,7 +144,11 @@ local function setRotation(tex, r)
   tex:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
 end
 
-local function shown() return not ns.Settings or ns.Settings.On("arrow") end
+-- Off with the setting, and while a Polestar guide you started after this plan leads (its own arrow shows).
+local function shown()
+  if ns.PolestarLeads and ns.PolestarLeads() then return false end
+  return not ns.Settings or ns.Settings.On("arrow")
+end
 
 local acc = 0
 function A.Update()
