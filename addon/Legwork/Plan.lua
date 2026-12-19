@@ -23,6 +23,20 @@ function P.Plans()
   return list
 end
 
+-- Progress for plans the connector no longer lists (archived or replaced) is dropped, so the saved
+-- file doesn't grow forever. Only when the inbox is loaded and lists this character.
+function P.Prune()
+  local inbox = _G.Legwork_Inbox
+  local key = C.CharKey()
+  local list = inbox and inbox.plans and inbox.plans[key]
+  if type(list) ~= "table" then return 0 end
+  local keep, n = {}, 0
+  for _, p in ipairs(list) do if p.id then keep[p.id] = true end end
+  local pr = db().progress[key] or {}
+  for id in pairs(pr) do if not keep[id] then pr[id] = nil; n = n + 1 end end
+  return n
+end
+
 function P.Find(planId)
   for _, p in ipairs(P.Plans()) do if p.id == planId then return p end end
 end
@@ -116,8 +130,8 @@ function test(t, plan)
     return #(t.of or {}) > 0
   end
   if kind == "quest_done" then return C.IsQuestDone(id)
-  elseif kind == "quest_accepted" then return C.IsQuestDone(id) or (log[id] ~= nil)
-  elseif kind == "quest_ready" then return C.IsQuestDone(id) or (log[id] and log[id].complete) or false
+  elseif kind == "quest_accepted" then return C.IsQuestDone(id) or C.OnQuest(id, log)
+  elseif kind == "quest_ready" then return C.IsQuestDone(id) or (C.OnQuest(id, log) and C.QuestReady(id, log)) or false
   elseif kind == "item" then return C.ItemCount(id) >= (t.n or 1)
   elseif kind == "noitem" then return C.BagCount(id) == 0
   elseif kind == "gear" then return (IsEquippedItem and IsEquippedItem(id)) or C.ItemCount(id) >= 1

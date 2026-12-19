@@ -908,5 +908,94 @@ do
   check("vendor: any vendor ticks a step whose vendor was only a guess", ns4.Plan.Active().steps[1]._done)
 end
 
+-- 39. Reads Forever can hide: quests by ID, secret or 0,0 positions, no skill data, a broken save.
+do
+  local st = char({ now = 10000, log = { { id = 11, title = "Other", complete = false }, { id = 12, title = "Ready", complete = true } } })
+  local inbox = { plans = { [KEY] = { plan("q", 1000, {
+    { id = "r", text = "Hand in", done = { t = "quest_ready", id = 12 } },
+    { id = "a", text = "Pick up", done = { t = "quest_accepted", id = 11 } },
+    { id = "s", text = "Reach 225 Blacksmithing", done = { t = "skill", name = "Blacksmithing", n = 225 } },
+  }) } } }
+  local ns = boot(st, inbox, { progress = { [KEY] = { gone = { manual = { x = true }, skipped = {} } } } })
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("old progress for a plan that's gone is pruned", LegworkDB.progress[KEY].gone == nil)
+  local p = ns.Plan.Active()
+  check("quest state read by ID", p.steps[1]._done and p.steps[2]._done)
+  check("skill rank from GetProfessions", ns.C.SkillRank("Blacksmithing") == 210)
+  local gp = GetProfessions; GetProfessions = function() end
+  check("no skill data: skill step waits for a click", not ns.Plan.IsDone(p, p.steps[3], true))
+  GetProfessions = gp
+  issecretvalue = function(v) return v == -1 end
+  MOCK.x, MOCK.y = -1, -1
+  local m, x = ns.C.Position()
+  check("a secret position is unknown", m == 1447 and x == nil, tostring(x))
+  MOCK.x, MOCK.y = 0, 0
+  m, x = ns.C.Position()
+  check("a 0,0 position is unknown", m == 1447 and x == nil)
+  issecretvalue = nil
+  local ok = pcall(function()
+    local n2 = boot(char({ now = 10001 }), { plans = {} }, nil)
+    LegworkDB = "broken"
+    n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  end)
+  check("a broken save starts fresh", ok and type(LegworkDB) == "table")
+end
+
+-- 40. Lint: nothing Forever blocks or protects, and every reload comes from a click or a key.
+do
+  local dir = "../addon/Legwork/"
+  local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
+                  "Target.lua", "Arrow.lua", "Window.lua", "Core.lua" }
+  local function code(f)
+    local out, n = {}, 0
+    for line in io.lines(dir .. f) do
+      n = n + 1
+      out[#out + 1] = { n = n, text = (line:gsub("%-%-.*$", "")) } -- comments don't count
+    end
+    return out
+  end
+  local FORBIDDEN_EVENTS = { "COMBAT_LOG_EVENT_UNFILTERED" }
+  -- Protected or automation calls an addon must never make (no auto-play, no deleting for the player).
+  local PROTECTED = { "SetRaidTarget", "TargetUnit", "CastSpell", "CastSpellByName", "UseAction", "RunMacroText",
+                      "MoveForwardStart", "TurnLeftStart", "JumpOrAscendStart", "InteractUnit", "DeleteCursorItem",
+                      "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
+  -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
+  local SYNC_CALLERS = { ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
+                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$" } }
+  local bad = {}
+  for _, f in ipairs(files) do
+    for _, l in ipairs(code(f)) do
+      for _, e in ipairs(FORBIDDEN_EVENTS) do if l.text:find(e, 1, true) then bad[#bad + 1] = f .. ":" .. l.n .. " registers " .. e end end
+      for _, fn in ipairs(PROTECTED) do
+        if l.text:find("%f[%w_]" .. fn .. "%s*%(") then bad[#bad + 1] = f .. ":" .. l.n .. " calls " .. fn end
+      end
+      if l.text:find("ReloadUI%s*%(") and not (f == "Core.lua" and l.text:match("^%s*ReloadUI%(%)%s*$")) then
+        bad[#bad + 1] = f .. ":" .. l.n .. " calls ReloadUI outside ns.Sync"
+      end
+      if l.text:find("ns%.Sync%(%)") and not l.text:find("function ns.Sync", 1, true) then
+        local ok = false
+        for _, pat in ipairs(SYNC_CALLERS[f] or {}) do if l.text:find(pat) then ok = true end end
+        if l.text:find("C_Timer", 1, true) then ok = false end
+        if not ok then bad[#bad + 1] = f .. ":" .. l.n .. " calls ns.Sync from somewhere that isn't a click" end
+      end
+    end
+  end
+  -- The one ns.Sync() line in Window.lua is Win.Ask, reached only from Guide me (a click or Enter).
+  local winAsk = false
+  for _, l in ipairs(code("Window.lua")) do if l.text:find("^function Win%.Ask%(") then winAsk = true end end
+  check("lint: Win.Ask is the window's only bare Sync", winAsk)
+  check("lint: no forbidden events, protected calls or timer reloads", #bad == 0, table.concat(bad, "; "))
+  -- Sync itself refuses in combat.
+  local sync = io.open(dir .. "Core.lua"):read("*a"):match("function ns%.Sync%(%)(.-)\nend")
+  check("lint: Sync checks for combat first", sync and sync:find("InCombatLockdown", 1, true) ~= nil)
+  -- Key bindings: the target button is a secure click; the window key only shows a frame.
+  local xml = io.open(dir .. "Bindings.xml"):read("*a")
+  local calls = {}
+  for body in xml:gmatch(">([^<]+)</Binding>") do calls[#calls + 1] = body end
+  check("lint: bindings only open the window or click the secure button", #calls == 1 and calls[1]:match("^%s*LegworkWindow_Toggle%(%)%s*$") ~= nil, table.concat(calls, " | "))
+  -- No mock of a Classic-only global the Forever client lacks.
+  check("lint: the mock has no Classic quest log or skill globals", GetQuestLogTitle == nil and GetSkillLineInfo == nil)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

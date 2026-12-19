@@ -32,20 +32,25 @@ C_Map = {
   GetPlayerMapPosition = function() return { GetXY = function() return STATE.x or 0.45, STATE.y or 0.6 end } end,
 }
 local function isDone(id) if (STATE.flagged or {})[id] then return true end for _, q in ipairs(STATE.completed) do if q == id then return true end end return false end
+-- The quest log as Forever exposes it: the modern C_QuestLog (no Classic GetQuestLogTitle).
+local function inLog(id) for _, q in ipairs(STATE.log) do if q.id == id then return q end end end
 C_QuestLog = {
   GetAllCompletedQuestIDs = function() return STATE.completed end,
   IsQuestFlaggedCompleted = isDone,
   GetQuestObjectives = function(id) return (STATE.objectives or {})[id] or {} end,
+  GetNumQuestLogEntries = function() return #STATE.log end,
+  GetInfo = function(i) local q = STATE.log[i]; if q then return { title = q.title, level = 60, isHeader = false, questID = q.id } end end,
+  IsOnQuest = function(id) return inLog(id) ~= nil end,
+  ReadyForTurnIn = function(id) local q = inLog(id); return q ~= nil and q.complete == true end,
 }
-function GetNumQuestLogEntries() return #STATE.log end
-function GetQuestLogTitle(i) local q = STATE.log[i]; return q.title, 60, nil, false, nil, q.complete and 1 or nil, nil, q.id end
 C_Container = {
   GetContainerNumSlots = function(b) return b == 0 and #STATE.bags or 0 end,
   GetContainerItemInfo = function(b, s) local it = STATE.bags[s]; if it then return { itemID = it[1], stackCount = it[2] } end end,
 }
 function GetNumFactions() return 0 end
-function GetNumSkillLines() return 1 end
-function GetSkillLineInfo() return "Blacksmithing", false, nil, 210, nil, nil, 300 end
+-- Professions the modern way (Forever's Classic skill globals return nothing).
+function GetProfessions() return 1 end
+function GetProfessionInfo(i) if i == 1 then return "Blacksmithing", 0, 210, 300 end end
 C_Item = { GetItemCount = function(id) for _, it in pairs(STATE.bags) do if it[1] == id then return it[2] end end return 0 end }
 function IsQuestFlaggedCompleted(id) return isDone(id) end
 function NumTaxiNodes() return #(STATE.taxi or {}) end

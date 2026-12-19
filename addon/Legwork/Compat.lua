@@ -4,6 +4,16 @@ local ADDON, ns = ...
 local C = {}
 ns.C = C
 
+-- Forever runs Midnight's addon rules: some values come back "secret" and can't be compared.
+local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+C.Secret = secret
+-- Calls a game function safely: nil when it's missing, errors, or answers with a secret.
+local function ask(fn, ...)
+  if not fn then return nil end
+  local ok, v = pcall(fn, ...)
+  if ok and not secret(v) then return v end
+end
+
 function C.CharKey()
   local name, realm = UnitFullName("player")
   realm = (realm and realm ~= "") and realm or GetRealmName() or ""
@@ -34,7 +44,7 @@ end
 local function objectives(questID)
   local out = {}
   if C_QuestLog and C_QuestLog.GetQuestObjectives then
-    for _, o in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
+    for _, o in ipairs(ask(C_QuestLog.GetQuestObjectives, questID) or {}) do
       out[#out + 1] = { text = o.text, done = o.finished and true or false,
                         have = o.numFulfilled, need = o.numRequired }
     end
@@ -42,29 +52,50 @@ local function objectives(questID)
   return out
 end
 
--- Returns { [questID] = { id, title, level, complete, objectives } }
+-- Returns { [questID] = { id, title, level, complete, objectives } }. The modern C_QuestLog first
+-- (what Forever has); the Classic globals only where it's missing.
 function C.QuestLog()
   local log = {}
-  if GetNumQuestLogEntries and GetQuestLogTitle then
-    local n = GetNumQuestLogEntries() or 0
-    for i = 1, n do
+  if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+    for i = 1, ask(C_QuestLog.GetNumQuestLogEntries) or 0 do
+      local info = ask(C_QuestLog.GetInfo, i)
+      local id = type(info) == "table" and not secret(info.questID) and info.questID
+      if id and not info.isHeader and id > 0 then
+        log[id] = { id = id, title = info.title, level = info.level,
+                    complete = C.QuestReady(id), objectives = objectives(id) }
+      end
+    end
+  elseif GetNumQuestLogEntries and GetQuestLogTitle then
+    for i = 1, GetNumQuestLogEntries() or 0 do
       local title, level, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
       if not isHeader and questID and questID > 0 then
         log[questID] = { id = questID, title = title, level = level,
                          complete = (isComplete == 1 or isComplete == true), objectives = objectives(questID) }
       end
     end
-  elseif C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
-    for i = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
-      local info = C_QuestLog.GetInfo(i)
-      if info and not info.isHeader and info.questID and info.questID > 0 then
-        local done = C_QuestLog.IsComplete and C_QuestLog.IsComplete(info.questID)
-        log[info.questID] = { id = info.questID, title = info.title, level = info.level,
-                              complete = done and true or false, objectives = objectives(info.questID) }
-      end
-    end
   end
   return log
+end
+
+-- Quest state read by quest ID (never by log position, which shifts as quests come and go).
+-- log: a C.QuestLog() result, used only when the game has no by-ID call.
+function C.OnQuest(id, log)
+  if C_QuestLog then
+    local v = ask(C_QuestLog.IsOnQuest, id)
+    if v ~= nil then return v and true or false end
+    local i = ask(C_QuestLog.GetLogIndexForQuestID, id)
+    if type(i) == "number" then return i > 0 end
+  end
+  return log ~= nil and log[id] ~= nil
+end
+function C.QuestReady(id, log)
+  if C_QuestLog then
+    local v = ask(C_QuestLog.ReadyForTurnIn, id)
+    if v == nil then v = ask(C_QuestLog.IsComplete, id) end
+    if v ~= nil then return v and true or false end
+  end
+  local q = log and log[id]
+  return q ~= nil and q.complete == true
 end
 
 local function numSlots(bag)
@@ -168,10 +199,20 @@ function C.RepValues()
   end })
 end
 
+-- Professions and their ranks. Forever's Classic skill globals return nothing, so the modern
+-- GetProfessions comes first. Empty when the game says nothing: skill steps then wait for a click.
 function C.Skills()
   local out = {}
-  if GetNumSkillLines and GetSkillLineInfo then
-    for i = 1, GetNumSkillLines() or 0 do
+  if GetProfessions and GetProfessionInfo then
+    for _, idx in ipairs({ GetProfessions() }) do
+      if type(idx) == "number" then
+        local ok, name, _, rank, maxRank = pcall(GetProfessionInfo, idx)
+        if ok and type(name) == "string" and not secret(rank) then out[#out + 1] = { name = name, rank = rank, max = maxRank } end
+      end
+    end
+  end
+  if #out == 0 and GetNumSkillLines and GetSkillLineInfo then
+    for i = 1, ask(GetNumSkillLines) or 0 do
       local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
       if name and not isHeader then out[#out + 1] = { name = name, rank = rank, max = maxRank } end
     end
@@ -179,13 +220,16 @@ function C.Skills()
   return out
 end
 
+-- Where you are: map, x, y (0-1). A secret, missing or 0,0 position (the game hides it, e.g. in some
+-- instances) is unknown: map only.
 function C.Position()
   if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
-  local map = C_Map.GetBestMapForUnit("player")
+  local map = ask(C_Map.GetBestMapForUnit, "player")
   if not map then return nil end
-  local x, y
-  local pos = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
-  if pos then x, y = pos:GetXY() end
+  local pos = ask(C_Map.GetPlayerMapPosition, map, "player")
+  if not pos then return map end
+  local ok, x, y = pcall(pos.GetXY, pos)
+  if not ok or secret(x) or secret(y) or type(x) ~= "number" or type(y) ~= "number" or (x == 0 and y == 0) then return map end
   return map, x, y
 end
 

@@ -184,8 +184,9 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGIN" then
-    LegworkDB = LegworkDB or {}
+    if type(LegworkDB) ~= "table" then LegworkDB = {} end -- missing or broken save: a fresh start
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
+    P.Prune()
     UI.Build()
     if ns.Window then ns.Window.BuildMinimap() end
     if ns.Arrow then ns.Arrow.Build() end
