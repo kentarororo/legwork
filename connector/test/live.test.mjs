@@ -272,7 +272,13 @@ test('A question typed in game is answered by itself through Claude Code, and th
     assert.equal(a.qt, t);
     assert.match(a.a, /^From where you are: /);
     const seen = JSON.parse(fs.readFileSync(log, 'utf8'));
-    assert.equal(seen.cfg.env.LEGWORK_CHILD, '1');
+    assert.equal(seen.cfg.type, 'http', 'Claude Code reaches the running connector, no second copy (issue #2)');
+    assert.match(seen.cfg.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/, 'only on this computer');
+    assert.match(seen.cfg.headers.Authorization, /^Bearer [0-9a-f]{48}$/);
+    // The token stops working once the run is over.
+    const late = await fetch(seen.cfg.url, { method: 'POST', headers: { ...seen.cfg.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+    assert.equal(late.status, 401, 'an old token is refused');
     assert.equal(seen.nested, null, 'Claude Code is not started as a nested session');
     assert.equal(inbox.legwork.app, 'Claude', 'the helper connector did not overwrite the app name');
     const doc = JSON.parse((await client.callTool({ name: 'doctor', arguments: {} })).content[0].text);

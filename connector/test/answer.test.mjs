@@ -15,7 +15,9 @@ function world(asks = {}, extra = {}) {
   const calls = [], notes = [], logs = [];
   let mtime = 1;
   const deps = {
-    game: '/game', serverPath: '/x/server.mjs', instructions: 'INSTR', env: extra.env || {},
+    game: '/game', instructions: 'INSTR', env: extra.env || {},
+    // The local tool endpoint: a run "reaches the tools" extra.toolCalls times (1 unless a test says otherwise).
+    mcp: async () => ({ newRun: () => ({ url: 'http://127.0.0.1:9/mcp', token: 'tok1', calls: () => extra.toolCalls ?? 1, end() {} }) }),
     readDB: () => ({ db: { settings: extra.settings || {} }, mtime }),
     loadCharacter: () => ch, readInbox: () => inbox,
     tools: extra.tools || new Map(),
@@ -90,8 +92,8 @@ test('A typed question goes to Claude Code with only the Legwork tools, and the 
   assert.match(args[1], /Blood Feeders/);
   assert.match(args[1], new RegExp(`question_time ${q.t}`));
   const mcp = JSON.parse(args[args.indexOf('--mcp-config') + 1]);
-  assert.equal(mcp.mcpServers.legwork.args[0], '/x/server.mjs');
-  assert.equal(mcp.mcpServers.legwork.env.LEGWORK_CHILD, '1', 'the helper connector must not answer questions itself');
+  assert.deepEqual(mcp.mcpServers.legwork, { type: 'http', url: 'http://127.0.0.1:9/mcp', headers: { Authorization: 'Bearer tok1' } },
+    'Claude Code connects back to the running connector: no second copy, no Node needed (issue #2)');
   assert.ok(args.includes('--strict-mcp-config'));
   assert.equal(args[args.indexOf('--tools') + 1], '', 'no built-in tools (no shell, no files)');
   assert.equal(args[args.indexOf('--allowedTools') + 1], 'mcp__legwork');
@@ -99,6 +101,16 @@ test('A typed question goes to Claude Code with only the Legwork tools, and the 
   // The fake didn't call reply_in_game, so its last message became the reply.
   assert.equal(w.inbox.answers['Hunter-Realm'][0].a, 'Hand it in at Splintertree Post.');
   assert.equal(w.inbox.answers['Hunter-Realm'][0].qt, q.t);
+});
+
+test('A Claude Code run that never reached the Legwork tools is a failure, not an answer (issue #2)', async () => {
+  const q = { t: now() - 5, text: 'Where next?' };
+  const w = world({ chat: [q] }, { toolCalls: 0, spawnFn: fakeSpawn({ type: 'result', is_error: false, result: "The Legwork tools aren't available in this session." }, []) });
+  const a = createAnswerer(w.deps);
+  await a.check(true); w.touch(); await a.check(true);
+  assert.equal((w.inbox.answers['Hunter-Realm'] || []).length, 0, 'the "no tools" message is never saved as the reply');
+  assert.equal(w.logs.filter(l => l.e === 'auto_answer')[0].ok, false, 'logged as failed');
+  assert.match(w.notes[0]?.msg || '', /couldn't reach Legwork's tools/, 'after two tries the game says why');
 });
 
 test('A failed answer is tried twice, then the game is told why', async () => {

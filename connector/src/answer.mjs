@@ -3,8 +3,8 @@
 // (the Sync after Send), and the reply reaches the game at its next reload.
 //
 // No AI app lets a connector start a chat turn by itself, so the answer comes from one of these, in order:
-//   api     an Anthropic API key in the extension settings (or LEGWORK_ANTHROPIC_API_KEY / ANTHROPIC_API_KEY)
-//   claude  Claude Code on this computer (`claude -p`, signed in with the player's own plan)
+//   claude  Claude Code on this computer (`claude -p`, signed in with the player's own plan: no extra cost)
+//   api     an Anthropic API key in the extension settings (or LEGWORK_ANTHROPIC_API_KEY / ANTHROPIC_API_KEY), billed per question
 //   app     the AI app itself, when it supports MCP sampling (VS Code does; Claude desktop doesn't yet)
 // LEGWORK_ANSWER_WITH=api|claude|app|off picks one. Buttons (Gear, Gold, Dungeon, Replan) need no AI:
 // the connector runs their tool itself.
@@ -12,6 +12,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
+import { mcpConfigFor } from './localmcp.mjs';
 
 export const FILL_GAP = 10 * 60; // tabs filled without a press refresh at most this often
 export const MAX_AGE = 6 * 3600; // older questions are left for the player to ask again
@@ -94,11 +95,10 @@ async function runClaude(bin, prompt, o) {
   if (!r.ok && /unknown option|--tools/i.test(r.error || '')) return runClaudeOnce(bin, prompt, o, false);
   return r;
 }
-function runClaudeOnce(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, spawnFn = spawn }, tools) {
-  const childEnv = { LEGWORK_CHILD: '1', LEGWORK_WOW_PATH: game, LEGWORK_NO_ADDON_INSTALL: '1', LEGWORK_NO_UPDATE_CHECK: '1' };
-  // Claude desktop runs extensions with its own Node (Electron in Node mode); the child needs the same switch.
-  if (env.ELECTRON_RUN_AS_NODE) childEnv.ELECTRON_RUN_AS_NODE = env.ELECTRON_RUN_AS_NODE;
-  const mcp = JSON.stringify({ mcpServers: { legwork: { command: process.execPath, args: [serverPath], env: childEnv } } });
+// Claude Code reaches the tools of the connector that is already running, over 127.0.0.1 (see localmcp.mjs):
+// no second copy of the connector, so no Node binary is needed.
+function runClaudeOnce(bin, prompt, { run, env, timeout = TIMEOUT, spawnFn = spawn }, tools) {
+  const mcp = JSON.stringify(mcpConfigFor(run));
   const args = ['-p', prompt, '--mcp-config', mcp, '--strict-mcp-config', ...(tools ? ['--tools', ''] : []), '--allowedTools', 'mcp__legwork',
     '--output-format', 'json', '--no-session-persistence', '--append-system-prompt', SYSTEM];
   const e = { ...env };
@@ -122,6 +122,13 @@ function runClaudeOnce(bin, prompt, { serverPath, env, game, timeout = TIMEOUT, 
       finish({ ok: false, error: /log ?in|auth|credential|sign/i.test(msg) ? 'Claude Code is not signed in. Open a terminal, run claude once and sign in.' : msg.slice(0, 200) });
     });
   });
+}
+
+// One short real run for doctor: does Claude Code start, and does it reach Legwork's tools?
+export async function testClaude(bin, run, { env = process.env, spawnFn } = {}) {
+  const started = Date.now();
+  const r = await runClaude(bin, 'Call the Legwork tool get_character once. Then reply with only the word OK.', { run, env, spawnFn, timeout: 120 * 1000 });
+  return { ...r, calls: run.calls(), secs: Math.round((Date.now() - started) / 1000) };
 }
 
 // ---------- API key: our own tool loop over Legwork's tools ----------
@@ -188,7 +195,7 @@ export function dropLock(file) { try { const l = JSON.parse(fs.readFileSync(file
 // The watcher. deps come from server.mjs so this file stays testable.
 //   readDB() -> {db, mtime} | null     loadCharacter(key?)      readInbox() -> inbox
 //   tools: Map name -> {cfg, handler}  callTool(name, args)    writeReply(ch, q, text)    note(ch, qt, msg)
-//   backend() -> pickBackend result    lockFile    log(obj)    serverPath, game, instructions, toJSONSchema, createMessage
+//   backend() -> pickBackend result    lockFile    log(obj)    mcp() -> local tool endpoint (localmcp.mjs)    game, instructions, toJSONSchema, createMessage
 export function createAnswerer(deps) {
   const tried = new Map();
   let lastMtime = 0, busy = false;
@@ -266,7 +273,13 @@ export function createAnswerer(deps) {
     const prompt = job.kind === 'chat' ? questionPrompt(job.q, ch, deps.readInbox()) : nextPrompt(ch);
     let r;
     try {
-      if (b.kind === 'claude') r = await runClaude(b.bin, prompt, { serverPath: deps.serverPath, env: deps.env || process.env, game: deps.game, spawnFn: deps.spawnFn });
+      if (b.kind === 'claude') {
+        const run = (await deps.mcp()).newRun();
+        try { r = await runClaude(b.bin, prompt, { run, env: deps.env || process.env, spawnFn: deps.spawnFn }); }
+        finally { run.end(); }
+        // Claude Code still exits cleanly when it couldn't reach the tools; its "no tools" message is not an answer.
+        if (r.ok && run.calls() === 0) r = { ok: false, error: "Claude Code couldn't reach Legwork's tools, so it had nothing to look up. Try again; if it keeps happening, run doctor in Claude." };
+      }
       else if (b.kind === 'api') r = await runApi(prompt, { tools: deps.tools, toJSONSchema: deps.toJSONSchema, instructions: deps.instructions, env: deps.env || process.env, client: deps.client });
       else {
         if (job.kind !== 'chat') return { skipped: 'the AI app can only answer typed questions' };

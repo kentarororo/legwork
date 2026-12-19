@@ -4,7 +4,7 @@ Most MCP apps pass these to the model automatically when Legwork connects. If yo
 without calling the Legwork tools, or doesn't save the plan), paste the text below into the app's custom
 instructions, project instructions, system prompt or `AGENTS.md`.
 
-Generated from `connector/src/instructions.mjs` by the build (Legwork 0.13.0).
+Generated from `connector/src/instructions.mjs` by the build (Legwork 0.13.1).
 
 ```text
 Legwork answers "how do I get X" for the player's WoW Forever character, using Questie's quest database and a snapshot of the character saved by the Legwork addon.

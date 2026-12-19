@@ -22,9 +22,10 @@ import { addonStatus, loadAuctionator, Prices, loadPolestarItems } from './src/a
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
-import { createAnswerer, pickBackend } from './src/answer.mjs';
+import { createAnswerer, pickBackend, testClaude } from './src/answer.mjs';
 import { findSavedVariables } from './src/character.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
+import { startLocalMcp } from './src/localmcp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -885,9 +886,9 @@ server.registerTool('feedback_report', {
 
 server.registerTool('doctor', {
   title: 'Check the setup',
-  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
-  inputSchema: {},
-}, wrap(async () => {
+  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails. With test_answers true it also runs Claude Code once (about 20 seconds, a tiny bit of the player\'s plan) to prove questions typed in game can be answered.',
+  inputSchema: { test_answers: z.boolean().optional().describe('Run Claude Code once to check it reaches the Legwork tools. Use when in-game answers fail.') },
+}, wrap(async ({ test_answers } = {}) => {
   const r = { connector: VERSION, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
   try {
     const s = ctx();
@@ -920,7 +921,20 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
-    { const b = answerBackend(); r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game can\'t be answered by themselves on this computer yet. Set up Claude Code once (it uses the player\'s Claude plan, no extra cost): install it from code.claude.com/docs/en/setup, open a terminal, run claude and sign in. Legwork picks it up within a minute. Without a Claude plan, an Anthropic API key in the extension settings works too, billed per question.'; }
+    { const b = answerBackend();
+      if (b?.kind === 'claude') {
+        try {
+          const ep = await localMcp();
+          r.toolsForClaudeCode = `ok, served on ${ep.url}`;
+          if (test_answers) {
+            const run = ep.newRun();
+            let t; try { t = await testClaude(b.bin, run); } finally { run.end(); }
+            r.answerTest = t.ok && t.calls > 0 ? `ok: Claude Code (${b.bin}) reached Legwork's tools in ${t.secs} s.`
+              : `PROBLEM: ${t.ok ? "Claude Code ran but never reached Legwork's tools" : t.error}`;
+          }
+        } catch (e) { r.toolsForClaudeCode = `PROBLEM: couldn't serve the tools on 127.0.0.1 (${String(e.message || e).slice(0, 120)})`; }
+      }
+      r.answersInGame = b ? `Questions typed in the Legwork window get answered by themselves through ${b.via} while this app is open.` : 'Questions typed in game can\'t be answered by themselves on this computer yet. Set up Claude Code once (it uses the player\'s Claude plan, no extra cost): install it from code.claude.com/docs/en/setup, open a terminal, run claude and sign in. Legwork picks it up within a minute. Without a Claude plan, an Anthropic API key in the extension settings works too, billed per question.'; }
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -990,11 +1004,17 @@ server.server.oninitialized = () => {
 function answerBackend() {
   return pickBackend({ caps: server.server.getClientCapabilities?.() || null });
 }
+// Legwork's tools on 127.0.0.1 for Claude Code, started the first time a question needs it.
+let localMcpP = null;
+function localMcp() {
+  localMcpP ??= startLocalMcp({ tools: TOOLS, instructions: INSTRUCTIONS, version: VERSION }).catch(e => { localMcpP = null; throw e; });
+  return localMcpP;
+}
 function startAnswering() {
   if (CHILD || answerer) return;
   let s; try { s = ctx(); } catch { return; }
   answerer = createAnswerer({
-    game: s.game, serverPath: path.join(HERE, 'server.mjs'), instructions: INSTRUCTIONS, tools: TOOLS, callTool,
+    game: s.game, mcp: localMcp, instructions: INSTRUCTIONS, tools: TOOLS, callTool,
     toJSONSchema: shape => { const j = z.toJSONSchema(z.object(shape)); delete j.$schema; return j; },
     readDB: () => readLegworkDB(s.game), loadCharacter: () => loadCharacter(s.game), readInbox: () => readInbox(s.p).inbox,
     writeReply: (ch, q, text) => writeReply(ch, q, text), note: noteInGame, backend: answerBackend,
