@@ -90,17 +90,17 @@ function A.Places(s)
   local q = ns.Plan.StepQuest and ns.Plan.StepQuest(s)
   if type(s.pts) == "table" and #s.pts > 0 then
     for _, p in ipairs(s.pts) do
-      if type(p) == "table" and p.m and p.x and p.y and objectiveOpen(q, p.nm) then
+      if type(p) == "table" and p.m and p.x and p.y and objectiveOpen(q, p.nm) and not C.Unconverted(p) then
         out[#out + 1] = { m = p.m, x = p.x, y = p.y, nm = p.nm, title = p.nm or (s.wp and s.wp.title) }
       end
     end
     if #out > 0 then return out end
   end
   local wp = s.wp
-  if wp and wp.m and wp.x and wp.y then
+  if wp and wp.m and wp.x and wp.y and not C.Unconverted(wp) then
     out[1] = { m = wp.m, x = wp.x, y = wp.y, title = wp.title }
     for _, p in ipairs(s.sp or {}) do
-      if type(p) == "table" and p.x and p.y then out[#out + 1] = { m = p.m or wp.m, x = p.x, y = p.y, title = wp.title } end
+      if type(p) == "table" and p.x and p.y and not C.Unconverted({ m = p.m or wp.m, f = p.f or wp.f }) then out[#out + 1] = { m = p.m or wp.m, x = p.x, y = p.y, title = wp.title } end
     end
   end
   return out

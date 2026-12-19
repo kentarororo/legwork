@@ -291,6 +291,15 @@ function C.KnownTaxi()
 end
 
 -- A point on a map in world yards: instance (0 Eastern Kingdoms, 1 Kalimdor...), x, y.
+-- Maps Forever drew differently from Classic Era: Mulgore, Eastern Plaguelands, Redridge Mountains and
+-- Stormwind City. Guide points come from Era data, so on these maps they would land in the wrong place.
+-- Until a map is converted, a point there counts as unknown: no arrow, no map pin, no distance check.
+-- A point marked f = "l" (live frame) is fine.
+C.MOVED_MAPS = { [1412] = true, [1423] = true, [1433] = true, [1453] = true }
+function C.Unconverted(p)
+  return type(p) == "table" and p.m ~= nil and C.MOVED_MAPS[p.m] == true and p.f ~= "l"
+end
+
 function C.WorldPos(map, x, y)
   if not (map and x and y and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
   local ok, c, p = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))

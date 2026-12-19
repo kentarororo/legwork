@@ -1067,5 +1067,27 @@ do
   check("/lw check: OneForAll listed", all:find("OneForAll: not installed", 1, true) ~= nil)
 end
 
+-- 44. Maps Forever moved (Mulgore and three more): guide points there count as unknown until converted.
+do
+  local inbox = { version = 1, plans = { [KEY] = { plan("moved", 1, {
+    { id = "sell", text = "Sell your junk", wp = { m = 1412, x = 0.46, y = 0.58, title = "Vendor" }, done = { t = "visit", w = "merchant" } },
+    { id = "mul", text = "Talk to Baine", wp = { m = 1412, x = 0.47, y = 0.57, title = "Baine" }, done = { t = "manual" } },
+    { id = "end", text = "Talk to Thork", wp = { m = 1413, x = 0.52, y = 0.31, title = "Thork" }, done = { t = "manual" } },
+  }) } } }
+  local ns = boot(char({ now = 9995, map = 1412, x = 0.10, y = 0.10 }), inbox, {})
+  ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  local cur = ns.UI.CurrentStep()
+  check("moved map: the card is on the Mulgore vendor step", cur.id == "sell", cur.id)
+  check("moved map: no places on a Mulgore step", #ns.Arrow.Places(cur) == 0)
+  local aim = ns.Plan.ArrowStep(cur)
+  check("moved map: the arrow doesn't jump to the next step", aim.id == "sell" and not aim.ahead)
+  check("moved map: no map pin", ns.Plan.PointAt(cur) == false)
+  check("moved map: a live-frame point is fine", not ns.C.Unconverted({ m = 1412, f = "l" }) and ns.C.Unconverted({ m = 1453 }) and not ns.C.Unconverted({ m = 1413 }))
+  -- Far from the Era point by map fraction, but the distance is unknown there, so opening a vendor still ticks it.
+  ns.fire("MERCHANT_SHOW")
+  local p = ns.Plan.Active()
+  check("moved map: a vendor still ticks (distance unknown, not failed)", p.steps[1]._done and ns.UI.CurrentStep().id == "mul", ns.UI.CurrentStep().id)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

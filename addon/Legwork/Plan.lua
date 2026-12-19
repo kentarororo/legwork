@@ -265,7 +265,7 @@ P.NpcOf = npcOf
 
 -- Within yards of a map point, measured in world yards. nil when either position is unknown.
 local function within(wp, yards)
-  if not wp then return nil end
+  if not wp or C.Unconverted(wp) then return nil end
   local c1, x1, y1 = C.WorldPos(wp.m, wp.x, wp.y)
   local c2, x2, y2 = C.PlayerWorld()
   if not (c1 and c2) or c1 ~= c2 then return nil end
@@ -298,10 +298,11 @@ end
 -- ("Reach level 30", a vendor stop with no vendor known), the next open step that has one.
 function P.ArrowStep(step)
   if not step or not ns.Arrow or #ns.Arrow.Places(step) > 0 then return step end
+  if C.Unconverted(step.wp) then return step end -- its place is on a map Forever moved: no arrow, not the next step's
   local plan, found = P.Active(), false
   for _, s in ipairs(plan and plan.steps or {}) do
     if found and not s._done and #ns.Arrow.Places(s) > 0 then
-      local wp = s.wp and { m = s.wp.m, x = s.wp.x, y = s.wp.y, title = "Next: " .. (s.wp.title or s.text or "") }
+      local wp = s.wp and { m = s.wp.m, x = s.wp.x, y = s.wp.y, f = s.wp.f, title = "Next: " .. (s.wp.title or s.text or "") }
       return { id = step.id, q = s.q, done = s.done, pts = s.pts, sp = s.sp, wp = wp, text = step.text, ahead = s.id }
     end
     if s.id == step.id then found = true end
@@ -345,7 +346,7 @@ function P.Closer(plan, cur)
   if not (m and x) then return nil end
   local function d(s)
     local wp = s.wp
-    if wp and wp.m == m then local dx, dy = wp.x - x, wp.y - y; return math.sqrt(dx * dx + dy * dy) end
+    if wp and wp.m == m and not C.Unconverted(wp) then local dx, dy = wp.x - x, wp.y - y; return math.sqrt(dx * dx + dy * dy) end
   end
   local limit = d(cur)
   limit = limit and limit * 0.5 or 0.25
@@ -458,7 +459,7 @@ function P.PointAt(step)
   if ns.Settings and not ns.Settings.On("arrow") then return false end
   if ns.PolestarLeads and ns.PolestarLeads() then return false end -- Polestar's guide has the map pin
   local wp = step and step.wp
-  if not (wp and wp.m and wp.x and wp.y) then return false end
+  if not (wp and wp.m and wp.x and wp.y) or C.Unconverted(wp) then return false end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(wp.m) then
     pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(wp.m, wp.x, wp.y))
     pinned = true
