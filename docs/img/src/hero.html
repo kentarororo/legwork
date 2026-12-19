@@ -1,29 +1,42 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
-.frame{width:1600px;height:720px;display:grid;grid-template-columns:1fr 560px;gap:56px;padding:64px 80px}
-h1{font-size:96px;letter-spacing:.02em;margin:18px 0 10px}
-.tag{font-size:31px;line-height:1.3;max-width:760px;color:var(--ink)}
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="ui.css"><style>
+.frame{width:1600px;height:680px;display:grid;grid-template-columns:1fr 640px;gap:40px;padding:60px 80px}
+h1{font-size:92px;letter-spacing:.02em;margin:16px 0 8px}
+.tag{font-size:30px;line-height:1.3;max-width:780px}
 .tag b{color:var(--gold);font-weight:500}
-.chat{margin-top:40px;display:flex;flex-direction:column;gap:14px;max-width:760px}
-.b{padding:16px 20px;border-radius:14px;font-size:21px;line-height:1.35;max-width:640px}
-.you{align-self:flex-start;background:#2a2318;border:1px solid #4a3c22}
-.ai{align-self:flex-end;background:#1b2216;border:1px solid #3b4a2b;color:#dfe8cf}
-.who{display:block;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
-.pills{display:flex;gap:10px;margin-top:34px;flex-wrap:wrap}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px;max-width:800px}
+.way{background:var(--panel);border:1px solid var(--edge);border-top:3px solid var(--gold);padding:18px 20px}
+.way .k{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.way h3{font:700 23px 'Cinzel';color:var(--gold);margin:6px 0 6px}
+.way p{font-size:19px;line-height:1.35}
+.way q{color:#f2ede0;quotes:"\201C" "\201D"}
+.pills{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
 .pill{font-size:16px;padding:7px 14px;border:1px solid var(--edge);border-radius:999px;color:var(--mute)}
-.shot{position:relative;align-self:center}
-.shot img.p{width:100%;display:block;border:1px solid var(--gold2);box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 0 6px rgba(184,144,47,.12)}
-.tile{position:absolute;left:-50px;bottom:-62px;display:flex;align-items:center;gap:14px;background:#14110c;border:1px solid var(--gold2);padding:8px 16px 8px 8px;box-shadow:0 20px 40px rgba(0,0,0,.7)}.tile img{width:120px;display:block}.tile span{font-size:16px;color:var(--mute);line-height:1.3}
-.cap{position:absolute;left:330px;right:0;bottom:-40px;text-align:center;font-size:15px;color:var(--mute);letter-spacing:.04em}
+.side{position:relative;align-self:center;height:540px}
+.side .card{position:absolute;left:0;top:30px;width:560px}
+.side .arrowbox{position:absolute;left:200px;top:330px}
+.cap{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:15px;color:var(--mute)}
 </style></head><body><div class="frame">
 <div>
  <div class="eyebrow">World of Warcraft: Forever addon · AI connector</div>
  <h1>Legwork</h1>
- <div class="tag">Ask for a goal in plain words. Get <b>every step</b>, worked out from your character's real progress, <b>in game</b> with an arrow to the next stop.</div>
- <div class="chat">
-  <div class="b you"><span class="who">You</span>My hunter wants to run Blackmaw Hold. What do I need first?</div>
-  <div class="b ai"><span class="who">Claude, ChatGPT or any MCP app</span>9 quests across 4 zones: unlock quests first, then the run, then hand-ins. 22 steps saved. Press Sync.</div>
+ <div class="tag">Pick a goal and get <b>every step</b>, worked out from your character, on a card that <b>ticks itself</b> as you play, with an arrow to each stop.</div>
+ <div class="ways">
+  <div class="way"><div class="k">In game, no AI</div><h3>Guide me</h3><p>Type <q>Onyxia attunement</q> on the Guide tab. The steps come from OneForAll and Questie.</p></div>
+  <div class="way"><div class="k">In your AI app</div><h3>Ask</h3><p><q>What do I need before Blackmaw Hold?</q> Claude, ChatGPT or any MCP app saves the plan.</p></div>
  </div>
- <div class="pills"><span class="pill">Quest chains</span><span class="pill">Dungeon prep</span><span class="pill">Item hunts</span><span class="pill">Hand-ins on the way</span><span class="pill">Runs on your computer</span></div>
+ <div class="pills"><span class="pill">Attunements and keys</span><span class="pill">Quest chains</span><span class="pill">Class quests</span><span class="pill">Hand-ins on the way</span><span class="pill">Works with Polestar</span></div>
 </div>
-<div class="shot"><img class="p" src="panel_top.png"><div class="tile"><img src="arrow.png"><span>TomTom arrow to<br>the current stop</span></div><div class="cap">Live in game: the plan card and the full list</div></div>
+<div class="side">
+ <div class="card">
+  <div class="top"><div class="ic"></div><div class="goal">Onyxia attunement</div><div class="cnt">2 / 14</div><div class="menu">Menu</div><div class="sync"></div></div>
+  <div class="bar"><i style="width:14%"></i></div>
+  <div class="leg">Badlands, fly to Kargath</div>
+  <div class="txt">Pick up "Warlord's Command" from Warlord Goretooth in Kargath</div>
+  <div class="where"><span class="e"></span>Warlord Goretooth, 212 yd</div>
+  <div class="then">Then: Kill Highlord Omokk, War Master Voone and Overlord Wyrmthalak in Lower Blackrock Spire</div>
+  <div class="tb"><i></i></div>
+ </div>
+ <div class="arrowbox"><svg width="92" height="92" viewBox="0 0 100 100"><g transform="rotate(28 50 50)"><path d="M50 6 L84 86 L50 68 L16 86 Z" fill="#f4d36b" stroke="#3a2a0c" stroke-width="4" stroke-linejoin="round"/><path d="M50 6 L50 68 L16 86 Z" fill="#c99a2e"/></g></svg><div class="t">Warlord Goretooth</div><div class="d">212 yd</div></div>
+ <div class="cap">Illustration of the 0.14.1 card and arrow</div>
+</div>
 </div></body></html>

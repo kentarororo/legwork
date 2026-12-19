@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.frame{width:1600px;height:500px;padding:50px 80px}
+h2{font-size:40px;margin:10px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.t{background:var(--panel);border:1px solid var(--edge);padding:14px 18px}
+.t .s{font-size:20px;color:#f2ede0}
+.t .h{font-size:17px;color:#9fc27a;margin-top:4px}
+.t .h:before{content:"✓  ";color:#9fc27a}
+.foot{margin-top:22px;font-size:17px;color:var(--mute)}
+.foot b{color:var(--ink);font-weight:500}
+</style></head><body><div class="frame">
+<div class="eyebrow">You play, the list keeps up</div>
+<h2>How each step ticks itself</h2>
+<div class="grid">
+ <div class="t"><div class="s">Pick up, finish, hand in a quest</div><div class="h">your quest log changes</div></div>
+ <div class="t"><div class="s">Kill or loot for a quest</div><div class="h">the objective count fills</div></div>
+ <div class="t"><div class="s">Kill a dungeon boss</div><div class="h">the boss dies</div></div>
+ <div class="t"><div class="s">Sell, repair, buy food</div><div class="h">you open a vendor</div></div>
+ <div class="t"><div class="s">Train new skills</div><div class="h">you open your trainer</div></div>
+ <div class="t"><div class="s">Fly to a town</div><div class="h">you take off (one flight, one step)</div></div>
+ <div class="t"><div class="s">Buy 200 arrows</div><div class="h">they're in your bags</div></div>
+ <div class="t"><div class="s">Set your Hearthstone</div><div class="h">it's set there</div></div>
+ <div class="t"><div class="s">Reach a level, get to Neutral</div><div class="h">you level up, the rep is there</div></div>
+</div>
+<div class="foot"><b>Anything else</b> (a "talk to" or "go to" step): shift-click it in the list, or right-click the card to skip it. Each step's tooltip says how it ticks.</div>
+</div></body></html>

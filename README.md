@@ -1,12 +1,13 @@
-# Legwork: ask your AI, get the steps in game
+# Legwork: pick a goal, get every step in game
 
 ![Legwork](docs/img/hero.png)
 
-A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). You ask for a goal ("what do I need before Blackmaw Hold?", "get me attuned to Onyxia", "hand in my finished quests") and it answers from your character's real progress, starting from where you stand. One Sync puts the plan in game: a tracker card with the current step and its objective counts, a checklist that ticks itself as you play, and an arrow on screen that points at the next stop and walks you through every spot a mob spawns.
+A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). Pick a goal and Legwork puts every step on a card in game, worked out from your character's real progress and starting from where you stand. The card ticks itself as you play, and an arrow points at each stop.
 
-Type a goal on the **Guide** tab in game ("Onyxia attunement", "Scholomance key", "Rhok'delar") and Legwork builds the steps straight from **OneForAll**'s guides, with no AI: the curated chain, in order, for your faction and class. Nothing in OneForAll? It falls back to Questie, and your AI app can look the rest up online.
+There are two ways to pick a goal:
 
-It also answers "what gear should I chase?", "brief me on Scarlet Monastery", "how do I make gold?" and "review my rotation on that last boss" from your real gear, quests, your own auction prices and your combat log, in your AI app.
+- **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on the Guide tab. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
+- **Ask your AI app:** "what do I need before Blackmaw Hold?", "hand in my finished quests", "what gear should I chase?", "review my rotation on that last boss". It answers from your real gear, quests, auction prices and combat log, and saves the plan.
 
 Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI: they come straight from OneForAll and Questie data.
 
@@ -64,9 +65,11 @@ It finds the game by itself in the usual install folder. Only fill in the **Worl
 ### Step 5. First run
 
 1. **Restart the game** (WoW only finds new addon folders at startup, and the connector has just made one for your plans). Check Legwork is ticked in the AddOns list.
-2. Log in and click the **round arrow** on the Legwork card (or type `/lw sync`). This saves your character so your AI app can see it. The card tells you what to do next until your first plan arrives.
-3. **Ask your AI app:** *"Use Legwork: what should I do next?"* It checks where you are, answers, and saves a plan.
-4. Click the **round arrow** again. The plan appears on the card, with the arrow on the first step.
+2. Log in and click the **round arrow** on the Legwork card (or type `/lw sync`). This saves your character so the connector can see it.
+3. Get your first guide, either way:
+   - **In game:** press **Menu** on the card, type a goal on the **Guide** tab ("Onyxia attunement") and press Enter. A few seconds later, click the round arrow again.
+   - **In your AI app:** ask *"Use Legwork: what should I do next?"*, then click the round arrow again.
+4. The plan is on the card, with the arrow on the first step.
 
 Something missing? Legwork says so in chat at login, and `/lw check` shows what it found. Stuck? Ask your AI to *"run the Legwork doctor"*, or see the [full guide with troubleshooting](docs/GUIDE.md).
 
@@ -117,25 +120,71 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Use
 
+### Get a guide
+
+There are two ways, and both end on the same card.
+
+![The Guide tab](docs/img/window.png)
+
+**Guide me, in game, no AI.** Press **Menu** on the card (or the minimap button, or `/lw menu`). On the **Guide** tab, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
+
+1. The game saves your goal with one loading screen.
+2. The connector builds the guide from **OneForAll** first, then **Questie**: the chain in order, for your faction, class and race. Your AI app only has to be open in the background; no AI is used.
+3. A few seconds later, press **Sync**. The guide is on your card.
+
+If neither knows the goal, the tab says so. Ask your AI app instead: it can look it up online. In a dungeon or a fight the goal waits, with no loading screen, until you're out and press Sync.
+
+**Ask your AI app.** For anything else ("what should I do next?", "where does Black Lotus drop?", "follow my RestedXP guide"):
+
+1. Press **Sync** in game so the app sees where you are.
+2. Ask in your own words. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call. The app saves the plan.
+3. Press **Sync** again. The plan is on your card.
+
+In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
+
+Your plans are listed on the Guide tab. Click one to follow it. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
+
+### The card
+
 ![The card](docs/img/card.png)
 
-- In your AI app: "My hunter wants to run Blackmaw Hold. What do I need first?" It lists the steps and saves the plan. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call, so you don't have to tell the AI to.
-- In game: press **Sync**. Click the card for the full list, right-click to skip a step, click a step to point the arrow there, shift-click to tick a step by hand. Each step's tooltip says how it ticks.
-- **The arrow:** Legwork's own arrow (drag it anywhere; right-click it to skip to the next spot) points from where you stand and turns as you turn, with the distance in yards. For kill and loot steps it goes to the nearest camp, moves on to the next one when you get there, and drops an objective's camps once that objective is done. It hides in dungeons and says so when the stop is on another continent. Every step has it: a step with no place of its own ("Reach level 30", a flight) points at the next step that has one, marked "Next:".
-- **Target key:** bind **Legwork: Target this step's NPC or mob** (Options > Keybindings > AddOns). It always looks for the step's own mob, even if you already have something else targeted, skips objectives you've finished, and says in chat when none is in range.
-- **Guides keep working with Claude closed.** The card, the checklist ticking itself, the arrow and the target button all run in the game. Your AI app only needs to be open to make a new plan (Guide me included).
-- **Change or redo a plan:** tell your AI ("my plan is off, redo it from here", "skip the Timbermaw part"). It sees where you are and rebuilds the plan; there's no replan button in game.
-- **Guide me (in game):** on the **Guide** tab, type what you want ("Onyxia attunement", "scholo key", "Deadwood of the North") and press Enter, or type `/lw guide Onyxia attunement`. That saves it with one loading screen. With your AI app open, the connector builds the guide from OneForAll first, then Questie, with no AI; press **Sync** a few seconds later and it's on your card. If neither knows it, the tab says so: ask your AI app, which can search online. In a dungeon or a fight it's saved without a loading screen; press Sync once you're out. A plan you asked for that's waiting behind the current one starts by itself when that one is done.
-- **Side questions don't replace your plan.** Ask "where does X drop?" halfway through a plan and the answer waits on the Guide tab until your plan is done. A new goal you ask for still replaces it.
-- **Nearby step:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
-- **The Legwork window:** press **Menu** on the card, click the minimap button, type `/lw menu` or bind a key (Options > Keybindings > AddOns > Legwork). Tabs: **Guide** (your plans and the Guide me box) and **Settings**.
-- **Questions go to your AI app.** Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear should I chase?", "where does this drop?"), then press **Sync** in game to load any plan it saved.
-- **With Polestar installed:** while you follow one of Polestar's guides that you started after your Legwork plan, Polestar's arrow leads and Legwork's arrow and map pin step aside, so two arrows never point different ways. Pick your Legwork plan again and its arrow comes back.
-- `/lw check` says which addons Legwork found. `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw` opens the list.
-- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`: every quest step gets its target, its arrow and a check that ticks it by itself, "Fly to Winterspring" points at the nearest flight master and ticks once you take off, "Set your Hearthstone to Everlook" ticks when it's set, and "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it). "Sell your junk", "Repair" and "Buy food" steps point at the nearest vendor and tick when you open a vendor there (any vendor, when the plan only guessed the nearest one); "Buy 200 Jagged Arrow" ticks when they're in your bags; "Train new skills" points at your class trainer and ticks when you open the trainer. One flight ticks one flight step. Plans saved by older versions tick the same way.
-- **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it, and those quests no longer show as available.
+- **Click** the card for the full list of steps, **right-click** to skip a step, **shift-click** a step in the list to tick it by hand. Each step's tooltip says how it ticks.
+- **Nearby:** when a step you could do now is much nearer than the current one, the card offers it. Shift-right-click the card to switch.
+- **Change or redo a plan:** tell your AI app ("my plan is off, redo it from here", "skip the Timbermaw part"). There's no replan button in game.
+- **Guides keep working with your AI app closed.** The card, the ticking, the arrow and the target button all run in the game. The app only needs to be open to make a new plan, Guide me included.
+
+### Steps tick themselves
+
+![How each step ticks](docs/img/ticks.png)
+
+- Vendor and trainer steps tick for the step on your card when you open the window, once. When the plan only guessed the nearest vendor, any vendor counts. One flight ticks one flight step.
+- **Following a guide or your own order:** ask your AI to follow your RestedXP guide (or any list of quests). It builds the plan with `plan_from_quests`, and every step gets its target, its arrow and the check that ticks it. "Delete Elixir of X" ticks once the item is gone (the target button picks it up so you can drop it; Legwork never deletes anything itself). Plans saved by older versions tick the same way.
+- **Reputation:** NPCs from factions like Timbermaw Hold won't talk to you below Neutral. Plans put a "Get to Neutral" step first, with how much rep is missing and the quickest quests for it.
 - **Steps tick in order:** a "be somewhere" step only ticks when it's the step you're on, and when a later step finishes by itself, the click-to-tick and travel steps before it are passed so the card moves on. Shift-click a passed step to bring it back.
-- In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. In any AI app, "guide me to the Onyxia attunement" uses the same OneForAll guide as the game.
+
+### The arrow
+
+Legwork's own arrow points from where you stand and turns as you turn, with the distance in yards. Drag it anywhere; right-click it to skip to the next spot.
+
+- For kill and loot steps it goes to the nearest camp, moves on to the next when you get there, and drops an objective's camps once that objective is done.
+- Every step has it. A step with no place of its own ("Reach level 30", a flight) points at the next step that has one, marked "Next:".
+- It hides in dungeons (addons get no position there) and says so when the stop is on another continent.
+- Forever redrew four maps (Mulgore, Eastern Plaguelands, Redridge Mountains, Stormwind City). Until Legwork converts them, steps there show no arrow rather than a wrong one.
+- **With Polestar:** while you follow a Polestar guide you started after your Legwork plan, Polestar's arrow leads and Legwork's arrow and map pin step aside, so two arrows never point different ways. Pick your Legwork plan again and its arrow comes back.
+
+### Target button
+
+A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them. Mobs to kill also get a skull when you're solo or leading the group; in a party it only marks a mob nobody has marked yet, and in a raid it leaves marks to the leader and assists. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
+
+**Mobs with several camps:** the arrow goes to the nearest spot where they spawn, and when you get there it moves on to the next one you haven't checked. The step says when it's a rare or a patrol.
+
+### Questions
+
+Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear should I chase?", "brief me on Scholomance"), then press **Sync** to load any plan it saved.
+
+### Commands
+
+`/lw` opens the list, `/lw menu` the window, `/lw guide <goal>` runs Guide me, `/lw goal <name>` switches plans, `/lw skip` skips a step, `/lw check` says which addons Legwork found, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel).
 
 ### Gear upgrades
 
@@ -203,17 +252,11 @@ Every feature can be switched off on the Settings tab: the card, the arrow, the 
 
 ### Getting around: flights, Hearthstone, boats
 
-Legwork adds travel steps only where they beat going over land: **"Fly from Crossroads to Splintertree Post"**, **"Use your Hearthstone"**, or **"Travel to Kalimdor (boat or zeppelin)"**. The arrow points at the flight master you leave from, and the step ticks when you land.
+Legwork adds travel steps only where they beat going over land: **"Fly from Crossroads to Splintertree Post"**, **"Use your Hearthstone"**, or **"Travel to Kalimdor (boat or zeppelin)"**. The arrow points at the flight master you leave from, and the step ticks when you take off.
 
 - **Open any flight map once** after installing (talk to a flight master), then Sync. That records every flight point and which ones you know. Until then, flights are estimated from Questie's flight masters where it can tell them apart.
 - **Flight times get real as you fly:** each flight you take is timed and used next time. If you have **RestedXP Guides** installed, Legwork also reads its flight times from your install.
 - It compares flying, riding (your Riding skill sets the speed) and your Hearthstone (only when it's off cooldown and lands near the next stop), and picks the quickest. Times are estimates.
-
-### Target button
-
-A small target icon sits next to the card (greyed out when the step has nothing to target). When a step has an NPC to talk to or mobs to kill, it lights up. Click it, or bind a key (**Options > Keybindings > AddOns > Legwork: Target this step's NPC or mob**), and it targets them. Mobs to kill also get a skull when you're solo or leading the group; in a party it only marks a mob nobody has marked yet, and in a raid it leaves marks to the leader and assists. Legwork also tells you in chat when one comes into view. Turn on enemy nameplates (V) for the heads-up. Addons can't target on their own: the button works because you press it.
-
-**Mobs with several camps:** the arrow goes to the nearest spot where they spawn, and when you get there it moves on to the next one you haven't checked. The step says when it's a rare or a patrol.
 
 ### Help improve Legwork
 

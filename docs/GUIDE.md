@@ -1,14 +1,15 @@
 # Legwork setup guide, step by step
 
-About 10 minutes. You need **World of Warcraft: Forever** and one AI app from step 3, plus:
+About 10 minutes. You need **World of Warcraft: Forever** and one AI app from step 3 (it does the setup and runs in the background), plus:
 
 > **Before you start, you need these addons in WoW: Forever**
 >
 > | Addon | Needed? | Why |
 > | --- | --- | --- |
 > | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
+> | **OneForAll** (by Smoergi) | Recommended | Its guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. Without it, guides come from Questie's quest data. |
 > | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
-> | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats, so gear upgrades are complete straight away. |
+> | [Polestar](https://www.curseforge.com/wow/addons/polestar) | Optional | Item stats for gear upgrades. Legwork steps aside while you follow a Polestar guide, so only one arrow shows. |
 > | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
 > | [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings (Legwork plans the dungeon route, not the fight). |
 >
@@ -84,44 +85,53 @@ Where to put that, by app:
 
 1. **Restart the game** (WoW only notices new addon folders at startup). Check Legwork is ticked in the AddOns list on the character screen.
 2. Log in. You'll see the Legwork card near the top of the screen.
-3. Click the **refresh icon** on the card (or type `/lw sync`). The screen reloads once. Your character is now saved for the AI.
+3. Click the **round arrow** on the card (or type `/lw sync`). The screen reloads once. Your character is now saved for the connector.
 
-## 5. Ask
+## 5. Get your first guide
 
-In your AI app, ask in your own words:
+![The Guide tab](img/window.png)
+
+**In game (Guide me, no AI).** Keys, attunements, class quests and quest chains:
+
+1. Press **Menu** on the card (or the minimap button, or `/lw menu`). The window opens on the **Guide** tab.
+2. Type what you want, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter** (or type `/lw guide Onyxia attunement` in chat). One loading screen.
+3. Wait a few seconds while the connector builds it from OneForAll, then Questie. Press **Sync**. The guide is on your card.
+
+If it isn't found, the tab says so: ask your AI app instead.
+
+**In your AI app.** Anything else, in your own words:
 
 - "My hunter wants to run Blackmaw Hold. What do I need first?"
-- "Get me attuned to Onyxia."
+- "What should I do next?"
 - "Where does Black Lotus drop?"
 - "Hand in my finished quests."
-- "What gear upgrades can I get?"
-- "Brief me on Scarlet Monastery."
-- "How should I make gold right now?"
-- "Review my rotation on that last boss."
+- "Follow my RestedXP guide from here."
+- "What gear upgrades can I get?", "Brief me on Scarlet Monastery.", "How should I make gold right now?", "Review my rotation on that last boss."
 
-It answers with the steps and saves the plan. In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold** and **Dungeon** prompts ask for you.
+It answers from where your character is and saves the plan. Then press **Sync** in game. In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon** and **Review my rotation** prompts ask for you.
+
+Legwork doesn't answer questions inside the game: questions go to your AI app, then one Sync.
 
 ## 6. Play
-
-Press **Sync** again. The plan appears on the card:
 
 ![The card](img/card.png)
 
 - **Click** the card for the full list. **Right-click** to skip a step. **Shift-click** a row to tick it by hand. Each step's tooltip says how it ticks.
-- Steps tick themselves as you pick up, finish and hand in quests.
-- **Change or redo a plan:** tell your AI app ("redo my plan from where I am"). There's no replan button in game: the AI sees where you are and rebuilds it.
-- **Guide me:** on the **Guide** tab, type what you want ("Onyxia attunement", "scholo key") and press Enter, or type `/lw guide Onyxia attunement`. With your AI app open, the connector builds the steps from OneForAll's guides (install OneForAll for the best ones), then Questie, with no AI, and the plan is on your card after one loading screen. If neither knows it, the tab says to ask your AI app, which can search online.
-- **Every step ticks itself where it can:** vendor stops ("Sell your junk", "Repair") tick when you open the vendor, "Train" steps when you open the trainer, flights the moment you take off. The arrow shows on every step; a step with no place of its own points at the next one.
-- **The arrow:** Legwork's own arrow points from where you stand with the yards to go. Drag it to move it, right-click it for the next spawn spot.
-- `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans.
-- **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
+- **The arrow** points from where you stand with the yards to go. Drag it to move it, right-click it for the next spawn spot. A step with no place of its own points at the next one ("Next: ...").
 - **Target button:** the small icon next to the card targets the step's NPC or mobs, even when you already have something else targeted. Bind a key in **Options > Keybindings > AddOns > Legwork**.
-- **The Legwork window:** press **Menu** on the card (or the minimap button, or `/lw menu`). Tabs: Guide (your plans and Guide me) and Settings.
-- **Questions go to your AI app:** Legwork doesn't answer questions inside the game. Ask in your AI app, then press **Sync** in game. **Guide me** on the Guide tab needs no AI: it saves your goal with one loading screen, the connector builds the guide from OneForAll or Questie, and the next Sync puts it on your card.
+- **Change or redo a plan:** tell your AI app ("redo my plan from where I am"). It sees where you are and rebuilds it.
+- **Guides keep working with your AI app closed.** It only needs to be open to make a new plan.
+
+![How each step ticks](img/ticks.png)
+
+More:
+
+- **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Settings tab:** switch any feature off (card, arrow, target button, flight steps, loot and recipe recording and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
-- **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". It works for healers, tanks and damage dealers. Legwork turns the combat log (and Advanced Combat Logging, for energy, rage and mana) on by itself inside instances; elsewhere type `/combatlog` first.
-- **Updates:** Legwork tells you at login (and in the window) when a newer version is out. From 0.8.0 you only replace the connector (`legwork.mcpb`): it installs the matching addon into your AddOns folder when it starts. Then quit and start the game once.
+- **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". Legwork turns the combat log on by itself inside instances; elsewhere type `/combatlog` first.
+- `/lw lfg` puts a group message in your chat box, `/lw goal <name>` switches plans, `/lw check` lists the addons Legwork found.
+- **Updates:** Legwork tells you at login when a newer version is out. Drag the new `legwork.mcpb` onto Claude's Extensions page (or switch on **Download updates by itself** in Settings). The connector installs the matching addon, and the card says **Legwork updated: quit and restart the game** when a full restart is needed.
 - **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
 
 ## If something's off
@@ -135,7 +145,10 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Questie, the
 | In game: "QuestieDB is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
 | The target icon doesn't appear | The current step has no NPC or mob to target (travel and "reach level" steps don't). It also can't change during combat; it updates when combat ends. |
-| No arrow | The arrow is off on the Settings tab, the step has no place, or you're in a dungeon (addons get no position there). |
+| No arrow | The arrow is off on the Settings tab, you're in a dungeon (addons get no position there), you're following a Polestar guide (its arrow leads), or the step is in Mulgore, Eastern Plaguelands, Redridge or Stormwind (maps Forever redrew, not converted yet). |
+| Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. Install OneForAll for the most guides. |
+| Guide me saved, but nothing on the card | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
+| Card says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |
 | No card in game | Restart the game fully, and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |

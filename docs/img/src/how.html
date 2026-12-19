@@ -1,29 +1,39 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
-.frame{width:1600px;height:540px;padding:56px 80px}
-h2{font-size:44px;margin:12px 0 36px}
-.row{display:grid;grid-template-columns:1fr 70px 1fr 70px 1fr;align-items:stretch}
-.step{background:var(--panel);border:1px solid var(--edge);border-top:3px solid var(--gold);padding:28px 28px 26px}
-.n{font:700 18px 'Cinzel';color:var(--bg);background:var(--gold);width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
-.step h3{font:700 27px 'Cinzel';color:var(--gold);margin:16px 0 4px}
-.where{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:14px}
-.step p{font-size:20px;line-height:1.4}
-.step code{font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a;background:#211b12;padding:2px 6px;border-radius:4px}
-.arrow{display:grid;place-items:center;color:var(--gold2);font-size:40px}
-.foot{margin-top:30px;display:flex;gap:28px;align-items:center;color:var(--mute);font-size:18px}
-.foot b{color:var(--ink);font-weight:500}
-.lock{width:10px;height:10px;border-radius:50%;background:#7fb06a;box-shadow:0 0 12px #7fb06a}
+.frame{width:1600px;height:640px;padding:50px 80px}
+h2{font-size:42px;margin:10px 0 26px}
+.lane{display:grid;grid-template-columns:230px 1fr 50px 1fr 50px 1fr;align-items:stretch;margin-bottom:18px}
+.lab{padding:14px 18px 0 0}
+.lab .k{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.lab h3{font:700 26px 'Cinzel';color:var(--gold);margin-top:6px}
+.lab p{font-size:16px;color:var(--mute);margin-top:4px;line-height:1.3}
+.s{background:var(--panel);border:1px solid var(--edge);padding:16px 20px;display:flex;gap:14px}
+.n{flex:none;font:700 16px 'Cinzel';color:var(--bg);background:var(--gold);width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+.s p{font-size:19px;line-height:1.35}
+.s b{color:var(--gold);font-weight:500}
+.s .w{display:block;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:3px}
+.ar{display:grid;place-items:center;color:var(--gold2);font-size:34px}
+.play{margin-left:230px;background:#1b2216;border:1px solid #3b4a2b;border-top:3px solid #9fc27a;padding:16px 22px;font-size:20px;line-height:1.4;color:#dfe8cf}
+.play b{color:#cfe8a8;font-weight:500}
+.foot{margin:18px 0 0 230px;color:var(--mute);font-size:16px;line-height:1.4}
 </style></head><body><div class="frame">
 <div class="eyebrow">How it works</div>
-<h2>Three moves: Sync, ask, play</h2>
-<div class="row">
- <div class="step"><div class="n">1</div><h3>Sync</h3><div class="where">In game</div>
-  <p>One click saves your character: level, where you stand, quests done and in your log, bags, reputations, flight points.</p></div>
- <div class="arrow">➜</div>
- <div class="step"><div class="n">2</div><h3>Ask</h3><div class="where">In your AI app</div>
-  <p>The connector reads that snapshot and your own Questie data, follows every prerequisite and plans a route from where you are.</p></div>
- <div class="arrow">➜</div>
- <div class="step"><div class="n">3</div><h3>Play</h3><div class="where">Back in game</div>
-  <p>Sync again: the plan shows as a card and a checklist that ticks itself as you play, with an arrow to every stop.</p></div>
+<h2>Two ways to get a guide</h2>
+<div class="lane">
+ <div class="lab"><div class="k">In game, no AI</div><h3>Guide me</h3><p>For keys, attunements, class quests and quest chains.</p></div>
+ <div class="s"><div class="n">1</div><p><span class="w">Guide tab</span>Type the goal, e.g. <b>scholo key</b>, and press <b>Enter</b>. One loading screen.</p></div>
+ <div class="ar">➜</div>
+ <div class="s"><div class="n">2</div><p><span class="w">A few seconds later</span>The connector builds it from <b>OneForAll</b>, then <b>Questie</b>. Press <b>Sync</b>.</p></div>
+ <div class="ar">➜</div>
+ <div class="s"><div class="n">3</div><p><span class="w">On your card</span>The first step and an arrow to it.</p></div>
 </div>
-<div class="foot"><span class="lock"></span><span><b>Nothing leaves your computer.</b> Addons can't go online, so the game and the connector pass notes through two local files: <code style="font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a">SavedVariables/Legwork.lua</code> and <code style="font-family:ui-monospace,Menlo,monospace;font-size:15px;color:#d9c08a">Legwork_Inbox/Inbox.lua</code>.</span></div>
+<div class="lane">
+ <div class="lab"><div class="k">In your AI app</div><h3>Ask</h3><p>For anything else: what next, gear, gold, a dungeon, a list to follow.</p></div>
+ <div class="s"><div class="n">1</div><p><span class="w">In game</span>Press <b>Sync</b> so your AI app sees where you are.</p></div>
+ <div class="ar">➜</div>
+ <div class="s"><div class="n">2</div><p><span class="w">Claude, ChatGPT, any MCP app</span>Ask in your own words. It answers and <b>saves the plan</b>.</p></div>
+ <div class="ar">➜</div>
+ <div class="s"><div class="n">3</div><p><span class="w">In game</span>Press <b>Sync</b>. The plan is on your card.</p></div>
+</div>
+<div class="play"><b>Then play.</b> Steps tick themselves as you pick up, kill, loot, hand in, open a vendor or trainer, and take a flight. The arrow points at each stop. All of this runs in the game, even with your AI app closed.</div>
+<div class="foot">Addons can't go online, so the game and the connector pass notes through two files on your computer (your saved snapshot and Legwork_Inbox). Keep your AI app open in the background for Guide me and Sync to pick up new plans.</div>
 </div></body></html>
