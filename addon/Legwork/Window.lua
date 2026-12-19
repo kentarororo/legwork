@@ -337,6 +337,7 @@ _G.LegworkWindow_Toggle = Win.Toggle
 _G.BINDING_NAME_LEGWORK_WINDOW = "Open or close the Legwork window"
 
 -- ---------- minimap button ----------
+Win.LOGO = "Interface\\AddOns\\Legwork\\Media\\logo"
 local mm
 function Win.BuildMinimap()
   if mm or not Minimap then return mm end
@@ -345,14 +346,17 @@ function Win.BuildMinimap()
   mm:SetSize(31, 31); mm:SetFrameStrata("MEDIUM"); mm:SetFrameLevel(8)
   mm:RegisterForClicks("LeftButtonUp", "RightButtonUp"); mm:RegisterForDrag("LeftButton")
   local icon = mm:CreateTexture(nil, "BACKGROUND")
-  icon:SetSize(20, 20); icon:SetPoint("CENTER", 0, 1)
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetSize(22, 22); icon:SetPoint("CENTER", 0, 1)
+  icon:SetTexture(Win.LOGO)
   local border = mm:CreateTexture(nil, "OVERLAY")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT"); border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   mm:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   local function place()
+    -- On the rim, whatever size this client's minimap is (Forever's is bigger than the old 140).
     local a = math.rad(st.mmAngle or 200)
-    mm:ClearAllPoints(); mm:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+    local r = ((Minimap.GetWidth and Minimap:GetWidth() or 140) / 2) + 10
+    if r < 80 then r = 80 end
+    mm:ClearAllPoints(); mm:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
   end
   place()
   mm:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end)
@@ -373,6 +377,14 @@ function Win.BuildMinimap()
   return mm
 end
 function Win.UpdateMinimap() if mm then mm:SetShown(Set.On("minimap")) end end
+
+-- The game's addon menu under the minimap (the .toc names these): Legwork is always listed there,
+-- even with the minimap button switched off or hidden by another addon.
+function Legwork_OnAddonCompartmentClick(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end
+function Legwork_OnAddonCompartmentEnter(_, row)
+  UI.Tip(row, { "Legwork", { "Click to open. Right-click to sync.", 1, 1, 1 } })
+end
+function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
 Set.OnChange = function(key)
   if key == "minimap" then Win.UpdateMinimap() end

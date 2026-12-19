@@ -400,6 +400,16 @@ do
   check("/lw menu toggles", not ns.Window.IsShown())
   ns.Settings.Toggle("minimap", false)
   check("minimap button hides", not LegworkMinimapButton:IsShown())
+  -- The game's addon menu under the minimap still opens Legwork with the button off.
+  local was = ns.Window.IsShown()
+  Legwork_OnAddonCompartmentClick(nil, "LeftButton")
+  check("addon menu entry opens the window", ns.Window.IsShown() ~= was)
+  local told = 0
+  for _, l in ipairs(PRINTED) do if l:find("gold L button on the minimap", 1, true) then told = told + 1 end end
+  check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
+  local toc = io.open(dir .. "/Legwork.toc"):read("*a")
+  check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Media\\logo", 1, true))
+  check("logo texture ships", io.open(dir .. "/Media/logo.tga") ~= nil)
 end
 
 -- 23. Versions: a mismatch with the connector and a newer Legwork on GitHub are both said in game.
@@ -865,7 +875,7 @@ do
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
   local SYNC_CALLERS = { ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
-                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$" } }
+                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick" } }
   local bad = {}
   for _, f in ipairs(files) do
     for _, l in ipairs(code(f)) do

@@ -229,6 +229,10 @@ f:SetScript("OnEvent", function(self, event, ...)
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
     if ns.Window then ns.Window.BuildMinimap() end
+    if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
+      LegworkDB.ui.toldWhere = true
+      print("|cffffd14dLegwork:|r open it from the gold L button on the minimap, from the addon menu under the minimap, or by typing /lw.")
+    end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
     local newest = P.Plans()[1]
