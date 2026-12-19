@@ -250,8 +250,9 @@ do
   check("clears the old target first", mt:find("^/cleartarget\n") ~= nil, mt)
   check("targets each name, only over no target or a corpse", mt:find("/targetexact [noexists][dead] Withermaw\n", 1, true) and mt:find("/targetexact [noexists][dead] Withermaw Pup", 1, true), mt)
   check("never keeps a dead target", mt:find("/cleartarget [dead]", 1, true) ~= nil, mt)
-  check("skull on kill targets", mt:find("SetRaidTarget(\"target\", 8)", 1, true) ~= nil, mt)
-  check("says when nothing is in range", mt:find("isn't in range yet", 1, true) ~= nil, mt)
+  check("skull on kill targets, from the macro's own /tm", mt:find("/tm [exists,harm,nodead] !8", 1, true) ~= nil, mt)
+  check("no /run lines and no SetRaidTarget", not mt:find("/run", 1, true) and not mt:find("SetRaidTarget", 1, true), mt)
+  check("under 255 characters", #mt <= 255, #mt)
   check("button shown", b:IsShown())
   local lines = {}
   print = function(m) lines[#lines + 1] = tostring(m) end
@@ -264,15 +265,26 @@ do
   print = say
   check("heads-up once per step", #lines == 0)
   MOCK.group = true; ns.UI.Refresh()
-  check("no skull in a group", not (b:GetAttribute("macrotext") or ""):find("SetRaidTarget", 1, true), b:GetAttribute("macrotext"))
-  MOCK.group = nil; ns.UI.Refresh()
+  check("in a party: only an unmarked mob gets the skull", (b:GetAttribute("macrotext") or ""):find("/tm [exists,harm,nodead] ~8", 1, true) ~= nil, b:GetAttribute("macrotext"))
+  MOCK.group = nil; MOCK.raid = true; ns.UI.Refresh()
+  check("in a raid without lead: no mark", not (b:GetAttribute("macrotext") or ""):find("/tm", 1, true), b:GetAttribute("macrotext"))
+  MOCK.lead = true; ns.UI.Refresh()
+  check("raid leader: skull kept on", (b:GetAttribute("macrotext") or ""):find("!8", 1, true) ~= nil)
+  MOCK.raid = nil; MOCK.lead = nil; ns.UI.Refresh()
+  SLASH_TARGET_MARKER1 = "/marcaralvo"; SLASH_TARGET_MARKER2 = "/marcar"
+  local long = {}
+  for i = 1, 12 do long[i] = "Very Long Named Withermaw Variant " .. i end
+  local m2 = ns.Target.Macro(long, true)
+  SLASH_TARGET_MARKER1 = nil; SLASH_TARGET_MARKER2 = nil
+  check("a client without /tm uses its own word", m2:find("/marcar [exists", 1, true) ~= nil, m2)
+  check("many names still fit in 255 characters, mark kept", #m2 <= 255 and m2:find("!8", 1, true) ~= nil, #m2)
   MOCK.combat = true
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
   check("no change in combat", (b:GetAttribute("macrotext") or ""):find("Withermaw", 1, true) ~= nil)
   MOCK.combat = false
   ns.fire("PLAYER_REGEN_ENABLED")
   mt = b:GetAttribute("macrotext") or ""
-  check("changed after combat, no skull for an NPC", mt:find("[dead] Elder", 1, true) ~= nil and not mt:find("SetRaidTarget", 1, true), mt)
+  check("changed after combat, no skull for an NPC", mt:find("[dead] Elder", 1, true) ~= nil and not mt:find("/tm", 1, true), mt)
   ns.Plan.Skip(ns.Plan.Active(), ns.UI.CurrentStep()); ns.UI.Refresh()
   check("still shown when the step has no target, greyed out", b:IsShown() and b:GetAlpha() < 1, b:GetAlpha())
 end
@@ -379,7 +391,7 @@ end
 do
   local inbox = { plans = { [KEY] = { plan("sm", 1000, {
     { id = "b1", kind = "boss", text = "Kill Herod", done = { t = "boss", name = "Herod" } },
-    { id = "b2", kind = "boss", text = "Kill Whitemane", done = { t = "boss", name = "High Inquisitor Whitemane" } },
+    { id = "b2", kind = "boss", text = "Kill Whitemane", done = { t = "boss", name = "High Inquisitor Whitemane", ids = { 3977 } } },
   }) } } }
   local saved = { bossKills = { [KEY] = { Herod = 500 } } }
   local st = char({ now = 2000, instance = "Scarlet Monastery" })
@@ -388,9 +400,19 @@ do
   check("old kill doesn't count", LegworkBar.count:GetText() == "0 / 2", LegworkBar.count:GetText())
   ns.fire("ENCOUNTER_END", 1, "Herod", 1, 5, 1); RUN_TIMERS()
   check("encounter kill ticks", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
-  MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, "Creature-0-1-2-3-3977-1", "High Inquisitor Whitemane" }
-  ns.fire("COMBAT_LOG_EVENT_UNFILTERED"); RUN_TIMERS()
-  check("combat log kill ticks", LegworkBar.count:GetText() == "2 / 2", LegworkBar.count:GetText())
+  ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+  check("combat log never registered", not REGISTERED.COMBAT_LOG_EVENT_UNFILTERED)
+  check("UNIT_DIED registered inside while a boss with an id is wanted", REGISTERED.UNIT_DIED == true)
+  issecretvalue = function(v) return v == "SECRET" end
+  ns.fire("UNIT_DIED", "SECRET"); RUN_TIMERS()
+  check("a secret GUID is ignored", LegworkBar.count:GetText() == "1 / 2", LegworkBar.count:GetText())
+  ns.fire("UNIT_DIED", "Creature-0-1-2-3-1234-1"); RUN_TIMERS()
+  check("another npc dying doesn't tick", LegworkBar.count:GetText() == "1 / 2")
+  ns.fire("UNIT_DIED", "Creature-0-1-2-3-3977-0000AB"); RUN_TIMERS()
+  issecretvalue = nil
+  check("UNIT_DIED of the boss's npc ticks", LegworkBar.count:GetText() == "2 / 2", LegworkBar.count:GetText())
+  local ok = pcall(ns.fire, "BOSS_KILL", 1, setmetatable({}, { __eq = function() error("secret") end }))
+  check("BOSS_KILL with an odd name doesn't break", ok)
 end
 
 -- 21. Settings switch features off: arrow, card, target button, play log.
@@ -768,9 +790,11 @@ do
   local fly, del = p.steps[1], p.steps[2]
   check("fly: not ticked on the ground", not ns.Plan.IsDone(p, fly, true))
   UnitOnTaxi = function() return true end
-  check("fly: ticks once you're in the air", ns.Plan.IsDone(p, fly, true))
+  ns.UI.Refresh()
+  check("fly: ticks once you're in the air", fly._done)
   UnitOnTaxi = nil
-  check("fly: stays ticked after landing", ns.Plan.IsDone(p, fly, true))
+  ns.UI.Refresh()
+  check("fly: stays ticked after landing", fly._done)
   check("delete: not ticked while it's in the bags", not ns.Plan.IsDone(p, del, true))
   ns.UI.Refresh()
   local mt = LegworkTargetButton:GetAttribute("macrotext") or ""
@@ -820,32 +844,68 @@ do
   -- "Reach level 61" has no place: the arrow and the card point at the vendor after it.
   local aim = ns.Plan.ArrowStep(ns.UI.CurrentStep())
   check("arrow: a step with no place points at the next one", aim.id == "lvl" and aim.wp and aim.wp.title == "Next: Shimra (General Goods)", aim.wp and aim.wp.title)
-  -- Closing a vendor while the card is on "Reach level 61" does nothing: a level isn't passed by shopping.
-  ns.fire("MERCHANT_CLOSED")
+  -- Opening a vendor while the card is on "Reach level 61" does nothing: a level isn't passed by shopping.
+  ns.fire("MERCHANT_SHOW")
   check("vendor: no tick when the card's step is a quest or a level", not p.steps[2]._done)
   local lv = MOCK.level; MOCK.level = 61
   ns.UI.Refresh()
   check("vendor: on the card now", ns.UI.CurrentStep().id == "sell", ns.UI.CurrentStep().id)
-  ns.fire("MERCHANT_CLOSED")
-  check("vendor: closing the vendor ticks it", p.steps[2]._done and ns.UI.CurrentStep().id == "train", ns.UI.CurrentStep().id)
-  ns.fire("TRAINER_CLOSED")
-  check("trainer: closing the trainer ticks it", p.steps[3]._done and ns.UI.CurrentStep().id == "fly")
+  -- A vendor far from the step's place doesn't count (the player is at 0.5,0.5 on another map).
+  local pos = MOCK.map; MOCK.map = 1454; MOCK.x, MOCK.y = 0.9, 0.9
+  ns.fire("MERCHANT_SHOW")
+  check("vendor: a vendor far from the step's place doesn't tick it", not p.steps[2]._done)
+  MOCK.x, MOCK.y = 0.5, 0.6
+  ns.fire("MERCHANT_SHOW")
+  check("vendor: opening the vendor ticks it", p.steps[2]._done and ns.UI.CurrentStep().id == "train", ns.UI.CurrentStep().id)
+  ns.fire("MERCHANT_SHOW")
+  check("vendor: a second MERCHANT_SHOW ticks nothing more", not p.steps[3]._done)
+  MOCK.map = pos
+  ns.fire("TRAINER_SHOW")
+  check("trainer: opening the trainer ticks it", p.steps[3]._done and ns.UI.CurrentStep().id == "fly")
   check("arrow: the flight step, with no place, points ahead", ns.Plan.ArrowStep(ns.UI.CurrentStep()).wp.title == "Next: Thork")
   UnitOnTaxi = function() return true end
   ns.fire("PLAYER_CONTROL_LOST"); RUN_TIMERS()
-  UnitOnTaxi = nil
   check("fly: taking off ticks an old plain-text flight step", p.steps[4]._done and ns.UI.CurrentStep().id == "end")
+  UnitOnTaxi = nil
+  ns.UI.Refresh()
   MOCK.level = lv
   -- Taking off when the card is on a click step passes it and ticks the flight after it.
   local inbox2 = { plans = { [KEY] = { plan("t2", 1000, {
     { id = "talk", text = "Talk to the flight master", done = { t = "manual" } },
     { id = "fly", kind = "travel", mode = "fly", text = "Fly from Orgrimmar to Crossroads", done = { t = "near", m = 1413, x = 0.51, y = 0.3, r = 0.03 } },
   }) } } }
+  inbox2.plans[KEY][1].steps[3] = { id = "fly2", text = "Fly to Thunder Bluff", done = { t = "manual" } }
   local ns2 = boot(char({ now = 9995 }), inbox2, {})
   ns2.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  ns2.Did("fly")
+  UnitOnTaxi = function() return true end
+  ns2.fire("PLAYER_CONTROL_LOST"); RUN_TIMERS(); ns2.UI.Refresh(); ns2.UI.Refresh()
   local p2 = ns2.Plan.Active()
   check("fly: the click step before it is passed", p2.steps[1]._done and p2.steps[2]._done)
+  check("fly: one flight ticks one flight step", not p2.steps[3]._done)
+  UnitOnTaxi = nil; ns2.UI.Refresh()
+  UnitOnTaxi = function() return true end; ns2.UI.Refresh()
+  UnitOnTaxi = nil
+  check("fly: the next flight ticks the next one", p2.steps[3]._done)
+  -- Vendor steps that name their NPC: only that NPC counts; a secret GUID falls back to the place.
+  local inbox3 = { plans = { [KEY] = { plan("t3", 1000, {
+    { id = "rep", text = "Repair", wp = { m = 1454, x = 0.5, y = 0.6 }, done = { t = "visit", w = "merchant", npc = 3330 } },
+  }) } } }
+  local ns3 = boot(char({ now = 9996 }), inbox3, {})
+  ns3.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  UnitGUID = function() return "Creature-0-1-2-3-9999-0001" end
+  ns3.fire("MERCHANT_SHOW")
+  check("vendor: another NPC doesn't tick a step that names its NPC", not ns3.Plan.Active().steps[1]._done)
+  UnitGUID = function() return "Creature-0-1-2-3-3330-0001" end
+  ns3.fire("MERCHANT_SHOW")
+  UnitGUID = nil
+  check("vendor: the named NPC ticks it", ns3.Plan.Active().steps[1]._done)
+  -- The connector only guessed the nearest vendor ("any"): a vendor anywhere ticks it.
+  local ns4 = boot(char({ now = 9997, x = 0.95, y = 0.95 }), { plans = { [KEY] = { plan("t4", 1000, {
+    { id = "sell", text = "Sell your junk", wp = { m = 1454, x = 0.1, y = 0.1 }, done = { t = "visit", w = "merchant", any = true } },
+  }) } } }, {})
+  ns4.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  ns4.fire("MERCHANT_SHOW")
+  check("vendor: any vendor ticks a step whose vendor was only a guess", ns4.Plan.Active().steps[1]._done)
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

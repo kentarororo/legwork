@@ -340,12 +340,12 @@ test('0.14: sell, buy, repair and train steps tick by themselves and point at th
     assert.equal(r.steps, 6);
     const plan = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(p => p.goal === 'Town stop');
     const [, sell, buy, repair, train, talk] = plan.steps;
-    assert.deepEqual(sell.done, { t: 'visit', w: 'merchant' });
+    assert.deepEqual(sell.done, { t: 'visit', w: 'merchant', any: true }, 'the arrow picks the nearest vendor, but any vendor ticks it');
     assert.equal(sell.wp?.m, 1454, 'the arrow goes to a vendor in Orgrimmar');
     assert.equal(buy.done.t, 'item'); assert.equal(buy.done.n, 200, 'buying ticks when the arrows are in the bags');
-    assert.deepEqual(repair.done, { t: 'visit', w: 'merchant' });
+    assert.deepEqual(repair.done, { t: 'visit', w: 'merchant', any: true });
     assert.ok(repair.wp, 'the arrow goes to someone who repairs');
-    assert.deepEqual(train.done, { t: 'visit', w: 'trainer' });
+    assert.deepEqual(train.done, { t: 'visit', w: 'trainer', any: true });
     assert.match(train.wp?.title || '', /Hunter Trainer/, 'the class trainer, not any trainer');
     assert.equal(talk.done.t, 'manual');
   } finally { await client.close(); }

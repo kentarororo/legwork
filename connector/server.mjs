@@ -451,6 +451,9 @@ function cleanTest(t) {
   for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
   if (t.t === 'visit') out.w = ['merchant', 'trainer'].includes(t.w) ? t.w : 'merchant';
+  if (t.t === 'visit' && Number.isInteger(t.npc)) out.npc = t.npc;
+  if (t.t === 'visit' && t.any === true) out.any = true;
+  if (t.t === 'boss' && Array.isArray(t.ids)) { const ids = t.ids.filter(Number.isInteger).slice(0, 8); if (ids.length) out.ids = ids; }
   if (t.t === 'all') out.of = (t.of || []).slice(0, 8).map(cleanTest);
   return out;
 }
@@ -496,7 +499,7 @@ function storePlan(s, charKey, plan) {
 const StepSchema = z.object({
   id: z.string().optional(), text: z.string(), why: z.string().optional(), leg: z.string().optional(), group: z.boolean().optional(),
   done: z.object({ t: z.string(), id: z.number().optional(), n: z.number().optional(), name: z.string().optional(), map: z.number().optional(),
-    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), of: z.array(z.any()).optional() }).optional(),
+    m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), npc: z.number().optional(), any: z.boolean().optional(), ids: z.array(z.number()).optional(), of: z.array(z.any()).optional() }).optional(),
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional() }).optional(),
@@ -571,7 +574,8 @@ function checkSteps(s, ch, steps) {
       if ((shop || train) && !st.wp) {
         const from = lastWp || (ch.map != null ? { m: Number(ch.map), x: Number(ch.x), y: Number(ch.y) } : null);
         const wp = s.planner.nearestService(train ? 'trainer' : /^repair/i.test(text) ? 'repair' : 'vendor', ch, from);
-        if (wp) { st.wp = wp; fixed.filled++; }
+        // The arrow's vendor is only the nearest one: any vendor (or class trainer) ticks the step.
+        if (wp) { const { npc, ...pos } = wp; st.wp = pos; fixed.filled++; if (st.done?.t === 'visit') st.done.any = true; }
       }
       if (item || bought || shop || train) return;
       else if (bind) { st.done = { t: 'bind', name: bind[1].trim() }; fixed.ticks++; }

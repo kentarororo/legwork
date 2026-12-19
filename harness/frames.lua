@@ -1,11 +1,13 @@
 -- A permissive frame mock: every method exists; text and shown state are recorded so tests can read them.
 FRAMES = {}
+REGISTERED = {} -- every event any frame registered (the lint checks forbidden ones)
 local function mock(kind)
   local o = { _kind = kind, _scripts = {}, _shown = true }
   return setmetatable(o, { __index = function(t, k)
     if k == "SetScript" then return function(self, ev, fn) self._scripts[ev] = fn end end
     if k == "GetScript" then return function(self, ev) return self._scripts[ev] end end
-    if k == "RegisterEvent" then return function(self, ev) local e = rawget(self, "_events") or {}; rawset(self, "_events", e); e[ev] = true end end
+    if k == "RegisterEvent" then return function(self, ev) local e = rawget(self, "_events") or {}; rawset(self, "_events", e); e[ev] = true; REGISTERED[ev] = true end end
+    if k == "UnregisterEvent" then return function(self, ev) local e = rawget(self, "_events") or {}; e[ev] = nil; REGISTERED[ev] = nil end end
     if k == "SetText" then return function(self, v) self._text = v end end
     if k == "GetText" then return function(self) return self._text end end
     if k == "Show" then return function(self) self._shown = true end end

@@ -125,9 +125,11 @@ function GetTradeSkillNumMade(i) local r = STATE.trade.recipes[i]; return r[4] o
 function GetTradeSkillNumReagents(i) return #(STATE.trade.recipes[i].reagents or {}) end
 function GetTradeSkillReagentItemLink(i, j) return "|Hitem:" .. STATE.trade.recipes[i].reagents[j][1] .. "::|h[x]|h" end
 function GetTradeSkillReagentInfo(i, j) return "Reagent", "tex", STATE.trade.recipes[i].reagents[j][2], 0 end
-function CombatLogGetCurrentEventInfo() return unpack(STATE.cleu or {}) end
 LOGGING = false
-function IsInGroup() return MOCK and MOCK.group or false end
+function IsInGroup() return MOCK and (MOCK.group or MOCK.raid) or false end
+function IsInRaid() return MOCK and MOCK.raid or false end
+function UnitIsGroupLeader() return MOCK and MOCK.lead or false end
+function UnitIsGroupAssistant() return false end
 function LoggingCombat(on) if on ~= nil then LOGGING = on end return LOGGING end
 CVARS = {}
 function GetCVar(k) return CVARS[k] end

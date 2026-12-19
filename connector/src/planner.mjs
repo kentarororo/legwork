@@ -182,7 +182,7 @@ export class Planner {
       if (kind === 'trainer' && (!(f & 16) || !cls || String(n.subName || '').toLowerCase() !== `${cls} trainer`)) continue;
       const l = this.where('npc', id);
       const wp = l && !l.instance ? this.wp(l, n.subName ? `${n.name} (${n.subName})` : n.name) : null;
-      if (wp) out.push(wp);
+      if (wp) out.push({ ...wp, npc: Number(id) });
     }
     return (this._svc[key] = out);
   }
@@ -813,7 +813,7 @@ export class Planner {
       const ups = this.gear ? this.gear.lootUpgrades(ch, [...new Set(drops)], b.ids) : [];
       for (const u of ups) loot.push({ ...u, boss: b.name });
       const why = ups.length ? `For you: ${ups.slice(0, 3).map(u => `${u.name} (${u.slot}${u.rate != null ? `, ${u.rate}%` : ''})`).join(', ')}.` : undefined;
-      return { kind: 'boss', id: `d${d.id}-b${i + 1}`, boss: b.name, text: `Kill ${b.name}`, why, inst: d.name, leg: d.name, tg: [b.name], done: { t: 'boss', name: b.name } };
+      return { kind: 'boss', id: `d${d.id}-b${i + 1}`, boss: b.name, text: `Kill ${b.name}`, why, inst: d.name, leg: d.name, tg: [b.name], done: { t: 'boss', name: b.name, ...(b.ids?.length ? { ids: b.ids.slice(0, 8).map(Number) } : {}) } };
     });
     // Level range: shipped facts, else estimated from the bosses' own levels.
     const lvls = order.map(b => b.lvl).filter(Boolean);

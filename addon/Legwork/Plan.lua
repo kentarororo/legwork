@@ -168,8 +168,6 @@ end
 function P.IsDone(plan, step, current)
   local pr = progress(plan)
   if pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] then return true end
-  -- Already in the air: the flight step is done, and the card moves on to where you land.
-  if current and P.StopKind(step) == "fly" and UnitOnTaxi and UnitOnTaxi("player") then pr.manual[step.id] = true; return true end
   local t = step.done and step.done.t
   if WHERE[t] and not current then return false end
   local ok = test(step.done, plan)
@@ -204,26 +202,72 @@ function P.StopKind(step)
   if starts(text, { "train", "learn" }) then return "trainer" end
 end
 
--- You did what a step waits for: closed a vendor, a trainer, or took off on a flight. Ticks the step
--- on the card, or the one after it when the card's step only waits for a click or a place
--- (that one is passed: you clearly moved on). Returns the step it ticked.
-function P.Did(kind)
+-- The first open steps of a plan, from the last evaluation.
+local function openSteps(plan, n)
+  local open = {}
+  for _, s in ipairs(plan.steps or {}) do
+    if not s._done then open[#open + 1] = s; if #open == n then break end end
+  end
+  return open
+end
+
+-- Taking off on a flight ticks one flight step: the card's, or the one right after a click or
+-- "be somewhere" step on the card (that one is passed: you clearly moved on). One flight ticks
+-- one step: the latch clears only once you're back on the ground.
+local flown = false
+local function checkFlight(plan, pr)
+  local air = UnitOnTaxi and UnitOnTaxi("player")
+  if not air then flown = false; return end
+  if flown then return end
+  local open = openSteps(plan, 2)
+  for i, s in ipairs(open) do
+    if P.StopKind(s) == "fly" then
+      for j = 1, i - 1 do pr.passed[open[j].id] = true end
+      pr.manual[s.id] = true
+      flown = true
+      return s
+    end
+    if not passable(s) then return end
+  end
+end
+
+-- The UI's GUID for an NPC ("Creature-0-1-2-3-<npc>-<spawn>") as an npc id; nil when secret.
+local function npcOf(guid)
+  if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+  local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+  if kind == "Creature" then return tonumber(id) end
+end
+P.NpcOf = npcOf
+
+-- Within yards of a map point, measured in world yards. nil when either position is unknown.
+local function within(wp, yards)
+  if not wp then return nil end
+  local c1, x1, y1 = C.WorldPos(wp.m, wp.x, wp.y)
+  local c2, x2, y2 = C.PlayerWorld()
+  if not (c1 and c2) or c1 ~= c2 then return nil end
+  local dx, dy = x1 - x2, y1 - y2
+  return math.sqrt(dx * dx + dy * dy) <= yards
+end
+
+-- You opened a vendor ("merchant") or a trainer: tick the card's step if it waits for one. Only the
+-- card's step, once per window. When the step names its NPC and the game says who you're talking to,
+-- they must match; else you must be within 40 yards of the step's place (or it names no place).
+-- Returns the step it ticked.
+function P.Visited(kind, guid)
   local plan = P.Active()
   if not plan then return nil end
   P.Evaluate()
-  local pr = progress(plan)
-  local open = {}
-  for _, s in ipairs(plan.steps or {}) do
-    if not s._done then open[#open + 1] = s; if #open == 2 then break end end
+  local s = openSteps(plan, 1)[1]
+  if not s or P.StopKind(s) ~= kind then return nil end
+  local want, npc = s.done and tonumber(s.done.npc), npcOf(guid)
+  if s.done and s.done.any then
+  elseif want and npc then
+    if want ~= npc then return nil end
+  elseif s.wp and within(s.wp, 40) == false then
+    return nil
   end
-  for i, s in ipairs(open) do
-    if P.StopKind(s) == kind then
-      for j = 1, i - 1 do pr.passed[open[j].id] = true end
-      pr.manual[s.id] = true
-      return s
-    end
-    if not passable(s) then break end
-  end
+  progress(plan).manual[s.id] = true
+  return s
 end
 
 -- What the arrow follows for a step: the step itself, or, when it has no place of its own
@@ -306,6 +350,7 @@ function P.Evaluate()
   local done, first = 0, nil
   local pr = progress(plan)
   pr.doneAt = pr.doneAt or {}
+  checkFlight(plan, pr)
   local starting = not pr.started
   local steps = plan.steps or {}
   -- A step that finished by its own test passes the open click/travel steps before it.

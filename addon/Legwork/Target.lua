@@ -71,18 +71,47 @@ local function open(step, n)
   end
   return true
 end
+-- The client's own word for the target marker command: "/tm" where it exists, else the shortest
+-- SLASH_TARGET_MARKER word (some locales have no "/tm").
+local function markCmd()
+  local best
+  for i = 1, 4 do
+    local w = _G["SLASH_TARGET_MARKER" .. i]
+    if type(w) == "string" and w ~= "" then
+      if w == "/tm" then return w end
+      if not best or #w < #best then best = w end
+    end
+  end
+  return best or "/tm"
+end
+
+-- The skull, put on by the macro's own /tm line (never SetRaidTarget, which is protected).
+-- Solo, or leading or assisting: "!8" keeps the skull on however often you press. In a party
+-- without lead: "~8", so a mob the tank already marked keeps its mark. In a raid without lead or
+-- assist: no mark at all.
+function T.MarkLine()
+  local raid = IsInRaid and IsInRaid()
+  local group = raid or (IsInGroup and IsInGroup())
+  local lead = (UnitIsGroupLeader and UnitIsGroupLeader("player")) or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))
+  if raid and not lead then return nil end
+  return markCmd() .. " [exists,harm,nodead] " .. ((not group or lead) and "!8" or "~8")
+end
+
+local MAX = 255 -- a macro's limit
 function T.Macro(list, kill)
   if #list == 0 then return nil end
+  local mark = kill and T.MarkLine() or nil
   local lines = { "/cleartarget" }
-  for _, n in ipairs(list) do lines[#lines + 1] = "/targetexact [noexists][dead] " .. n end
-  lines[#lines + 1] = "/cleartarget [dead]"
-  -- A skull helps solo; in a group the marks belong to the tank or leader.
-  local grouped = IsInGroup and IsInGroup()
-  if kill and not grouped then
-    lines[#lines + 1] = "/run if UnitExists(\"target\") and not UnitIsDead(\"target\") and GetRaidTargetIndex(\"target\") ~= 8 then SetRaidTarget(\"target\", 8) end"
+  local tail = { "/cleartarget [dead]" }
+  if mark then tail[#tail + 1] = mark end
+  local function size(extra) return #table.concat(lines, "\n") + #extra + 1 + #table.concat(tail, "\n") end
+  for _, n in ipairs(list) do
+    local line = "/targetexact [noexists][dead] " .. n
+    if size(line) > MAX then break end
+    lines[#lines + 1] = line
   end
-  lines[#lines + 1] = ("/run if not UnitExists(\"target\") then print(\"|cffffd14dLegwork:|r %s isn't in range yet. Follow the arrow.\") end")
-    :format((list[1]:gsub("\"", "")))
+  if #lines == 1 then return nil end
+  for _, l in ipairs(tail) do lines[#lines + 1] = l end
   return table.concat(lines, "\n")
 end
 function T.Set(step)

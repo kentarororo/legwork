@@ -179,7 +179,7 @@ end
 
 -- ---------- bosses ----------
 function R.BossDied(name)
-  if not Set.On("bosses") or type(name) ~= "string" or name == "" then return end
+  if not Set.On("bosses") or type(name) ~= "string" or (issecretvalue and issecretvalue(name)) or name == "" then return end
   mine("bossKills")[name] = time()
   if ns.Journal then ns.Journal.Add("boss", { name = name }) end
 end
@@ -189,20 +189,34 @@ function R.KilledAt(name)
   return k and k[name]
 end
 
--- Boss names the active plan is waiting for (so the combat log check stays cheap).
+-- Bosses the active plan is waiting for: name -> true, and npc id -> name (so UNIT_DIED stays cheap).
 function R.WantedBosses()
-  local out = {}
+  local out, ids = {}, {}
   local plan = ns.Plan and ns.Plan.Active()
   for _, s in ipairs(plan and plan.steps or {}) do
-    if s.done and s.done.t == "boss" and s.done.name and not s._done then out[s.done.name] = true end
+    local d = s.done
+    if d and d.t == "boss" and d.name and not s._done then
+      out[d.name] = true
+      for _, id in ipairs(type(d.ids) == "table" and d.ids or {}) do ids[tonumber(id) or -1] = d.name end
+    end
   end
-  return out
+  return out, ids
 end
 
--- A unit died: if it's a boss the plan waits for, tick it. Reads the combat log only inside an instance.
-function R.OnCombatLog()
-  if not Set.On("bosses") or not CombatLogGetCurrentEventInfo then return end
-  local ok, _, sub, _, _, _, _, _, _, destName = pcall(CombatLogGetCurrentEventInfo)
-  if not ok or sub ~= "UNIT_DIED" or type(destName) ~= "string" then return end
-  if R.WantedBosses()[destName] then R.BossDied(destName); return true end
+-- The npc id inside a creature GUID ("Creature-0-1-2-3-<npc>-<spawn>"), or nil. A secret GUID is nil.
+function R.NpcOf(guid)
+  if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+  local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+  if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+end
+
+-- UNIT_DIED (a GUID only): the fallback for bosses with no encounter. Listened to only inside an
+-- instance while the plan waits for a boss. Legwork never registers the combat log.
+function R.OnUnitDied(guid)
+  if not Set.On("bosses") then return end
+  local npc = R.NpcOf(guid)
+  if not npc then return end
+  local _, ids = R.WantedBosses()
+  local name = ids[npc]
+  if name then R.BossDied(name); return true end
 end

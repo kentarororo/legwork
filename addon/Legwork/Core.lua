@@ -43,9 +43,16 @@ function ns.LFG()
 end
 
 local pending = false
--- You did what a step waits for (closed a vendor or trainer, took off): tick it and move the arrow on.
-function ns.Did(kind)
-  local s = P.Did(kind)
+-- Who the open vendor or trainer window belongs to (nil if the game hides it).
+function ns.NpcGUID()
+  if not UnitGUID then return nil end
+  local ok, g = pcall(UnitGUID, "npc")
+  return ok and g or nil
+end
+
+-- You opened a vendor or trainer the card's step waits for: tick it and move the arrow on.
+function ns.Visited(kind, guid)
+  local s = P.Visited(kind, guid)
   if s then UI.Refresh(true) end
   return s
 end
@@ -90,13 +97,15 @@ function ns.CheckDeps(always)
   return db
 end
 
--- The combat log is only read inside an instance, and only while the plan waits for a boss
--- (ENCOUNTER_END covers most bosses; this catches the ones without an encounter).
+-- Boss steps tick on ENCOUNTER_END and BOSS_KILL. UNIT_DIED catches bosses with no encounter: it is
+-- only listened to inside an instance while the plan waits for a boss with a known npc id.
+-- (Legwork never registers COMBAT_LOG_EVENT_UNFILTERED: Forever blocks it for addons.)
 function ns.WatchBosses(frame)
   local inside = IsInInstance and IsInInstance()
-  local want = inside and Set.On("bosses") and next(R.WantedBosses()) ~= nil
-  if want then pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED")
-  else pcall(frame.UnregisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED") end
+  local _, ids = R.WantedBosses()
+  local want = inside and Set.On("bosses") and next(ids) ~= nil
+  if want then pcall(frame.RegisterEvent, frame, "UNIT_DIED")
+  else pcall(frame.UnregisterEvent, frame, "UNIT_DIED") end
 end
 
 -- Versions: the connector writes its own version (and the newest on GitHub, when it checked) into
@@ -206,8 +215,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Quest, money and bag data can lag behind PLAYER_LOGIN, so wait a moment.
     C_Timer.After(5, function() S.Take() end)
     -- Learn real flight times from your own flights.
-    -- Taking off ticks a flight step, even if the card never looks while you're in the air.
-    if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot); ns.Did("fly") end) end
+    if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
     -- Look up stats for the items your AI asked about (gear upgrades).
@@ -221,7 +229,7 @@ f:SetScript("OnEvent", function(self, event, ...)
                          "HEARTHSTONE_BOUND", "NAME_PLATE_UNIT_ADDED",
                          "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
                          "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE",
-                         "MERCHANT_CLOSED", "TRAINER_CLOSED" }) do
+                         "MERCHANT_SHOW", "TRAINER_SHOW" }) do
       pcall(self.RegisterEvent, self, e)
     end
   elseif event == "PLAYER_LOGOUT" then
@@ -235,13 +243,13 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
     R.OnTradeSkill()
   elseif event == "ENCOUNTER_END" then
-    local _, name, _, _, success = ...
-    if success == 1 or success == true then R.BossDied(name); refreshSoon() end
+    local args = { ... }
+    pcall(function() if args[5] == 1 or args[5] == true then R.BossDied(args[2]) end end); refreshSoon()
   elseif event == "BOSS_KILL" then
-    local _, name = ...
-    R.BossDied(name); refreshSoon()
-  elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-    if R.OnCombatLog() then refreshSoon() end
+    local args = { ... }
+    pcall(function() R.BossDied(args[2]) end); refreshSoon()
+  elseif event == "UNIT_DIED" then
+    if R.OnUnitDied((...)) then refreshSoon() end
   elseif event == "GET_ITEM_INFO_RECEIVED" then
     R.OnItemInfo(...)
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
@@ -253,12 +261,12 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "PLAYER_CONTROL_GAINED" then
     S.FlightEnd(); refreshSoon()
   elseif event == "PLAYER_CONTROL_LOST" then
-    -- Taking off ticks the flight step.
-    C_Timer.After(1, function() if UnitOnTaxi and UnitOnTaxi("player") then ns.Did("fly") end end)
-  elseif event == "MERCHANT_CLOSED" then
-    ns.Did("merchant") -- a sell, buy or repair stop is done once you close the vendor
-  elseif event == "TRAINER_CLOSED" then
-    ns.Did("trainer")
+    -- Taking off ticks the flight step (the card reads UnitOnTaxi once you're in the air).
+    C_Timer.After(1, function() UI.Refresh(true) end)
+  elseif event == "MERCHANT_SHOW" then
+    ns.Visited("merchant", ns.NpcGUID()) -- a sell, buy or repair stop
+  elseif event == "TRAINER_SHOW" then
+    ns.Visited("trainer", ns.NpcGUID())
   elseif event == "HEARTHSTONE_BOUND" then
     S.TakeHearth(); S.TakeSoon()
   elseif event == "NAME_PLATE_UNIT_ADDED" then
