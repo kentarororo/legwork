@@ -448,8 +448,8 @@ do
   for _, l in ipairs(PRINTED) do if l:find("boot button on your screen", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
   local toc = io.open(dir .. "/Legwork.toc"):read("*a")
-  check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Media\\logo", 1, true))
-  check("logo texture ships", io.open(dir .. "/Media/logo.tga") ~= nil)
+  check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Interface\\Icons\\Ability_Kick", 1, true))
+  check("the logo is the game's own Kick icon", ns.Window.LOGO == "Interface\\Icons\\Ability_Kick")
   -- The Legwork button on screen: opens the window, drags anywhere, has its own switch.
   check("on-screen Legwork button made", LegworkFloatButton ~= nil and LegworkFloatButton:IsShown())
   local w0 = ns.Window.IsShown()

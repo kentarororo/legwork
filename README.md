@@ -1,4 +1,4 @@
-# <img src="docs/img/logo.png" width="44" align="top"> Legwork: guides built from your character, played in Polestar
+# Legwork: guides built from your character, played in Polestar
 
 ![Legwork](docs/img/hero.png)
 
@@ -346,7 +346,8 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
-- **0.17.0** (20 Dec 2026): the Legwork window opens on **Home**, one dashboard for everything: where you are, the guide you're on (Play in Polestar), **What next?**, **Hand in** (every finished quest in your log, in the quickest order), a Guide me box, and a big button for every addon you use. One click opens an addon, switches on one that's off, or says where to get one you're missing; any addon in the game's addon menu gets a button too. New logo: an armoured boot mid-kick. Restart the game once after updating so the new logo loads.
+- **0.17.1** (20 Dec 2026): the Legwork button, minimap button and addon-menu entry use the Rogue's Kick icon from the game's own files.
+- **0.17.0** (20 Dec 2026): the Legwork window opens on **Home**, one dashboard for everything: where you are, the guide you're on (Play in Polestar), **What next?**, **Hand in** (every finished quest in your log, in the quickest order), a Guide me box, and a big button for every addon you use. One click opens an addon, switches on one that's off, or says where to get one you're missing; any addon in the game's addon menu gets a button too. The Legwork button now shows the Rogue's Kick icon, loaded from the game itself.
 - **0.16.0** (20 Dec 2026): an **Addons** tab in the Legwork window opens every addon Legwork works with (Polestar, Questie, OneForAll, Auctionator, RestedXP, BigWigs or DBM) and says which are missing or off. **What next?** (on the Guide tab, the Addons tab or `/lw next`) builds a guide from where you stand with no AI: your finished hand-ins, the quests in your log and a few you can pick up nearby. Updates now download by themselves (switch it off in Settings). GitHub runs the tests and both one-line installers, on real Windows and Mac machines, on every push.
 - **0.15.3** (20 Dec 2026): a gold L Legwork button on your screen (drag it anywhere; it glows when a new Legwork is out; switch it off in Settings).
 - **0.15.2** (20 Dec 2026): Legwork is easier to find in game. The minimap button has its own gold L logo and sits on the rim of Forever's bigger minimap; Legwork is listed in the game's addon menu under the minimap; and the first login says where both are. Polestar has no public way to add a button to its window, so Legwork doesn't touch it.

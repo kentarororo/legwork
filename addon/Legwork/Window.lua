@@ -169,7 +169,7 @@ function Win.Build()
 
   local icon = frame:CreateTexture(nil, "ARTWORK")
   icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", PAD + 2, -10)
-  icon:SetTexture(Win.LOGO)
+  icon:SetTexture(Win.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   frame.title = UI.Font(frame, "GameFontNormalLarge", K.GOLD)
   frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("Legwork")
   frame.ver = UI.Font(frame, "GameFontDisableSmall", K.GREY)
@@ -576,7 +576,8 @@ _G.LegworkWindow_Toggle = Win.Toggle
 _G.BINDING_NAME_LEGWORK_WINDOW = "Open or close the Legwork window"
 
 -- ---------- minimap button ----------
-Win.LOGO = "Interface\\AddOns\\Legwork\\Media\\logo"
+-- The game's own Kick icon (the Rogue ability), loaded from the game files: nothing of Blizzard's ships with Legwork.
+Win.LOGO = "Interface\\Icons\\Ability_Kick"
 local mm
 function Win.BuildMinimap()
   if mm or not Minimap then return mm end
@@ -586,7 +587,7 @@ function Win.BuildMinimap()
   mm:RegisterForClicks("LeftButtonUp", "RightButtonUp"); mm:RegisterForDrag("LeftButton")
   local icon = mm:CreateTexture(nil, "BACKGROUND")
   icon:SetSize(22, 22); icon:SetPoint("CENTER", 0, 1)
-  icon:SetTexture(Win.LOGO)
+  icon:SetTexture(Win.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   local border = mm:CreateTexture(nil, "OVERLAY")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT"); border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   mm:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
@@ -635,7 +636,8 @@ function Win.BuildFloating()
   fb:SetSize(36, 36); fb:SetFrameStrata("MEDIUM"); fb:SetClampedToScreen(true)
   fb:SetPoint(st.fbPoint or "RIGHT", UIParent, st.fbPoint or "RIGHT", st.fbX or -24, st.fbY or 140)
   fb:SetMovable(true); fb:RegisterForClicks("LeftButtonUp", "RightButtonUp"); fb:RegisterForDrag("LeftButton")
-  local icon = fb:CreateTexture(nil, "ARTWORK"); icon:SetAllPoints(); icon:SetTexture(Win.LOGO)
+  local icon = fb:CreateTexture(nil, "ARTWORK"); icon:SetAllPoints(); icon:SetTexture(Win.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  local edge = fb:CreateTexture(nil, "OVERLAY"); edge:SetSize(62, 62); edge:SetPoint("CENTER"); edge:SetTexture("Interface\\Buttons\\UI-Quickslot2")
   fb:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   local glow = fb:CreateTexture(nil, "OVERLAY")
   glow:SetSize(60, 60); glow:SetPoint("CENTER"); glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
