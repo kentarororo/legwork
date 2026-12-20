@@ -1,6 +1,6 @@
 // Renders the README pictures: node render.cjs 2  (2 = retina scale)
 const { chromium } = require('playwright');
-const SHOTS = [['hero', 1600, 680], ['how', 1600, 640], ['window', 1600, 640], ['install', 1600, 520]];
+const SHOTS = [['hero', 1600, 680], ['how', 1600, 640], ['window', 1600, 640], ['install', 1600, 520], ['home', 1600, 900]];
 (async () => {
   const b = await chromium.launch();
   for (const [f, w, h] of SHOTS) {

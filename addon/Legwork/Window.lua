@@ -1,4 +1,5 @@
--- Legwork: the Legwork window. Opens from the minimap button, /lw or a key. Tabs: Guide, Settings.
+-- Legwork: the Legwork window. Opens from the boot button, the minimap, /lw or a key.
+-- Tabs: Home (the dashboard: you, your guide, quick actions, every addon as a button), Guides, Settings.
 -- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- Legwork never answers questions in game: ask your AI app, then press Sync. Guide me needs no AI: the
 -- connector finds the guide (OneForAll, then Questie) after your Sync, and it loads at the Sync after that.
@@ -9,7 +10,7 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "plans", label = "Guide" }, { id = "addons", label = "Addons" }, { id = "settings", label = "Settings" } }
+local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "settings", label = "Settings" } }
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
 
@@ -159,7 +160,10 @@ function Win.Build()
     st.winPoint, st.winX, st.winY = p, x, y
   end)
   frame:EnableMouseWheel(true)
-  frame:SetScript("OnMouseWheel", function(_, d) offset = math.max(0, offset - d * 3); Win.Refresh() end)
+  frame:SetScript("OnMouseWheel", function(_, d)
+    if frame.tab == "home" then Win.PageTiles(d) else offset = math.max(0, offset - d * 3) end
+    Win.Refresh()
+  end)
   UI.Skin(frame)
   if UISpecialFrames then table.insert(UISpecialFrames, "LegworkWindow") end -- Escape closes it
 
@@ -205,8 +209,9 @@ function Win.Build()
   frame.edit.hint:SetText("Onyxia attunement")
   frame.edit.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); Win.AskTab() end)
 
+  Win.BuildHome()
   frame:Hide()
-  frame.tab = st.winTab or "plans"
+  frame.tab = st.winTab or "home"
   return frame
 end
 
@@ -266,9 +271,9 @@ function DRAW.plans()
   frame.edit.Placeholder()
 end
 
--- ---------- Addons: one place to open every addon Legwork works with ----------
--- Each opens through its own slash command (the same as typing it), so Legwork reaches into no
--- other addon's code or frames.
+-- ---------- the addons Legwork works with ----------
+-- Each opens through its own addon-menu entry or slash command (the same as clicking or typing it),
+-- so Legwork reaches into no other addon's code or frames.
 Win.ADDONS = {
   { name = "Polestar", folder = "Polestar", slash = "/polestar", need = "Required", what = "Plays your guides: steps, arrow, route lines" },
   { name = "Questie", folder = "Questie", slash = "/questie", need = "Required", what = "Quest data for every plan (can stay off)" },
@@ -289,36 +294,208 @@ function Win.SlashFor(text)
     end
   end
 end
+-- ---------- Home: the dashboard ----------
+-- Who you are and where, the guide you're on, three quick actions, and every addon you have as a
+-- button: click one to open it, or to switch it on (one reload). Partner addons come first, then any
+-- other addon that puts itself in the game's addon menu.
+local TILE_W, TILE_H, TILE_COLS, TILE_ROWS = 79, 86, 6, 2
+local tiles, tilePage = {}, 0
+local FALLBACK_ICON = {
+  Polestar = "Interface\\Icons\\INV_Misc_Map02", Questie = "Interface\\Icons\\INV_Misc_Book_09",
+  OneForAll = "Interface\\Icons\\INV_Misc_Book_11", Auctionator = "Interface\\Icons\\INV_Misc_Coin_01",
+  RXPGuides = "Interface\\Icons\\Ability_Rogue_Sprint", BigWigs = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
+  ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black",
+}
+local DOT = { loaded = "Interface\\COMMON\\Indicator-Green", installed = "Interface\\COMMON\\Indicator-Yellow",
+  missing = "Interface\\COMMON\\Indicator-Red" }
+
+local function meta(name, field)
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  if not get then return nil end
+  local ok, v = pcall(get, name, field)
+  return ok and v or nil
+end
+local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+
+-- Other addons that open from the game's addon menu (their .toc names an AddonCompartmentFunc).
+function Win.MenuAddons()
+  local out, known = {}, {}
+  for _, a in ipairs(Win.ADDONS) do known[a.folder] = true end
+  known[ADDON] = true; known.Legwork_Inbox = true
+  local num = (C_AddOns and C_AddOns.GetNumAddOns) or GetNumAddOns
+  local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+  if not (num and info) then return out end
+  for i = 1, num() or 0 do
+    local ok, name, title = pcall(info, i)
+    if ok and name and not known[name] and C.AddonState(name) == "loaded" then
+      local fn = meta(name, "AddonCompartmentFunc")
+      if fn and type(_G[fn]) == "function" then
+        out[#out + 1] = { name = plain(meta(name, "Title") or title or name), folder = name, menu = fn, what = plain(meta(name, "Notes") or "") }
+      end
+    end
+  end
+  table.sort(out, function(x, y) return x.name:lower() < y.name:lower() end)
+  return out
+end
+
+-- Every tile in order: partners (a missing boss mod only if neither is there), then the rest.
+function Win.TileList()
+  local list = {}
+  local bossMod = C.AddonState("BigWigs") ~= "missing" or C.AddonState("DBM-Core") ~= "missing"
+  for _, a in ipairs(Win.ADDONS) do
+    local st = C.AddonState(a.folder)
+    if not (a.need == "Fights" and st == "missing" and (bossMod or a.folder == "DBM-Core")) then list[#list + 1] = a end
+  end
+  for _, a in ipairs(Win.MenuAddons()) do list[#list + 1] = a end
+  return list
+end
+
 function Win.OpenAddon(a)
   local state = C.AddonState(a.folder)
   if state == "missing" then say(("%s isn't installed. Get it from CurseForge (search \"%s\"), then restart the game."):format(a.name, a.name)); return false end
-  if state ~= "loaded" then say(("%s is switched off. Tick it in the AddOns list on the character screen, then restart the game."):format(a.name)); return false end
-  local fn = Win.SlashFor(a.slash)
-  if not fn then say(("%s is on, but has no %s command. Open it from its own button."):format(a.name, a.slash)); return false end
+  if state ~= "loaded" then
+    -- Switched off: switch it on for this character and reload, all from this one click.
+    local enable = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
+    if not enable or (InCombatLockdown and InCombatLockdown()) then say(("%s is switched off. Tick it in the AddOns list on the character screen."):format(a.name)); return false end
+    pcall(enable, a.folder, UnitName and UnitName("player") or nil)
+    say(("switching %s on: one loading screen."):format(a.name))
+    leaveOpen("home"); ns.Sync(); return true
+  end
+  -- Its addon-menu entry (what the game itself calls from the menu under the minimap), else its slash command.
+  local menu = a.menu or meta(a.folder, "AddonCompartmentFunc")
+  if menu and type(_G[menu]) == "function" then Win.Hide(); pcall(_G[menu], a.folder, "LeftButton"); return true end
+  local fn = a.slash and Win.SlashFor(a.slash)
+  if not fn then say(("%s is on, but has no %s command. Open it from its own button."):format(a.name, a.slash or "slash")); return false end
   Win.Hide(); fn(""); return true
 end
-function DRAW.addons()
-  frame.head:SetText("Your addons")
-  frame.sub:SetText("Click one to open it. Legwork joins them up with your character's real progress.")
-  local list = {}
-  list[#list + 1] = { a = "Legwork", b = "What next?", c = "Hand-ins, your log and quests nearby, as a guide",
-    onClick = function() Win.Guide("what next") end,
-    tip = { "What next?", { "A guide from where you stand: your finished hand-ins, the quests in your log and a few you can pick up nearby. No AI needed.", 1, 1, 1 } } }
-  for _, a in ipairs(Win.ADDONS) do
-    local st = C.AddonState(a.folder)
-    local label = st == "loaded" and "|cff7fd47fOpen|r" or st == "missing" and (a.need == "Required" and "|cffff6060Get it|r" or "|cff888888Get it|r") or "|cffffd14dOff|r"
-    if a.need == "Fights" and st == "missing" then
-      local other = a.folder == "BigWigs" and "DBM-Core" or "BigWigs"
-      if C.AddonState(other) ~= "missing" then label = nil end -- one boss mod is plenty
-    end
-    if label then
-      list[#list + 1] = { a = label, b = a.name, c = ("%s. %s"):format(a.need, a.what),
-        onClick = function() Win.OpenAddon(a) end,
-        tip = { a.name, { a.what .. ". Opens with " .. a.slash .. ".", 1, 1, 1 } } }
+
+local function tile(parent, i)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(TILE_W - 4, TILE_H - 4)
+  local c, r = (i - 1) % TILE_COLS, math.floor((i - 1) / TILE_COLS)
+  b:SetPoint("TOPLEFT", c * TILE_W, -r * TILE_H)
+  b:RegisterForClicks("LeftButtonUp")
+  local bg = b:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.04)
+  local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.82, 0.3, 0.12)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(40, 40); b.icon:SetPoint("TOP", 0, -6)
+  b.dot = b:CreateTexture(nil, "OVERLAY"); b.dot:SetSize(12, 12); b.dot:SetPoint("TOPRIGHT", -2, -2)
+  b.label = UI.Font(b, "GameFontHighlightSmall", K.WHITE, "CENTER")
+  b.label:SetPoint("BOTTOMLEFT", 2, 17); b.label:SetPoint("BOTTOMRIGHT", -2, 17); b.label:SetWordWrap(false)
+  b.state = UI.Font(b, "GameFontDisableSmall", K.GREY, "CENTER")
+  b.state:SetPoint("BOTTOMLEFT", 2, 5); b.state:SetPoint("BOTTOMRIGHT", -2, 5); b.state:SetWordWrap(false)
+  b:SetScript("OnClick", function(self) if self.lwAddon then Win.OpenAddon(self.lwAddon) end end)
+  b:SetScript("OnEnter", function(self) if self.tipLines then UI.Tip(self, self.tipLines) end end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+function Win.PageTiles(d)
+  local n = #Win.TileList()
+  local pages = math.max(1, math.ceil(n / (TILE_COLS * TILE_ROWS)))
+  tilePage = math.max(0, math.min(pages - 1, tilePage - d))
+end
+function Win.Tiles() return tiles end
+
+function Win.BuildHome()
+  local h = CreateFrame("Frame", nil, frame)
+  h:SetPoint("TOPLEFT", PAD, -82); h:SetPoint("BOTTOMRIGHT", -PAD, 36)
+  frame.home = h
+  -- You.
+  h.me = UI.Font(h, "GameFontNormalLarge", K.WHITE); h.me:SetPoint("TOPLEFT", 2, 0); h.me:SetPoint("RIGHT", h, "RIGHT", 0, 0); h.me:SetWordWrap(false)
+  h.meSub = UI.Font(h, "GameFontDisableSmall", K.GREY); h.meSub:SetPoint("TOPLEFT", h.me, "BOTTOMLEFT", 0, -3); h.meSub:SetPoint("RIGHT", h, "RIGHT", 0, 0); h.meSub:SetWordWrap(false)
+  -- The guide you're on.
+  local now = CreateFrame("Button", nil, h)
+  now:SetPoint("TOPLEFT", 0, -38); now:SetPoint("TOPRIGHT", 0, -38); now:SetHeight(54)
+  local nbg = now:CreateTexture(nil, "BACKGROUND"); nbg:SetAllPoints(); nbg:SetColorTexture(1, 0.82, 0.3, 0.06)
+  UI.Outline(now, { 0.45, 0.4, 0.28, 0.9 })
+  now.kicker = UI.Font(now, "GameFontDisableSmall", K.GOLD); now.kicker:SetPoint("TOPLEFT", 8, -6); now.kicker:SetText("YOUR GUIDE")
+  now.title = UI.Font(now, "GameFontNormal", K.WHITE); now.title:SetPoint("TOPLEFT", 8, -19); now.title:SetPoint("RIGHT", now, "RIGHT", -120, 0); now.title:SetWordWrap(false)
+  now.step = UI.Font(now, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 }); now.step:SetPoint("TOPLEFT", 8, -35); now.step:SetPoint("RIGHT", now, "RIGHT", -120, 0); now.step:SetWordWrap(false)
+  now.bar = now:CreateTexture(nil, "ARTWORK"); now.bar:SetColorTexture(1, 0.82, 0.3, 0.85); now.bar:SetHeight(2)
+  now.bar:SetPoint("BOTTOMLEFT", 1, 1)
+  now.play = UI.Button(now, "Play in Polestar", function() Win.PlayCurrent() end, "Shows this guide in Polestar, with its arrow and route lines.", 22)
+  now.play:SetPoint("RIGHT", -8, 0)
+  h.now = now
+  -- Quick actions.
+  h.next = UI.Button(h, "What next?", function() Win.Guide("what next") end,
+    "A guide from where you stand: your finished hand-ins, the quests in your log and a few you can pick up nearby. No AI needed.", 24)
+  h.next:SetPoint("TOPLEFT", 0, -100)
+  h.handin = UI.Button(h, "Hand in quests", function() Win.Guide("hand in my finished quests") end,
+    "A guide to every quest in your log that's ready to hand in, in the quickest order.", 24)
+  h.handin:SetPoint("LEFT", h.next, "RIGHT", 6, 0)
+  h.edit = textBox(h, "LegworkHomeGuide", false)
+  h.edit:SetHeight(24); h.edit:SetPoint("LEFT", h.handin, "RIGHT", 6, 0); h.edit:SetPoint("RIGHT", h, "RIGHT", -84, 0)
+  h.edit.hint:SetText("Get anything: Onyxia attunement")
+  local function go()
+    local d = (h.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if d == "" then say("type what you want first, e.g. Onyxia attunement."); return end
+    h.edit.edit:SetText(""); h.edit.edit:ClearFocus(); Win.Guide(d)
+  end
+  h.edit.edit:SetScript("OnEnterPressed", go)
+  h.guide = UI.Button(h, "Guide me", go, "Builds the steps from OneForAll and Questie, from where you are, and plays them in Polestar. No AI.", 24)
+  h.guide:SetPoint("TOPRIGHT", 0, -100)
+  -- Your addons.
+  h.addonsHead = UI.Font(h, "GameFontDisableSmall", K.GOLD); h.addonsHead:SetPoint("TOPLEFT", 2, -136)
+  h.addonsHead:SetText("YOUR ADDONS: CLICK TO OPEN, OR TO SWITCH ON")
+  h.grid = CreateFrame("Frame", nil, h); h.grid:SetPoint("TOPLEFT", 0, -152); h.grid:SetPoint("BOTTOMRIGHT", 0, 0)
+  for i = 1, TILE_COLS * TILE_ROWS do tiles[i] = tile(h.grid, i) end
+end
+
+function Win.PlayCurrent()
+  local plan = P.Active() or P.Plans()[1]
+  if not plan then Win.Guide("what next"); return end
+  if ns.Polestar then ns.Polestar.Play(plan) end
+  UI.Refresh(); Win.Refresh()
+end
+
+function DRAW.home()
+  local h = frame.home
+  -- You.
+  local lvl = UnitLevel and UnitLevel("player") or "?"
+  local cls = UnitClass and UnitClass("player") or ""
+  local zone = (GetRealZoneText and GetRealZoneText()) or ""
+  h.me:SetText(("Level %s %s%s"):format(tostring(lvl), cls or "", zone ~= "" and (" in " .. zone) or ""))
+  local log, ready, n = C.QuestLog(), 0, 0
+  for _, q in pairs(log) do n = n + 1; if q.complete then ready = ready + 1 end end
+  h.meSub:SetText(("%d quest%s in your log, %d ready to hand in. Synced %s."):format(n, n == 1 and "" or "s", ready, UI.Ago(LegworkDB.lastSync)))
+  h.handin:SetLabel(ready > 0 and ("Hand in %d"):format(ready) or "Hand in quests")
+  h.handin:SetEnabled(ready > 0)
+  -- Your guide.
+  local plan, done, total, first = P.Evaluate()
+  local now = h.now
+  if plan then
+    now.title:SetText(plan.goal or plan.id)
+    local st = first and plan.steps and plan.steps[first]
+    now.step:SetText(st and ("Step %d of %d: %s"):format(first, total, P.Bare and P.Bare(st.text or "") or st.text or "") or ("All %d steps done."):format(total))
+    now.bar:SetWidth(math.max(1, (W - 2 * PAD - 2) * (total > 0 and done / total or 0)))
+    now.play:SetLabel("Play in Polestar")
+  else
+    now.title:SetText("No guide yet")
+    now.step:SetText("Press What next?, Hand in, or type a goal below.")
+    now.bar:SetWidth(1)
+    now.play:SetLabel("What next?")
+  end
+  -- Your addons.
+  local list = Win.TileList()
+  local per = TILE_COLS * TILE_ROWS
+  tilePage = math.min(tilePage, math.max(0, math.ceil(#list / per) - 1))
+  for i, b in ipairs(tiles) do
+    local a = list[tilePage * per + i]
+    b.lwAddon = a or false
+    if not a then b:Hide() else
+      b:Show()
+      local st = C.AddonState(a.folder)
+      local icon = meta(a.folder, "IconTexture") or FALLBACK_ICON[a.folder] or "Interface\\Icons\\INV_Misc_QuestionMark"
+      b.icon:SetTexture(icon); b.icon:SetDesaturated(st ~= "loaded")
+      b.dot:SetTexture(DOT[st] or DOT.installed)
+      b.label:SetText(a.name:gsub(" %- Forever", ""):gsub(" Guides", ""))
+      b.state:SetText(st == "loaded" and "|cff66dd66Open|r" or st == "missing" and "|cffff6060Get it|r" or "|cffffd14dSwitch on|r")
+      local action = st == "loaded" and "Click to open." or st == "missing" and "Not installed: click for where to get it." or "Switched off: click to switch it on (one loading screen)."
+      b.tipLines = { a.name, { (a.need and (a.need .. ". ") or "") .. (a.what ~= "" and (a.what .. ". ") or "") .. action, 1, 1, 1 } }
     end
   end
-  setRows(list)
-  frame.hint:SetText(("Questions about any of these? Ask %s, then press Sync."):format(ns.AppName()))
+  local more = #list > per
+  frame.hint:SetText(status("home", Win.GuideError()) or (more and "Scroll for more addons. " or "") .. ("Questions? Ask %s, then press Sync."):format(ns.AppName()))
 end
 
 function DRAW.settings()
@@ -370,6 +547,8 @@ function Win.Refresh()
     b.text:SetTextColor(unpack(on and K.GOLD or K.GREY)); b.line:SetShown(on)
   end
   local t = frame.tab
+  frame.home:SetShown(t == "home"); frame.head:SetShown(t ~= "home"); frame.sub:SetShown(t ~= "home")
+  if t == "home" then setRows({}) end
   frame.ask:SetShown(t == "plans"); frame.nextBtn:SetShown(t == "plans"); frame.edit:SetShown(t == "plans")
   frame.ask:SetEnabled(not fighting)
   frame.hint:ClearAllPoints()
@@ -381,8 +560,9 @@ local TAB_IDS = {}
 for _, t in ipairs(TABS) do TAB_IDS[t.id] = true end
 function Win.Show(tab)
   Win.Build()
-  if tab and not TAB_IDS[tab] then tab = "plans" end
-  if not TAB_IDS[frame.tab or ""] then frame.tab = "plans" end
+  if tab == "addons" then tab = "home" end -- 0.16.0's Addons tab is part of Home now
+  if tab and not TAB_IDS[tab] then tab = "home" end
+  if not TAB_IDS[frame.tab or ""] then frame.tab = "home" end
   if tab and tab ~= frame.tab then offset = 0; frame.tab = tab; LegworkDB.ui.winTab = tab end
   frame:Show()
   Win.Refresh()
@@ -446,7 +626,7 @@ end
 function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
 -- ---------- the Legwork button on screen ----------
--- A gold L the player can drag anywhere, so Legwork is never hidden behind the minimap.
+-- The boot button the player can drag anywhere, so Legwork is never hidden behind the minimap.
 local fb
 function Win.BuildFloating()
   if fb then return fb end

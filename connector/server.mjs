@@ -818,6 +818,15 @@ function runGuide(goal, ch, sw) {
 const WHAT_NEXT = /^\s*(what('?s| is| do i do)?\s+(next|now)|next|what now)\b/i;
 function runGuide0(goal, ch, sw) {
   const s = ctx();
+  if (TURN_INS.test(goal) && goal.length < 60) {
+    // The dashboard's "Hand in" button: every finished quest in the log, in the quickest order.
+    const r = s.planner.turnIns(ch);
+    if (!r.steps.length) return { found: true, source: `Questie ${s.db.version}`, done: 'No finished quests in your log as of your last Sync.' };
+    const saved = saveGuide(s, ch, { title: 'Hand in finished quests', steps: r.steps, sw, src: { goal: 'hand in my finished quests', kind: 'turn_ins', via: 'questie' } });
+    if (!saved) return null;
+    return { found: true, source: `Questie ${s.db.version}`, saved: saved.plan.goal, character: ch.key, steps: saved.list.length,
+      summary: `Hand in: ${r.quests.join(', ')}`, firstSteps: saved.list.slice(0, 6).map(x => x.text) };
+  }
   if (WHAT_NEXT.test(goal)) {
     // The in-game "What next?" button: built from the character's own progress, no AI.
     const r = s.planner.whatNext(ch);

@@ -480,5 +480,10 @@ test('0.16.0: What next? builds hand-ins, log quests and pick-ups near you with 
       assert.ok(r.steps >= 3, `${goal}: ${r.steps} steps`);
       if (process.env.LEGWORK_SHOW) console.log(JSON.stringify({ summary: r.summary, first: r.firstSteps }));
     }
+    // The dashboard's Hand in button.
+    const h = await call('guide', { goal: 'hand in' });
+    assert.equal(h.found, true);
+    assert.equal(h.saved, 'Hand in finished quests');
+    assert.match(h.summary, /Hand in: Thwarting Kolkar Aggression/);
   } finally { await client.close(); }
 });

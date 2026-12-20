@@ -23,6 +23,7 @@ C_AddOns = {
     return n, n, "", st ~= "missing", st == "missing" and "MISSING" or (st == "installed" and "DISABLED" or nil)
   end,
   GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.4.0" end end,
+  EnableAddOn = function(n) STATE.enabled = n end,
 }
 function date(fmt) return os.date(fmt, STATE.now or os.time()) end
 function IsInInstance() return STATE.instance ~= nil, STATE.instance and (STATE.instanceType or "party") or "none" end

@@ -381,7 +381,7 @@ do
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
-  check("Guide, Addons and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "plans,addons,settings")
+  check("Home, Guides and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "home,plans,settings")
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Guide("Onyxia attunement")
@@ -392,18 +392,42 @@ do
   MOCK.now = 5200
   SlashCmdList.LEGWORK("next")
   check("/lw next asks for a What next guide", LegworkDB.asks[KEY].guide.arg == "what next" and LegworkDB.asks[KEY].guide.t == 5200)
-  -- The Addons tab opens other addons through their own slash commands.
+  -- Home: the dashboard. Your guide, quick actions, every addon as a tile.
   local opened
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function() opened = "polestar" end
   ns.Window.Show("addons")
-  local hubRows = ns.Window.Rows()
-  check("Addons tab starts with What next", hubRows[1].b:GetText() == "What next?", hubRows[1].b:GetText())
-  local poleRow
-  for _, r in ipairs(hubRows) do if r:IsShown() and r.b:GetText() == "Polestar" then poleRow = r end end
-  check("Addons tab lists Polestar", poleRow ~= nil)
-  if poleRow then poleRow._scripts.OnClick(poleRow) end
-  check("clicking Polestar opens it with /polestar", opened == "polestar", tostring(opened))
+  check("0.16.0's Addons tab opens Home", ns.Window.Tab() == "home", ns.Window.Tab())
+  local tiles = ns.Window.Tiles()
+  check("Home shows the partner addons first", tiles[1].lwAddon and tiles[1].lwAddon.folder == "Polestar" and tiles[1]:IsShown())
+  check("Polestar's tile says it's on", (tiles[1].tipLines[2][1]):find("Click to open", 1, true) ~= nil, tiles[1].tipLines[2][1])
+  tiles[1]._scripts.OnClick(tiles[1])
+  check("clicking Polestar's tile opens it with /polestar", opened == "polestar", tostring(opened))
   check("slash lookup ignores unknown commands", ns.Window.SlashFor("/nothinghere") == nil)
+  local q
+  for _, t in ipairs(tiles) do if t.lwAddon and t.lwAddon.folder == "Questie" then q = t end end
+  check("a missing addon says where to get it", q and q.tipLines[2][1]:find("Not installed", 1, true) ~= nil)
+  local ofa
+  for _, t in ipairs(tiles) do if t.lwAddon and t.lwAddon.folder == "OneForAll" then ofa = t end end
+  local r0 = RELOADS
+  ofa._scripts.OnClick(ofa)
+  check("an addon that's off switches on with one reload from the click", RELOADS == r0 + 1 and MOCK.enabled == "OneForAll", tostring(MOCK.enabled))
+  -- Other addons that put themselves in the game's addon menu get a tile too.
+  local mapOpened
+  _G.Atlas_OnMenu = function() mapOpened = true end
+  local oldNum, oldInfo, oldMeta, oldLoaded = C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.GetAddOnMetadata, C_AddOns.IsAddOnLoaded
+  C_AddOns.GetNumAddOns = function() return 1 end
+  C_AddOns.GetAddOnInfo = function(n) if n == 1 or n == "AtlasMaps" then return "AtlasMaps", "Atlas Maps", "", true, nil end return oldInfo(n) end
+  C_AddOns.IsAddOnLoaded = function(n) if n == "AtlasMaps" then return true end return oldLoaded(n) end
+  C_AddOns.GetAddOnMetadata = function(n, f) if n == "AtlasMaps" and f == "AddonCompartmentFunc" then return "Atlas_OnMenu" end if n == "AtlasMaps" and f == "Title" then return "|cff00ff00Atlas|r Maps" end return oldMeta(n, f) end
+  local menuList = ns.Window.MenuAddons()
+  check("addons with a menu entry are found", #menuList == 1 and menuList[1].name == "Atlas Maps", menuList[1] and menuList[1].name)
+  ns.Window.Show("home")
+  local at
+  for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "AtlasMaps" then at = t end end
+  if at then at._scripts.OnClick(at) end
+  check("and open through it", mapOpened == true)
+  C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.GetAddOnMetadata, C_AddOns.IsAddOnLoaded = oldNum, oldInfo, oldMeta, oldLoaded
+  _G.Atlas_OnMenu = nil
   SLASH_POLESTAR1, SlashCmdList.POLESTAR = nil, nil
   ns.Window.Show("settings")
   local logRow
@@ -421,7 +445,7 @@ do
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
   check("addon menu entry opens the window", ns.Window.IsShown() ~= was)
   local told = 0
-  for _, l in ipairs(PRINTED) do if l:find("gold L button on your screen", 1, true) then told = told + 1 end end
+  for _, l in ipairs(PRINTED) do if l:find("boot button on your screen", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
   local toc = io.open(dir .. "/Legwork.toc"):read("*a")
   check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Media\\logo", 1, true))
@@ -491,7 +515,7 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("no typed-question code left", ns.Window.AskText == nil and ns.Window.Chat == nil and ns.Window.SendLater == nil and ns.AppOpen == nil)
   ns.Window.Show("ask")
-  check("an old Ask tab opens the Guide tab", ns.Window.Tab() == "plans", ns.Window.Tab())
+  check("an old Ask tab opens Home", ns.Window.Tab() == "home", ns.Window.Tab())
   local before = RELOADS
   check("blank guide ignored", ns.Window.Guide("   ") == false and RELOADS == before)
   check("guide me sent with one reload", ns.Window.Guide("Scholomance key") and RELOADS == before + 1)
@@ -608,7 +632,7 @@ do
   local n9 = boot(char({ now = 9400 }), { plans = {} }, { ui = { reopen = "ask" } })
   local ok = pcall(n9.fire, "PLAYER_LOGIN")
   check("bad reopen value doesn't break login", ok and LegworkDB.ui.reopen == nil)
-  check("and opens Plans", n9.Window.Tab() == "plans", n9.Window.Tab())
+  check("and opens Home", n9.Window.Tab() == "home", n9.Window.Tab())
 end
 
 -- 32. A newer connector downloaded itself: the login note says it switches on with the app, not "go download".
@@ -901,7 +925,7 @@ do
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
   local SYNC_CALLERS = { ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
-                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"" } }
+                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"", "^    leaveOpen%(\"home\"%); ns%.Sync%(%); return true$" } }
   local bad = {}
   for _, f in ipairs(files) do
     for _, l in ipairs(code(f)) do

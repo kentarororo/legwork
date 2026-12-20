@@ -1,4 +1,4 @@
-# Legwork: guides built from your character, played in Polestar
+# <img src="docs/img/logo.png" width="44" align="top"> Legwork: guides built from your character, played in Polestar
 
 ![Legwork](docs/img/hero.png)
 
@@ -10,7 +10,7 @@ Legwork builds on the addons you already trust instead of replacing them: **Ques
 
 There are two ways to pick a goal, and both end in Polestar:
 
-- **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on the Guide tab. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
+- **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on Legwork's Home. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
 - **Ask your AI app:** "what do I need before Blackmaw Hold?", "hand in my finished quests", "what gear should I chase?", "review my rotation on that last boss". It answers from your real gear, quests, auction prices and combat log, and saves the plan.
 
 **Not using Claude?** ChatGPT, Codex, Gemini, Cursor, VS Code, Windsurf and LM Studio work too. Install Polestar, Questie and OneForAll - Forever from CurseForge, then paste one line into a terminal:
@@ -159,9 +159,11 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](docs/GUIDE.md).
 
 There are two ways, and both end in Polestar.
 
-![The Guide tab](docs/img/window.png)
+![Home: your guide, What next?, Hand in, Guide me and every addon as a button](docs/img/home.png)
 
-**Guide me, in game, no AI.** Click the Legwork minimap button (or type `/lw`). On the **Guide** tab, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
+**Home** is the first thing the Legwork window shows: where you are, the guide you're on with a **Play in Polestar** button, **What next?** and **Hand in** buttons, a Guide me box, and a button for every addon you use. Click an addon's button to open it; if it's switched off, one click switches it on (one loading screen); if it's missing, it says where to get it. Legwork's partners come first (Polestar, Questie, OneForAll, Auctionator, RestedXP, BigWigs or DBM), then any other addon that sits in the game's addon menu under the minimap.
+
+**Guide me, in game, no AI.** Click the Legwork boot button (or type `/lw`). On **Home**, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
 
 1. The game saves your goal with one loading screen.
 2. The connector builds the guide from **OneForAll** first, then **Questie**: the chain in order, for your faction, class and race. Your AI app only has to be open in the background; no AI is used.
@@ -177,7 +179,7 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 
 In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
 
-Your plans are listed on the Guide tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
+Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
 
 ### Playing a guide in Polestar
 
@@ -185,7 +187,7 @@ Your plans are listed on the Guide tab. Click one to play it in Polestar. A plan
 
 Legwork has no tracker, arrow or target button of its own: every guide plays in Polestar, the same way Polestar's own guides do. Type `/polestar` to show or hide it.
 
-- **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guide tab plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
+- **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guides tab (or Play in Polestar on Home) plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
 - **Ticking:** Polestar ticks each step as you pick up, complete and hand in quests, loot, kill, reach a level, skill or reputation, set your Hearthstone, open a vendor or trainer, and fly. A step Polestar can't check by itself (a plain instruction like "Talk to the guard") shows as a task you tick in Polestar.
 - **Arrow and map pins:** Polestar's arrow points at each stop and its pins mark them on the map. Legwork hands Polestar its points on the Classic map frame, and Polestar places them, including on the four maps Forever redrew.
 - **Reputation and order:** plans put a "Get to Neutral" step first when a faction's NPCs won't talk to you yet, with the quickest quests for it, and follow your RestedXP guide or any list of quests in the order you gave (`plan_from_quests`).
@@ -201,7 +203,7 @@ Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear
 
 ### Commands
 
-The Legwork window has three tabs: **Guide** (Guide me, What next? and your guides), **Addons** (one place to open Polestar, Questie, OneForAll, Auctionator, RestedXP and your boss mod, and to see which are missing or switched off) and **Settings**. Ways to open it: the **gold L button on your screen** (drag it anywhere; right-click syncs; it glows when there's an update), the same logo on the minimap's rim, **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
+The Legwork window has three tabs: **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans) and **Settings**. Ways to open it: the **Legwork boot button on your screen** (drag it anywhere; right-click syncs; it glows when there's an update), the same logo on the minimap's rim, **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
 
 ### Gear upgrades
 
@@ -324,7 +326,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 ## Known gaps
 
 - Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.
-- Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guide tab.
+- Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guides tab.
 - Bank items are only known after you open your bank once; flight points after you open a flight map once.
 - Until your first Sync with 0.3.0 or later, zone order across zones is a guess (the world map geometry comes from the game at Sync).
 - Travel times are estimates until you've flown a route. Boats and zeppelins aren't routed: the step just says which continent to get to.
@@ -344,6 +346,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.17.0** (20 Dec 2026): the Legwork window opens on **Home**, one dashboard for everything: where you are, the guide you're on (Play in Polestar), **What next?**, **Hand in** (every finished quest in your log, in the quickest order), a Guide me box, and a big button for every addon you use. One click opens an addon, switches on one that's off, or says where to get one you're missing; any addon in the game's addon menu gets a button too. New logo: an armoured boot mid-kick. Restart the game once after updating so the new logo loads.
 - **0.16.0** (20 Dec 2026): an **Addons** tab in the Legwork window opens every addon Legwork works with (Polestar, Questie, OneForAll, Auctionator, RestedXP, BigWigs or DBM) and says which are missing or off. **What next?** (on the Guide tab, the Addons tab or `/lw next`) builds a guide from where you stand with no AI: your finished hand-ins, the quests in your log and a few you can pick up nearby. Updates now download by themselves (switch it off in Settings). GitHub runs the tests and both one-line installers, on real Windows and Mac machines, on every push.
 - **0.15.3** (20 Dec 2026): a gold L Legwork button on your screen (drag it anywhere; it glows when a new Legwork is out; switch it off in Settings).
 - **0.15.2** (20 Dec 2026): Legwork is easier to find in game. The minimap button has its own gold L logo and sits on the rim of Forever's bigger minimap; Legwork is listed in the game's addon menu under the minimap; and the first login says where both are. Polestar has no public way to add a button to its window, so Legwork doesn't touch it.

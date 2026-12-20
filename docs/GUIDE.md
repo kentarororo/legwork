@@ -71,12 +71,12 @@ If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.
 
 ## 5. Get your first guide
 
-![The Guide tab](img/window.png)
+![Home: your guide, What next?, Hand in, Guide me and every addon as a button](img/home.png)
 
 **In game (Guide me, no AI).** Keys, attunements, class quests and quest chains:
 
-1. Click the Legwork minimap button (or type `/lw`). The window opens on the **Guide** tab.
-2. Type what you want, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter** (or type `/lw guide Onyxia attunement` in chat). One loading screen.
+1. Click the Legwork boot button (or type `/lw`). The window opens on **Home**: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
+2. Type what you want in the Guide me box, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter** (or type `/lw guide Onyxia attunement` in chat). One loading screen.
 3. Wait a few seconds while the connector builds it from OneForAll, then Questie. Press **Sync**. The guide opens in Polestar.
 
 If it isn't found, the tab says so: ask your AI app instead.
@@ -98,7 +98,7 @@ Legwork doesn't answer questions inside the game: questions go to your AI app, t
 
 Every Legwork guide plays in Polestar, like Polestar's own guides. Legwork has no tracker or arrow of its own.
 
-- **Show or hide it** with `/polestar`. Legwork guides are in Polestar's guide list under **Legwork**, named after your goal. Click a plan on Legwork's Guide tab to play it in Polestar.
+- **Show or hide it** with `/polestar`. Legwork guides are in Polestar's guide list under **Legwork**, named after your goal. Press Play in Polestar on Legwork's Home, or click a plan on the Guides tab.
 - **Steps tick in Polestar** as you pick up, complete and hand in quests, loot, kill, level, open a vendor or trainer, and fly. A step Polestar can't check by itself shows as a task you tick there by hand.
 - **The arrow and map pins** are Polestar's. They work on the four maps Forever redrew too.
 - **Change or redo a plan:** tell your AI app ("redo my plan from where I am"), then press Sync. It sees where you are and rebuilds it.
@@ -130,13 +130,13 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Polestar, Qu
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
 | "Legwork needs Polestar to show guides" | Install Polestar from CurseForge, then quit and start the game. |
 | "Polestar is switched off or too old for Legwork" | Tick Polestar in the AddOns list on the character screen (or update it in CurseForge), then restart the game. |
-| Polestar shows nothing | Type `/polestar` to show it, or click your plan on Legwork's Guide tab. |
+| Polestar shows nothing | Type `/polestar` to show it, or press Play in Polestar on Legwork's Home. |
 | No arrow | The arrow is Polestar's: check Polestar's own settings, and note that addons get no position inside dungeons. |
-| Guide tab says "Legwork needs OneForAll - Forever" (or Questie) | Install it from CurseForge (links above), then quit and start the game. It can stay switched off in game. |
+| Legwork says "Legwork needs OneForAll - Forever" (or Questie) | Install it from CurseForge (links above), then quit and start the game. It can stay switched off in game. |
 | Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but no guide in Polestar | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
 | Window says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |
-| Can't find the Legwork button | Look for the gold L button on your screen (right side by default) or on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
+| Can't find the Legwork button | Look for the Legwork boot button on your screen (right side by default) or on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |
 | Old snapshot | Press Sync. Legwork also saves after hand-ins, level-ups and zone changes, written to disk at your next reload or logout. |

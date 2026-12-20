@@ -88,7 +88,7 @@ function UI.Refresh()
       UI.Toast(("%s is done. On to %s, in Polestar."):format(plan.goal or "That plan", nxt.goal or "the next plan"))
       if ns.Polestar then ns.Polestar.Play(nxt, true) end
     elseif offer then
-      UI.Toast(("%s is done. Up next: %s, %d steps. Pick it on the Guide tab (/lw) to play it."):format(plan.goal or "That plan",
+      UI.Toast(("%s is done. Up next: %s, %d steps. Pick it on the Guides tab (/lw) to play it."):format(plan.goal or "That plan",
         (offer.goal or "a suggestion"):gsub("^Up next: ", ""), P.OpenSteps(offer)))
     end
   end
