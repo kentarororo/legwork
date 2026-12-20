@@ -667,7 +667,30 @@ function Win.UpdateFloating()
   fb.glow:SetShown(v.update ~= nil)
 end
 
+-- ---------- Escape menu button ----------
+-- A big Legwork button sitting on top of the game menu (the Escape menu). It is our own frame,
+-- anchored above the menu: Blizzard's buttons and layout are left as they are.
+local gm
+function Win.BuildGameMenu()
+  if gm or not GameMenuFrame then return gm end
+  gm = CreateFrame("Button", "LegworkGameMenuButton", GameMenuFrame, "UIPanelButtonTemplate")
+  local w = (GameMenuButtonHelp and GameMenuButtonHelp.GetWidth and GameMenuButtonHelp:GetWidth()) or 0
+  gm:SetSize(math.max(w, 170), 32)
+  gm:SetPoint("BOTTOM", GameMenuFrame, "TOP", 0, 6)
+  gm:SetText("|T" .. Win.LOGO .. ":20:20:0:0:64:64:5:59:5:59|t  Legwork")
+  gm:SetScript("OnClick", function()
+    if HideUIPanel then HideUIPanel(GameMenuFrame) else GameMenuFrame:Hide() end
+    Win.Show("home")
+  end)
+  gm:SetScript("OnEnter", function(self) UI.Tip(self, { "Legwork", { "Your guide, What next?, and every addon in one place.", 1, 1, 1 } }) end)
+  gm:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  Win.UpdateGameMenu()
+  return gm
+end
+function Win.UpdateGameMenu() if gm then gm:SetShown(Set.On("gamemenu")) end end
+
 Set.OnChange = function(key)
   if key == "minimap" then Win.UpdateMinimap() end
+  if key == "gamemenu" then Win.UpdateGameMenu() end
   if key == "floating" then Win.UpdateFloating() end
 end

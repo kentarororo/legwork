@@ -228,7 +228,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
-    if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating() end
+    if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating(); ns.Window.BuildGameMenu() end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
       print("|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw.")

@@ -460,6 +460,17 @@ do
   check("on-screen button hides with its switch", not LegworkFloatButton:IsShown())
   ns.Settings.Toggle("floating", true)
   check("and comes back", LegworkFloatButton:IsShown())
+  -- The Escape menu: a big Legwork button on top of it opens Home and closes the menu.
+  GameMenuFrame = CreateFrame("Frame", "GameMenuFrame", UIParent); GameMenuFrame:Show()
+  ns.Window.Hide()
+  ns.Window.BuildGameMenu()
+  check("Escape menu gets a Legwork button", LegworkGameMenuButton ~= nil and LegworkGameMenuButton:IsShown())
+  LegworkGameMenuButton._scripts.OnClick(LegworkGameMenuButton, "LeftButton")
+  check("it opens Home and closes the menu", ns.Window.IsShown() and ns.Window.Tab() == "home" and not GameMenuFrame:IsShown())
+  ns.Settings.Toggle("gamemenu", false)
+  check("Escape menu button has its own switch", not LegworkGameMenuButton:IsShown())
+  ns.Settings.Toggle("gamemenu", true)
+  GameMenuFrame = nil
 end
 
 -- 23. Versions: a mismatch with the connector and a newer Legwork on GitHub are both said in game.
