@@ -228,10 +228,10 @@ f:SetScript("OnEvent", function(self, event, ...)
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
-    if ns.Window then ns.Window.BuildMinimap() end
+    if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating() end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
-      print("|cffffd14dLegwork:|r open it from the gold L button on the minimap, from the addon menu under the minimap, or by typing /lw.")
+      print("|cffffd14dLegwork:|r open it from the gold L button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw.")
     end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
@@ -346,7 +346,7 @@ SlashCmdList.LEGWORK = function(msg)
     if rest ~= "" then ns.Window.Guide(rest) end
   elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
-    LegworkDB.ui = {}; print("|cffffd14dLegwork:|r window and minimap button positions reset at the next reload.")
+    LegworkDB.ui = {}; print("|cffffd14dLegwork:|r window, on-screen and minimap button positions reset at the next reload.")
   else
     print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw (window), /lw sync, /lw play <guide name>, /lw check, /lw note <what went wrong>")
   end

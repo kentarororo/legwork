@@ -136,7 +136,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Polestar, Qu
 | Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but no guide in Polestar | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
 | Window says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |
-| Can't find the Legwork button | Look for the gold L on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
+| Can't find the Legwork button | Look for the gold L button on your screen (right side by default) or on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |
 | Old snapshot | Press Sync. Legwork also saves after hand-ins, level-ups and zone changes, written to disk at your next reload or logout. |

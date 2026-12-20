@@ -1,8 +1,12 @@
-# Legwork: pick a goal, get every step in Polestar
+# Legwork: guides built from your character, played in Polestar
 
 ![Legwork](docs/img/hero.png)
 
-A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers). Pick a goal and Legwork works out every step from your character's real progress, starting from where you stand, and hands it to [**Polestar**](https://www.curseforge.com/wow/addons/polestar) as a guide. Polestar shows the steps, points its arrow at each stop, pins them on the map and ticks them as you play.
+A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers).
+
+**A ready-made guide is written for a character who has done nothing yet. Legwork writes the guide for yours.** Press Sync and Legwork reads your real progress: the quests you've finished and the ones in your log, your level, faction, class and reputations, your bags, and where you stand. Then it builds the steps from that, skipping what you've already done, adding the pick-ups you missed and starting from your spot. It hands the guide to [**Polestar**](https://www.curseforge.com/wow/addons/polestar), which shows the steps, points its arrow at each stop, pins them on the map and ticks them as you play.
+
+Legwork builds on the addons you already trust instead of replacing them: **Questie**'s quest data, **OneForAll**'s hand-checked chains, **Polestar**'s guide player, **Auctionator**'s prices and **RestedXP**'s flight times. Each one gets better because Legwork joins it to your character's real state. And your AI app can read that same state, so it answers "what do I need for this?" with your gear, your quests and your gold, not a wiki page's.
 
 There are two ways to pick a goal, and both end in Polestar:
 
@@ -197,7 +201,7 @@ Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear
 
 ### Commands
 
-Three ways to open the Legwork window: the **gold L button** on the minimap's rim (drag it around; right-click syncs), **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
+Ways to open the Legwork window: the **gold L button on your screen** (drag it anywhere; right-click syncs; it glows when there's an update), the same logo on the minimap's rim, **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
 
 ### Gear upgrades
 
@@ -340,7 +344,8 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
-- **0.15.2** (20 Dec 2026): Legwork is easier to find in game. Its minimap button has its own gold L logo and sits on the rim of Forever's bigger minimap; Legwork is listed in the game's addon menu under the minimap; and the first login says where both are. Polestar has no public way to add a button to its window, so Legwork doesn't touch it.
+- **0.15.3** (20 Dec 2026): a gold L Legwork button on your screen (drag it anywhere; it glows when a new Legwork is out; switch it off in Settings).
+- **0.15.2** (20 Dec 2026): Legwork is easier to find in game. The minimap button has its own gold L logo and sits on the rim of Forever's bigger minimap; Legwork is listed in the game's addon menu under the minimap; and the first login says where both are. Polestar has no public way to add a button to its window, so Legwork doesn't touch it.
 - **0.15.1** (20 Dec 2026), from a play session ([issue #3](https://github.com/kentarororo/legwork/issues/3)) and friends installing it: steps in Forever's new zones (Hyjal and the others) get Polestar's arrow again; plain steps with a place lead with a "go here" goal so the arrow points there; "Get the X flight path", "Fly to X", "Hearth to X", sell/restock, "Die and respawn" and "Delete X" steps from RestedXP-style lists tick by themselves (labels like "RXP 54:" or "Vizzie:" no longer hide the step); `plan_from_quests` adds the pick-up for quests that start from an item, an object or the same NPC you hand in to, and no longer stops on an objective Questie doesn't list; Guide me fixes typos ("Altarac Valley") and explains that it builds one goal, not a whole levelling guide. New one-line installers for Mac, Linux and Windows set up Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio. Updating: Legwork reminds you at every login to ask your AI app to "update Legwork", which the new `update_legwork` tool does from GitHub.
 - **0.15.0** (19 Dec 2026): every guide plays in **Polestar**, which is now required. Legwork hands each plan to Polestar through its public API, so you get Polestar's step list, arrow, map pins and ticking for Guide me and for plans from your AI app. Legwork's own card, arrow and target button are gone; the Legwork window stays for Guide me, your plans and Sync. Steps on the four redrawn maps get their arrow back, because Polestar places them. Without Polestar, Legwork says what to install and keeps your plans.
 - **0.14.2** (19 Dec 2026): OneForAll - Forever is required, like Questie. Until both are installed, Legwork warns in chat at every login (no switch silences it), the card says what to install, and Guide me (in game and in your AI app) asks you to install it instead of building a weaker guide. Plans you already have keep running. Clearer README and guide, with new pictures.

@@ -3,7 +3,7 @@
 ## Notes: Pick a goal, get every step in Polestar: guides from OneForAll and Questie, or from your AI app. Needs Polestar, Questie and OneForAll - Forever.
 ## Author: The Legwork authors (built with Claude)
 ## X-License: GPL-3.0-only
-## Version: 0.15.2
+## Version: 0.15.3
 ## SavedVariables: LegworkDB
 ## OptionalDeps: Legwork_Inbox, Auctionator, Polestar
 ## IconTexture: Interface\AddOns\Legwork\Media\logo

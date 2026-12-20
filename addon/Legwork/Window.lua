@@ -165,7 +165,7 @@ function Win.Build()
 
   local icon = frame:CreateTexture(nil, "ARTWORK")
   icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", PAD + 2, -10)
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetTexture(Win.LOGO)
   frame.title = UI.Font(frame, "GameFontNormalLarge", K.GOLD)
   frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("Legwork")
   frame.ver = UI.Font(frame, "GameFontDisableSmall", K.GREY)
@@ -386,6 +386,47 @@ function Legwork_OnAddonCompartmentEnter(_, row)
 end
 function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
+-- ---------- the Legwork button on screen ----------
+-- A gold L the player can drag anywhere, so Legwork is never hidden behind the minimap.
+local fb
+function Win.BuildFloating()
+  if fb then return fb end
+  local st = LegworkDB.ui
+  fb = CreateFrame("Button", "LegworkFloatButton", UIParent)
+  fb:SetSize(36, 36); fb:SetFrameStrata("MEDIUM"); fb:SetClampedToScreen(true)
+  fb:SetPoint(st.fbPoint or "RIGHT", UIParent, st.fbPoint or "RIGHT", st.fbX or -24, st.fbY or 140)
+  fb:SetMovable(true); fb:RegisterForClicks("LeftButtonUp", "RightButtonUp"); fb:RegisterForDrag("LeftButton")
+  local icon = fb:CreateTexture(nil, "ARTWORK"); icon:SetAllPoints(); icon:SetTexture(Win.LOGO)
+  fb:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  local glow = fb:CreateTexture(nil, "OVERLAY")
+  glow:SetSize(60, 60); glow:SetPoint("CENTER"); glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  glow:SetBlendMode("ADD"); glow:SetVertexColor(1, 0.82, 0.3); glow:Hide()
+  fb.glow = glow
+  fb:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end)
+  fb:SetScript("OnDragStart", fb.StartMoving)
+  fb:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local p, _, _, x, y = self:GetPoint()
+    st.fbPoint, st.fbX, st.fbY = p, x, y
+  end)
+  fb:SetScript("OnEnter", function(self)
+    local lines = { "Legwork", { "Click to open. Right-click to sync. Drag to move.", 1, 1, 1 } }
+    local v = ns.VersionNotes and ns.VersionNotes() or {}
+    if v.update then lines[#lines + 1] = { v.update, 1, 0.82, 0.3, true } end
+    UI.Tip(self, lines)
+  end)
+  fb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  Win.UpdateFloating()
+  return fb
+end
+function Win.UpdateFloating()
+  if not fb then return end
+  fb:SetShown(Set.On("floating"))
+  local v = ns.VersionNotes and ns.VersionNotes() or {}
+  fb.glow:SetShown(v.update ~= nil)
+end
+
 Set.OnChange = function(key)
   if key == "minimap" then Win.UpdateMinimap() end
+  if key == "floating" then Win.UpdateFloating() end
 end

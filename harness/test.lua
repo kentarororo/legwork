@@ -405,11 +405,21 @@ do
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
   check("addon menu entry opens the window", ns.Window.IsShown() ~= was)
   local told = 0
-  for _, l in ipairs(PRINTED) do if l:find("gold L button on the minimap", 1, true) then told = told + 1 end end
+  for _, l in ipairs(PRINTED) do if l:find("gold L button on your screen", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
   local toc = io.open(dir .. "/Legwork.toc"):read("*a")
   check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Media\\logo", 1, true))
   check("logo texture ships", io.open(dir .. "/Media/logo.tga") ~= nil)
+  -- The Legwork button on screen: opens the window, drags anywhere, has its own switch.
+  check("on-screen Legwork button made", LegworkFloatButton ~= nil and LegworkFloatButton:IsShown())
+  local w0 = ns.Window.IsShown()
+  LegworkFloatButton._scripts.OnClick(LegworkFloatButton, "LeftButton")
+  check("on-screen button opens the window", ns.Window.IsShown() ~= w0)
+  check("on-screen button doesn't glow with no update", not LegworkFloatButton.glow:IsShown())
+  ns.Settings.Toggle("floating", false)
+  check("on-screen button hides with its switch", not LegworkFloatButton:IsShown())
+  ns.Settings.Toggle("floating", true)
+  check("and comes back", LegworkFloatButton:IsShown())
 end
 
 -- 23. Versions: a mismatch with the connector and a newer Legwork on GitHub are both said in game.
@@ -875,7 +885,7 @@ do
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
   local SYNC_CALLERS = { ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
-                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick" } }
+                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"" } }
   local bad = {}
   for _, f in ipairs(files) do
     for _, l in ipairs(code(f)) do
