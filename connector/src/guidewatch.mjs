@@ -10,7 +10,7 @@ export function takeLock(file, now = Date.now()) {
   try { fs.writeFileSync(file, JSON.stringify({ pid: process.pid, t: now }), { flag: 'wx' }); return true; } catch {}
   try {
     const l = JSON.parse(fs.readFileSync(file, 'utf8'));
-    let alive = true; try { process.kill(l.pid, 0); } catch { alive = false; }
+    let alive = true; try { process.kill(l.pid, 0); } catch (e) { alive = e.code === 'EPERM'; } // EPERM: alive, just not ours
     if (alive && l.pid !== process.pid && now - l.t < 120000) return false;
     fs.writeFileSync(file, JSON.stringify({ pid: process.pid, t: now }));
     return true;
