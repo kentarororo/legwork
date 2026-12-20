@@ -1,0 +1,53 @@
+# Runs on every push: the tests, then both one-line installers on real Mac and Windows machines,
+# so a quick push can't break the copies other players install or update to.
+name: check
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: sudo apt-get install -y lua5.1
+      - run: npm ci
+        working-directory: connector
+      - run: npm test
+        working-directory: connector
+      - run: npm run test:lua
+        working-directory: connector
+  install:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    env:
+      LEGWORK_RAW: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Make a stand-in game folder
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/Questie"
+          mkdir -p "$HOME/.codex" "$HOME/.cursor"
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:LEGWORK_WOW_PATH = "$env:RUNNER_TEMP\wow"
+          irm "$env:LEGWORK_RAW/install.ps1" | iex
+          if (-not (Test-Path "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns\Legwork\Legwork.toc")) { throw 'addon not installed' }
+          if (-not (Test-Path "$env:APPDATA\Legwork\app\start.mjs")) { throw 'app not installed' }
+          if (-not (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'mcp_servers.legwork' -Quiet)) { throw 'Codex not set up' }
+          irm "$env:LEGWORK_RAW/install.ps1" | iex
+      - name: Install on Mac
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
+          test -f "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/Legwork/Legwork.toc"
+          test -f "$HOME/Library/Application Support/Legwork/app/start.mjs"
+          grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
+          curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"

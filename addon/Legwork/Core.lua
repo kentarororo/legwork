@@ -330,7 +330,7 @@ SlashCmdList.LEGWORK = function(msg)
   cmd = cmd:lower()
   if cmd == "" or cmd == "menu" or cmd == "window" then ns.Window.Toggle()
   elseif cmd == "sync" then ns.Sync()
-  elseif cmd == "next" or cmd == "skip" then print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there (/polestar).")
+  elseif cmd == "skip" then print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there (/polestar).")
   elseif cmd == "goal" or cmd == "play" then
     for _, p in ipairs(P.Plans()) do
       if (p.goal or ""):lower():find(rest:lower(), 1, true) then ns.Polestar.Play(p); UI.Refresh(); return end
@@ -341,6 +341,7 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
   elseif cmd == "ask" then ns.Window.Show("plans"); print("|cffffd14dLegwork:|r ask " .. ns.AppName() .. ", then press Sync. Guide me finds keys, attunements and quest chains in game.")
+  elseif cmd == "next" then ns.Window.Show("plans"); ns.Window.Guide("what next")
   elseif cmd == "guide" or cmd == "g" then
     ns.Window.Show("plans")
     if rest ~= "" then ns.Window.Guide(rest) end
@@ -348,6 +349,6 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r window, on-screen and minimap button positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw (window), /lw sync, /lw play <guide name>, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw next (what next), /lw (window), /lw sync, /lw play <guide name>, /lw check, /lw note <what went wrong>")
   end
 end

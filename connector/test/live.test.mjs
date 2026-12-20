@@ -454,3 +454,31 @@ test('0.15.1: Guide me reads past typos', { skip }, async () => {
   assert.equal(notAGoal('Copy my 56-58 Rested XP guide please'), 'levelling guide');
   assert.equal(notAGoal('Onyxia attunement'), null);
 });
+
+test('0.16.0: What next? builds hand-ins, log quests and pick-ups near you with no AI', { skip: ofaSkip, timeout: 120000 }, async () => {
+  const game = sandbox('', { ofa: true });
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  const now = Math.floor(Date.now() / 1000);
+  fs.writeFileSync(sv, `LegworkDB = {
+  ["lastChar"] = "Hunter-Realm",
+  ["chars"] = { ["Hunter-Realm"] = {
+    ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 12, ["class"] = "HUNTER", ["classId"] = 3,
+    ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now - 60},
+    ["map"] = 1411, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Durotar", ["subzone"] = "Razor Hill", ["completed"] = "", ["money"] = 1000,
+    ["log"] = { { ["id"] = 786, ["title"] = "Thwarting Kolkar Aggression", ["level"] = 12, ["complete"] = 1 } }, ["bags"] = {}, ["addonVersion"] = "${VERSION}",
+  } },
+}
+`);
+  const { client, call } = await connect(game);
+  try {
+    for (const goal of ['what next', "What's next?", 'what now']) {
+      const r = await call('guide', { goal });
+      assert.equal(r.found, true, goal);
+      assert.match(r.saved, /^What next/, goal);
+      assert.match(r.summary, /Hand in: Thwarting Kolkar Aggression/);
+      assert.match(r.summary, /Pick up: /);
+      assert.ok(r.steps >= 3, `${goal}: ${r.steps} steps`);
+      if (process.env.LEGWORK_SHOW) console.log(JSON.stringify({ summary: r.summary, first: r.firstSteps }));
+    }
+  } finally { await client.close(); }
+});

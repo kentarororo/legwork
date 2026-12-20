@@ -16,7 +16,7 @@ Set.LIST = {
   { key = "combatlog", label = "Combat log in dungeons and raids",  help = "Turns on the game's combat log file inside instances (and off again when you leave) for rotation reviews after a fight. Also ticks Advanced Combat Logging, which adds energy, rage and mana to the log." },
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "updates",  label = "Tell me when a new Legwork is out",   help = "Once a day the connector asks GitHub for the newest version number and Legwork tells you here when there's a newer one. Nothing about you is sent." },
-  { key = "autoupdate", off = true, label = "Download updates by itself", help = "Off unless you switch it on. When a new Legwork is out, the connector downloads it from GitHub, checks it, and runs it the next time your AI app starts (the addon then updates after one game restart)." },
+  { key = "autoupdate", label = "Download updates by itself", help = "When a new Legwork is out, the connector downloads it from GitHub, checks it against its checksum, and runs it the next time your AI app starts; the addon updates after one game restart. If a new version fails to start, the one you had runs again. Off: Legwork only tells you, and you ask your AI app to update." },
   { key = "floating", label = "Legwork button on screen",           help = "The gold L button on your screen: click opens the Legwork window, right-click syncs, drag it anywhere. It glows when a new Legwork is out." },
   { key = "minimap",  label = "Minimap button",                     help = "Left-click opens the Legwork window, right-click syncs. Drag it around the minimap." },
 }

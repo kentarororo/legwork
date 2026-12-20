@@ -631,6 +631,39 @@ export class Planner {
       notes: ready.length ? [] : ['No finished quests in the log as of the last Sync.'] };
   }
 
+  // "What next?" with no AI: finished hand-ins, the quests already in the log that fit (not group
+  // quests), and a few quests the character can pick up now near where they stand, in one route.
+  whatNext(ch, { pickups = 4, logMax = 8 } = {}) {
+    this.use(ch);
+    const steps = [], picked = [], fromLog = [];
+    const ready = this.readyHandIns(ch);
+    steps.push(...ready);
+    const seen = new Set(ready.map(s => s.done?.id).filter(Boolean));
+    for (const [id, l] of ch.log) {
+      if (l.complete || fromLog.length >= logMax) continue;
+      const q = this.quest(id);
+      if (!q || this.z.dungeon(q.zoneOrSort)) continue;
+      const lvl = q.questLevel > 0 ? q.questLevel : q.requiredLevel || 0;
+      if (lvl > ch.level + 2) continue;
+      const r = this.stepsForQuest(q, ch);
+      if (r.blocked.length || !r.steps.length) continue;
+      steps.push(...r.steps); fromLog.push(q.name); seen.add(id);
+    }
+    let near = []; try { near = this.available(ch, { zone: ch.zone, limit: 25 }); } catch {}
+    if (near.length < pickups) near = near.concat(this.available(ch, { limit: 25 }).filter(a => !near.some(b => b.id === a.id)));
+    for (const a of near) {
+      if (picked.length >= pickups) break;
+      if (a.group || seen.has(a.id)) continue;
+      const q = this.quest(a.id);
+      const r = q && this.stepsForQuest(q, ch);
+      if (!r || r.blocked.length || !r.steps.length) continue;
+      steps.push(...r.steps); picked.push(a.name); seen.add(a.id);
+    }
+    let out = mergeSteps(schedule(steps, new Map(), startOf(ch), ch.world));
+    annotate(out, new Map(), ch, this.travelCtx(ch));
+    return { goal: `What next${ch.zone ? `: ${ch.zone}` : ''}`, handIns: ready.map(s => s.qn), fromLog, pickups: picked, steps: out };
+  }
+
   // Everything worth doing before and inside a dungeon.
   dungeonBrief(dungeonQuery, ch) {
     const ds = this.z.findDungeon(dungeonQuery);

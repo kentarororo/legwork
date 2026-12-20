@@ -7,7 +7,7 @@
 # Claude desktop users don't need this: drag legwork.mcpb onto Settings > Extensions instead.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$raw = 'https://raw.githubusercontent.com/kentarororo/legwork/main'
+$raw = if ($env:LEGWORK_RAW) { $env:LEGWORK_RAW } else { 'https://raw.githubusercontent.com/kentarororo/legwork/main' }
 
 function Fail($msg) { Write-Host "Legwork: $msg" -ForegroundColor Red; throw "Legwork install stopped." }
 

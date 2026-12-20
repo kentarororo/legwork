@@ -9,7 +9,7 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "plans", label = "Guide" }, { id = "settings", label = "Settings" } }
+local TABS = { { id = "plans", label = "Guide" }, { id = "addons", label = "Addons" }, { id = "settings", label = "Settings" } }
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
 
@@ -197,7 +197,11 @@ function Win.Build()
   frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
   -- What the player wants a guide for, on the Guide tab's footer.
   frame.edit = textBox(frame, "LegworkWindowGuide", false)
-  frame.edit:SetSize(W - 2 * PAD - 100, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
+  -- "What next?": hand-ins, quests in your log and a few pick-ups near you, from your own progress.
+  frame.nextBtn = UI.Button(frame, "What next?", function() Win.Guide("what next") end,
+    "A guide from where you stand: your finished hand-ins, the quests in your log and a few you can pick up nearby. No AI needed.", 22)
+  frame.nextBtn:SetPoint("RIGHT", frame.ask, "LEFT", -6, 0)
+  frame.edit:SetSize(W - 2 * PAD - 196, 22); frame.edit:SetPoint("BOTTOMLEFT", PAD, 10)
   frame.edit.hint:SetText("Onyxia attunement")
   frame.edit.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); Win.AskTab() end)
 
@@ -262,6 +266,61 @@ function DRAW.plans()
   frame.edit.Placeholder()
 end
 
+-- ---------- Addons: one place to open every addon Legwork works with ----------
+-- Each opens through its own slash command (the same as typing it), so Legwork reaches into no
+-- other addon's code or frames.
+Win.ADDONS = {
+  { name = "Polestar", folder = "Polestar", slash = "/polestar", need = "Required", what = "Plays your guides: steps, arrow, route lines" },
+  { name = "Questie", folder = "Questie", slash = "/questie", need = "Required", what = "Quest data for every plan (can stay off)" },
+  { name = "OneForAll - Forever", folder = "OneForAll", slash = "/ofa", need = "Required", what = "Hand-checked chains for Guide me (can stay off)" },
+  { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
+  { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
+  { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
+  { name = "Deadly Boss Mods", folder = "DBM-Core", slash = "/dbm", need = "Fights", what = "Boss warnings in dungeons" },
+}
+-- The SlashCmdList entry a slash command belongs to (any addon's, by the game's own SLASH_ globals).
+function Win.SlashFor(text)
+  text = text:lower()
+  for key in pairs(SlashCmdList or {}) do
+    for i = 1, 9 do
+      local v = _G["SLASH_" .. key .. i]
+      if v == nil then break end
+      if type(v) == "string" and v:lower() == text then return SlashCmdList[key] end
+    end
+  end
+end
+function Win.OpenAddon(a)
+  local state = C.AddonState(a.folder)
+  if state == "missing" then say(("%s isn't installed. Get it from CurseForge (search \"%s\"), then restart the game."):format(a.name, a.name)); return false end
+  if state ~= "loaded" then say(("%s is switched off. Tick it in the AddOns list on the character screen, then restart the game."):format(a.name)); return false end
+  local fn = Win.SlashFor(a.slash)
+  if not fn then say(("%s is on, but has no %s command. Open it from its own button."):format(a.name, a.slash)); return false end
+  Win.Hide(); fn(""); return true
+end
+function DRAW.addons()
+  frame.head:SetText("Your addons")
+  frame.sub:SetText("Click one to open it. Legwork joins them up with your character's real progress.")
+  local list = {}
+  list[#list + 1] = { a = "Legwork", b = "What next?", c = "Hand-ins, your log and quests nearby, as a guide",
+    onClick = function() Win.Guide("what next") end,
+    tip = { "What next?", { "A guide from where you stand: your finished hand-ins, the quests in your log and a few you can pick up nearby. No AI needed.", 1, 1, 1 } } }
+  for _, a in ipairs(Win.ADDONS) do
+    local st = C.AddonState(a.folder)
+    local label = st == "loaded" and "|cff7fd47fOpen|r" or st == "missing" and (a.need == "Required" and "|cffff6060Get it|r" or "|cff888888Get it|r") or "|cffffd14dOff|r"
+    if a.need == "Fights" and st == "missing" then
+      local other = a.folder == "BigWigs" and "DBM-Core" or "BigWigs"
+      if C.AddonState(other) ~= "missing" then label = nil end -- one boss mod is plenty
+    end
+    if label then
+      list[#list + 1] = { a = label, b = a.name, c = ("%s. %s"):format(a.need, a.what),
+        onClick = function() Win.OpenAddon(a) end,
+        tip = { a.name, { a.what .. ". Opens with " .. a.slash .. ".", 1, 1, 1 } } }
+    end
+  end
+  setRows(list)
+  frame.hint:SetText(("Questions about any of these? Ask %s, then press Sync."):format(ns.AppName()))
+end
+
 function DRAW.settings()
   frame.head:SetText("Settings")
   frame.sub:SetText("Click a line to turn it on or off. Applies to all your characters.")
@@ -311,7 +370,7 @@ function Win.Refresh()
     b.text:SetTextColor(unpack(on and K.GOLD or K.GREY)); b.line:SetShown(on)
   end
   local t = frame.tab
-  frame.ask:SetShown(t == "plans"); frame.edit:SetShown(t == "plans")
+  frame.ask:SetShown(t == "plans"); frame.nextBtn:SetShown(t == "plans"); frame.edit:SetShown(t == "plans")
   frame.ask:SetEnabled(not fighting)
   frame.hint:ClearAllPoints()
   frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 40); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)

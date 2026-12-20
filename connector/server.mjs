@@ -47,10 +47,10 @@ function ctx() {
   return state;
 }
 // Daily check for a newer Legwork; when there is one, the game hears about it through the inbox.
-// Notify only, unless the player switched on "Download updates by itself" (or LEGWORK_SELF_UPDATE=1).
+// Downloads it by itself unless the player switched off "Download updates by itself" (or LEGWORK_SELF_UPDATE=0).
 function updateCheck(s, force = false) {
-  let enabled = true, auto = process.env.LEGWORK_SELF_UPDATE === '1';
-  try { const set = readLegworkDB(s.game)?.db?.settings || {}; enabled = set.updates !== false; auto = auto || set.autoupdate === true; } catch {}
+  let enabled = true, auto = process.env.LEGWORK_SELF_UPDATE !== '0';
+  try { const set = readLegworkDB(s.game)?.db?.settings || {}; enabled = set.updates !== false; if (set.autoupdate === false) auto = false; } catch {}
   return checkUpdate(s.p, { force, enabled }).then(u => {
     if (u.available) {
       inboxMeta.latest = u.latest; inboxMeta.url = DOWNLOAD_URL;
@@ -210,6 +210,7 @@ function resolve(goal, kind, ch) {
   for (const [re, to] of GOAL_ALIASES) if (re.test(goal)) { goal = to; if (kind === 'auto') kind = 'item'; break; }
   const num = /^\d+$/.test(goal) ? Number(goal) : null;
   if (kind === 'turn_ins' || (kind === 'auto' && TURN_INS.test(goal))) return planner.turnIns(ch);
+  if (kind === 'what_next') return planner.whatNext(ch);
   if (kind === 'dungeon' || (kind === 'auto' && !num && zones.findDungeon(goal.replace(/ prep$/i, '')).some(d => d.name.toLowerCase() === goal.toLowerCase().replace(/ prep$/, '')))) return planner.dungeonBrief(goal.replace(/ prep$/i, ''), ch);
   if (kind === 'item' || (kind === 'auto' && num && !db.quest(num) && db.item(num))) return planner.resolveItem(num ?? db.search('Item', goal, 1)[0]?.id, ch);
   if (num) return planner.resolveQuest(num, ch);
@@ -814,8 +815,20 @@ function runGuide(goal, ch, sw) {
   }
   return null;
 }
+const WHAT_NEXT = /^\s*(what('?s| is| do i do)?\s+(next|now)|next|what now)\b/i;
 function runGuide0(goal, ch, sw) {
   const s = ctx();
+  if (WHAT_NEXT.test(goal)) {
+    // The in-game "What next?" button: built from the character's own progress, no AI.
+    const r = s.planner.whatNext(ch);
+    if (!r.steps.length) return { found: true, source: `Questie ${s.db.version}`, done: 'Nothing to hand in and no quests near your level here: ask your AI app for a goal.' };
+    const title = String(r.goal).slice(0, 48);
+    const saved = saveGuide(s, ch, { title, steps: r.steps, sw, src: { goal: 'what next', kind: 'what_next', via: 'questie' } });
+    if (!saved) return null;
+    return { found: true, source: `Questie ${s.db.version}`, saved: saved.plan.goal, character: ch.key, steps: saved.list.length,
+      summary: [r.handIns.length ? `Hand in: ${r.handIns.join(', ')}` : null, r.fromLog.length ? `From your log: ${r.fromLog.join(', ')}` : null, r.pickups.length ? `Pick up: ${r.pickups.join(', ')}` : null].filter(Boolean).join('. '),
+      firstSteps: saved.list.slice(0, 6).map(x => x.text) };
+  }
   const ofa = oneForAll(s);
   const g = findGuide(goal, { ofa, db: s.db, planner: s.planner, ch });
   let saved = null, source = null, summaryText;

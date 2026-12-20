@@ -381,7 +381,7 @@ do
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
-  check("only Guide and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "plans,settings")
+  check("Guide, Addons and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "plans,addons,settings")
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Guide("Onyxia attunement")
@@ -389,6 +389,22 @@ do
   check("guide pending until a plan arrives", ns.Window.Pending("guide") ~= nil)
   table.insert(inbox.plans[KEY], 1, plan("ony", 5100, { { id = "c", text = "C", done = { t = "manual" } } }))
   check("answered when a newer plan lands", ns.Window.Pending("guide") == nil)
+  MOCK.now = 5200
+  SlashCmdList.LEGWORK("next")
+  check("/lw next asks for a What next guide", LegworkDB.asks[KEY].guide.arg == "what next" and LegworkDB.asks[KEY].guide.t == 5200)
+  -- The Addons tab opens other addons through their own slash commands.
+  local opened
+  SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function() opened = "polestar" end
+  ns.Window.Show("addons")
+  local hubRows = ns.Window.Rows()
+  check("Addons tab starts with What next", hubRows[1].b:GetText() == "What next?", hubRows[1].b:GetText())
+  local poleRow
+  for _, r in ipairs(hubRows) do if r:IsShown() and r.b:GetText() == "Polestar" then poleRow = r end end
+  check("Addons tab lists Polestar", poleRow ~= nil)
+  if poleRow then poleRow._scripts.OnClick(poleRow) end
+  check("clicking Polestar opens it with /polestar", opened == "polestar", tostring(opened))
+  check("slash lookup ignores unknown commands", ns.Window.SlashFor("/nothinghere") == nil)
+  SLASH_POLESTAR1, SlashCmdList.POLESTAR = nil, nil
   ns.Window.Show("settings")
   local logRow
   for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
@@ -939,7 +955,7 @@ do
 end
 
 -- 41. Updates: the connector replaced the addon files, so the Guide tab says to restart; downloading
--- updates by itself is off unless switched on; the "new version" note says how to get it.
+-- updates download by themselves unless switched off; the "new version" note says how to get it.
 do
   local inbox = { plans = { [KEY] = { plan("p", 1000, { { id = "a", text = "A", done = { t = "manual" } } }) } },
                   legwork = { connector = "0.14.2", addonUpdated = "0.14.2" } }
@@ -947,9 +963,9 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   ns.Window.Show("plans")
   check("restart: the Guide tab says so", (LegworkWindow.hint:GetText() or ""):find("Legwork updated: quit and restart the game.", 1, true) ~= nil, LegworkWindow.hint:GetText())
-  check("auto download is off by default", ns.Settings.On("autoupdate") == false and ns.Settings.On("updates") == true)
+  check("auto download is on by default", ns.Settings.On("autoupdate") == true and ns.Settings.On("updates") == true)
   ns.Settings.Toggle("autoupdate")
-  check("and can be switched on", ns.Settings.On("autoupdate") == true and LegworkDB.settings.autoupdate == true)
+  check("and can be switched off", ns.Settings.On("autoupdate") == false and LegworkDB.settings.autoupdate == false)
   local n2 = boot(char({ now = 10101, version = "0.14.1" }), { plans = {}, legwork = { connector = "0.14.1", latest = "0.15.0" } }, {})
   n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("new version note says how to get it: ask the AI app", (n2.VersionNotes().update or ""):find('"update Legwork from github.com/kentarororo/legwork". Then restart the game', 1, true) ~= nil, n2.VersionNotes().update)
