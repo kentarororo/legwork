@@ -171,18 +171,18 @@ do
   local st = char(); st.addons = { TomTom = "missing" }  -- neither installed
   local ns = boot(st, nil, nil); capture()
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("warns Questie missing", has("Questie is missing") and has("OneForAll - Forever is missing") and has("Polestar is missing"))
+  check("warns Questie missing", has("QuestieDB is missing") and has("OneForAll - Forever is missing") and has("Polestar is missing"))
   check("no daily TomTom tip: the arrow is Legwork's own", not has("TomTom"))
   capture(); ns.CheckDeps(false)
   check("TomTom tip not repeated same day", not has("TomTom"))
-  check("required-addon warning repeats", has("Questie is missing"))
-  check("one line names what to install", ns.MissingLine() == "Legwork needs Polestar, Questie and OneForAll - Forever. Install them from CurseForge, then restart the game.", ns.MissingLine())
+  check("required-addon warning repeats", has("QuestieDB is missing"))
+  check("one line names what to install", ns.MissingLine() == "Legwork needs Polestar, QuestieDB and OneForAll - Forever. Open your AI app once and Legwork puts them in for you; then restart the game. (CurseForge has them too.)", ns.MissingLine())
   check("Guide me waits for the required addons", ns.Window.Guide("onyxia attunement") == false)
   st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", TomTom = "loaded" }
   capture(); ns.CheckDeps(false)
   check("silent when all present", #lines == 0, #lines)
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check lists the required addons, never TomTom", has("Questie installed (required)") and has("OneForAll - Forever installed (required)")
+  check("/lw check lists the required addons, never TomTom", has("QuestieDB installed (required)") and has("OneForAll - Forever installed (required)")
     and has("Polestar loaded (required)") and not has("TomTom"))
   print = say
 end
@@ -1052,7 +1052,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -1181,6 +1181,13 @@ do
     { id = "fp", text = "Get the Light's Hope Chapel flight path", done = { t = "fp", name = "Light's Hope Chapel" } },
     { id = "die", text = "Die and respawn at the Spirit Healer", kind = "die", wp = { m = 1452, x = 0.6, y = 0.4, title = "Spirit Healer" }, done = { t = "near", m = 1452, x = 0.6, y = 0.4, r = 0.05 } },
     { id = "viz", text = "RXP 53: Vizzie: sell junk, restock food and water", done = { t = "manual" } },
+    -- 0.24.0, the fit check: one line of a quest, with what the line is about filled in by the connector.
+    { id = "ok", text = 'Kill Timbermaw Warrior in Felwood (for "Timbermaw Ally")', wp = { m = 1448, x = 0.6, y = 0.1 },
+      done = { t = "objective", id = 8460, n = 2, ob = { k = "kill", id = 6185, name = "Timbermaw Warrior" } } },
+    { id = "oi", text = 'Get Corrupted Soul Shard (for "Cleansing Felwood")', done = { t = "objective", id = 4101, n = 1, ob = { k = "item", id = 11515, name = "Corrupted Soul Shard" } } },
+    { id = "oo", text = 'Use Dalson Outhouse (for "Mrs. Dalson\'s Diary")', done = { t = "objective", id = 5058, n = 1, ob = { k = "object", id = 175925, name = "Dalson Outhouse" } } },
+    { id = "ox", text = "Do the thing for the quest", wp = { m = 1448, x = 0.5, y = 0.5 }, done = { t = "objective", id = 4101, n = 3 } },
+    { id = "rn", text = "Earn Unfriendly", done = { t = "rep", id = 576, n = -3000, name = "Timbermaw Hold" } },
   }
   ALL_KINDS = steps
   local inbox = { plans = { [KEY] = { plan("Onyxia attunement", 1000, steps) } } }
@@ -1221,6 +1228,12 @@ do
   check("#3: flight path step", t[24].t == "getfp" and t[24].location == "Light's Hope Chapel", t[24].t)
   check("#3: die and respawn at a place", t[25].t == "die" and t[25].map == 1452 and t[25].location == "Spirit Healer", t[25].t)
   check("#3: 'RXP 53: Vizzie: sell junk' is a vendor stop", t[26].t == "vendor", t[26].t)
+  -- 0.24.0: one line of a quest plays as the goal Polestar watches for that line (quest and oi).
+  check("fit: a kill objective is a kill goal on that line of the quest", t[27].t == "kill" and t[27].target == "Timbermaw Warrior" and t[27].npc == 6185 and t[27].quest == 8460 and t[27].oi == 2 and t[27].title == "Timbermaw Ally", t[27].t)
+  check("fit: an item objective is a collect goal on that line", t[28].t == "collect" and t[28].item == 11515 and t[28].itemName == "Corrupted Soul Shard" and t[28].quest == 4101 and t[28].oi == 1, t[28].t)
+  check("fit: an object objective is an interact goal on that line", t[29].t == "interact" and t[29].object == 175925 and t[29].objName == "Dalson Outhouse" and t[29].oi == 1, t[29].t)
+  check("fit: an objective nobody could name stays a go-to and a task (a click), never a refused guide", t[30].t == "goto" and g.steps[30].goals[2].t == "task", t[30].t)
+  check("fit: a reputation step uses the faction name the connector filled in", t[31].t == "rep" and t[31].factionName == "Timbermaw Hold" and t[31].standing == 3, t[31].factionName)
   check("P.Bare strips guide labels only", ns.Plan.Bare("RXP 94 + 97: Travel to X") == "Travel to X" and ns.Plan.Bare("Note: read it") == "Note: read it"
     and ns.Plan.Bare("RXP 60 (optional): Delete Y") == "Delete Y", ns.Plan.Bare("Note: read it"))
   check("a goal Polestar would refuse becomes a task", t[19].t == "task" and t[19].text == "Broken test")
@@ -1967,6 +1980,94 @@ do
     and ns.Overlap.Line(e) == "2 addons find the way and draw it on your map: PathLab, ShortestPath Forever", e and ns.Overlap.Line(e))
   print = say
   PathlabAPI, PathlabOptions = nil, nil
+
+  -- 45g. The setup (0.24.0): one install, one owner per job. Legwork answers "who does what" for each
+  -- situation, and nothing is done twice out of the box.
+  local DN = { "DungeonNav", "Dungeon Maps Navigation", "Dungeon maps with boss locations." }
+  local LF = { "LFGForever", "LFG Forever", "Group finder for dungeons and raids." }
+  local OFA = { "OneForAll", "OneForAll", "All-in-one WoW Forever companion: dungeons, quests, loot, item sets and quality of life helpers." }
+  local QDB = { "QuestieDB", "QuestieDB", "Questie Database Addon" }
+  local KIT = { PS, PL, DN, LF, OFA, QDB }
+  local function who(ns)
+    local t = {}
+    for _, w in ipairs(ns.Setup.Who()) do t[w.job] = w.who end
+    return t
+  end
+  -- A: everything Legwork comes with, nothing else, a player who never touched a setting.
+  PathlabOptions = { panel = true }; OneForAllDB = nil; pathlab()
+  ns = game(KIT, {}, inbox())
+  local w = who(ns)
+  check("out of the box: Polestar shows the steps, points the arrow and draws the route", w["Guide steps"] == "Polestar" and w["Arrow to your step"] == "Polestar" and w["Route on your map"] == "Polestar", ns.Setup.Lines()[3])
+  check("out of the box: PathLab doesn't follow the guide (one route), and Legwork handed it nothing", PathlabOptions.guides == false and #CALLS == 0)
+  check("out of the box: Dungeon Maps does the dungeons and LFG Forever the groups", w["Maps inside dungeons"] == "Dungeon Maps Navigation" and w["Find a group"] == "LFG Forever")
+  check("out of the box: OneForAll shows flight times, so Legwork's own line is paused", w["Show flight times"] == "OneForAll" and not ns.Helpers.Active("flighttime"), w["Show flight times"])
+  check("out of the box: nobody sells, repairs or takes quests for you until you ask", w["Sell grey items"] == "nobody" and w["Repair at vendors"] == "nobody" and w["Accept and hand in quests"] == "nobody", w["Sell grey items"])
+  check("out of the box: no job is done twice", #ns.Overlap.List() == 0 and not ns.Route.Double(), ns.Overlap.List()[1] and ns.Overlap.Line(ns.Overlap.List()[1]))
+  capture(); SlashCmdList.LEGWORK("check"); print = say
+  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar (PathLab keeps to its own click keys); Maps inside dungeons: Dungeon Maps Navigation; Find a group: LFG Forever;"), table.concat(lines, " | "))
+  ns.Snapshot.Take()
+  local su = LegworkDB.chars[KEY].setup
+  check("the snapshot carries the setup for the AI app", su ~= nil and su.who[1].job == "Guide steps" and su.who[1].who == "Polestar" and su.addons.Polestar == "loaded" and #su.twice == 0)
+  -- OneForAll's own switches are read: its flight times off, and Legwork's line is back.
+  OneForAllDB = { qol = { flightTimes = false, sellJunk = true } }; ns.Overlap.Reset()
+  w = who(ns)
+  check("OneForAll's flight times switched off: Legwork says them", w["Show flight times"] == "Legwork")
+  check("OneForAll sells your greys: Legwork's own switch stays out of it even when on", ns.Settings.Toggle("selljunk", true) and not ns.Helpers.Active("selljunk") and who(ns)["Sell grey items"] == "OneForAll")
+  OneForAllDB = nil
+  -- B: Polestar set to Not used: Legwork's card and arrow, PathLab draws the way.
+  PathlabOptions = { panel = true }; pathlab()
+  ns = game(KIT, {}, inbox())
+  ns.Settings.Use("Polestar", false); ns.UI.Refresh(); ns.Arrow.Update()
+  w = who(ns)
+  check("Polestar not used: Legwork's card, Legwork's arrow, PathLab's route", w["Guide steps"] == "Legwork's step card" and w["Arrow to your step"] == "Legwork" and w["Route on your map"] == "PathLab", ns.Setup.Lines()[3])
+  check("Polestar not used: PathLab follows guides again (Legwork put its option back)", PathlabOptions.guides == nil)
+  -- C: neither Polestar nor PathLab.
+  ns.Settings.Use("Pathlab", false); ns.UI.Refresh(); ns.Arrow.Update()
+  w = who(ns)
+  check("no Polestar, no PathLab: Legwork's arrow alone, no route", w["Arrow to your step"] == "Legwork" and w["Route on your map"] == "nobody")
+  ns.Settings.Use("LFGForever", false); ns.Settings.Use("DungeonNav", false)
+  w = who(ns)
+  check("LFG Forever and Dungeon Maps not used: a chat line for groups, no dungeon map", w["Find a group"] == "a line in your chat box" and w["Maps inside dungeons"] == "nobody")
+  check("still nothing done twice", #ns.Overlap.List() == 0)
+  -- D: a player with their own extras: each job still has one owner, and the extra is listed.
+  PathlabOptions = { panel = true }; pathlab(); LeaPlusDB = { AutoSellJunk = "On" }
+  ns = game({ PS, PL, DN, LF, OFA, QDB, { "Leatrix_Plus", "Leatrix Plus", "Quality of life" }, { "Questie", "Questie", "The Classic Quest Helper" } }, {}, inbox())
+  w = who(ns)
+  check("Leatrix Plus sells greys: it owns that job", w["Sell grey items"] == "Leatrix Plus")
+  local pins
+  for _, e2 in ipairs(ns.Overlap.List()) do if e2.kind.key == "questpins" then pins = e2 end end
+  check("Questie and OneForAll both pin quest givers: listed, and Questie is the one offered", pins ~= nil and ns.Overlap.Extra(pins).folder == "Questie", pins and ns.Overlap.Line(pins))
+  LeaPlusDB = nil
+  -- E: nothing but Legwork: the guide has no player yet, and the line says how it gets one.
+  PathlabOptions = nil; PathlabAPI = nil
+  do
+    local st = char({ polestar = false })
+    st.addons = { Legwork_Inbox = "loaded" }
+    MOCK = st
+    local n2 = boot(st, inbox(), {})
+    n2.fire("ADDON_LOADED", "Legwork"); n2.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    local w2 = who(n2)
+    check("nothing installed yet: nobody plays the guide", w2["Guide steps"] == "nobody" and w2["Find a group"] == "a line in your chat box", n2.Setup.Lines()[1] .. " / " .. tostring(w2["Find a group"]))
+    check("and Legwork says its AI app puts the addons in", n2.MissingLine():find("Open your AI app once and Legwork puts them in for you", 1, true) ~= nil, n2.MissingLine())
+  end
+
+  -- 45h. Settings the player asked their AI app for: applied once at the next load, said in one line.
+  PathlabOptions = { panel = true }; pathlab()
+  local box = inbox()
+  box.settings = { id = 7001, set = { selljunk = true, minimap = false, nosuch = true, repair = "yes" }, use = { Polestar = false, QuestieDB = false, Legwork = false }, role = "tank" }
+  ns = game(KIT, {}, box)
+  check("asked through the AI app: switches set", ns.Settings.On("selljunk") and not ns.Settings.On("minimap") and not ns.Settings.On("repair"))
+  check("asked through the AI app: an addon set to Not used before plans go to Polestar", ns.OwnGuide() and Polestar.shown == nil, tostring(Polestar.shown))
+  check("the quest data and Legwork itself can't be set to Not used, an unknown switch is ignored", ns.Settings.Uses("QuestieDB") and ns.Settings.Uses("Legwork") and LegworkDB.settings.nosuch == nil)
+  check("asked through the AI app: the gear role", ns.Settings.Role() == "tank")
+  check("one line says what changed", has("changed 4 settings for you: Gear role: Tank; Minimap button: off; Polestar: not used; Sell grey items at vendors: on."), table.concat(lines, " | "))
+  check("the snapshot says the batch was applied", ns.Setup.Snapshot().applied == 7001)
+  -- The same batch again (the inbox isn't rewritten until the next save): nothing happens, and a
+  -- setting the player changed back in game stays as they set it.
+  ns.Settings.Toggle("selljunk", false)
+  capture(); check("the same batch is applied once", ns.Setup.Apply() == nil and not ns.Settings.On("selljunk"))
+  print = say
+  PathlabAPI, PathlabOptions, OneForAllDB = nil, nil, nil
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy

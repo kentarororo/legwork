@@ -1,90 +1,120 @@
-# Legwork: guides built from your character, played in Polestar
+# Legwork: turns your AI into a smart assistant for WoW Forever
 
 ![Legwork](docs/img/hero.png)
 
-A World of Warcraft: Forever addon plus an AI connector (works with Claude, ChatGPT and any app that runs MCP servers).
+A World of Warcraft: Forever addon plus an AI connector, in one file. Works with Claude, ChatGPT and any app that runs MCP servers.
 
-**A ready-made guide is written for a character who has done nothing yet. Legwork writes the guide for yours.** Press Sync and Legwork reads your real progress: the quests you've finished and the ones in your log, your level, faction, class and reputations, your bags, and where you stand. Then it builds the steps from that, skipping what you've already done, adding the pick-ups you missed and starting from your spot. It hands the guide to [**Polestar**](https://www.curseforge.com/wow/addons/polestar), which shows the steps, points its arrow at each stop, pins them on the map and ticks them as you play.
+**Your AI knows a lot about WoW and nothing about your character. Legwork fixes that, and gives it hands.** With Legwork connected, your AI app can:
 
-Legwork builds on the addons you already trust instead of replacing them: **Questie**'s quest data, **OneForAll**'s hand-checked chains, **Polestar**'s guide player, **Auctionator**'s prices and **RestedXP**'s flight times. Each one gets better because Legwork joins it to your character's real state. And your AI app can read that same state, so it answers "what do I need for this?" with your gear, your quests and your gold, not a wiki page's.
+- **See your character as it stands.** Level, class, where you're standing, the quests you've done and the ones in your log, your bags, gear, gold, professions, reputations and flight points. Press Sync and it is up to date.
+- **Research from the game's data, not from memory.** QuestieDB's quests, NPCs and drop rates, OneForAll's hand-checked chains for keys, attunements and class quests, your own auction prices and combat log. For bigger goals (pre-BiS gear, a reputation, a profession) Legwork hands the AI a research brief: what it already knows for your character, the questions that goal needs answered, and the tool that answers each one.
+- **Put the plan in your game.** A plan the AI saves shows up after the next Sync as a guide: steps, an arrow, map pins, and steps that tick themselves as you play.
+- **Check the plan before you get it.** Every plan is checked against the game's data (does the quest exist for your faction, is the level right, is the NPC where the step says) and against the addon that will play it for you, so steps tick by themselves instead of waiting for a click. A plan that fails is sent back to the AI with what to fix.
+- **Set up and tune your addons.** One file installs Legwork and the addons it works with, and out of the box each job in game has one owner: one guide, one arrow, one route line. Want it different? Say so: *"sell my greys for me"*, *"I don't want Polestar"*, *"hide the minimap button"*.
 
-There are two ways to pick a goal, and both end in Polestar:
+Legwork never plays for you. It doesn't move your character, cast, or pick targets, and it never deletes items. You play; your AI does the legwork.
 
-- **Guide me, in game:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on Legwork's Home. The steps come straight from **OneForAll**'s guides (the curated chain for your faction and class), or from Questie, with no AI.
+It builds on the addons players already trust instead of replacing them: **QuestieDB**'s data, **OneForAll**'s chains, **Polestar**'s guide player, **PathLab**'s pathfinding, **Dungeon Maps Navigation**, **LFG Forever**, **Auctionator**'s prices. Each one gets better when it is joined to your character's real state.
+
+Two ways to pick a goal:
+
 - **Ask your AI app:** "what do I need before Blackmaw Hold?", "hand in my finished quests", "what gear should I chase?", "review my rotation on that last boss". It answers from your real gear, quests, auction prices and combat log, and saves the plan.
+- **Guide me, in game, no AI:** type "Onyxia attunement", "Scholomance key" or "Rhok'delar" on Legwork's Home. The steps come straight from OneForAll's guides (the curated chain for your faction and class), or from QuestieDB.
 
-**Not using Claude?** ChatGPT, Codex, Gemini, Cursor, VS Code, Windsurf and LM Studio work too. Install Polestar, Questie and OneForAll - Forever from CurseForge, then paste one line into a terminal:
+**Not using Claude?** ChatGPT, Codex, Gemini, Cursor, VS Code, Windsurf and LM Studio work too. Paste one line into a terminal:
 
 | Your computer | Paste this |
 | --- | --- |
 | **Mac or Linux** (Terminal) | `curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh \| sh` |
 | **Windows** (PowerShell) | `irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 \| iex` |
 
-It puts the addon in the game and adds Legwork to every AI app it finds. The same line updates Legwork later. AI agents that can run commands can do it for you: *"Install Legwork from github.com/kentarororo/legwork"* ([AGENTS.md](AGENTS.md)). More: [non-Claude setup](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app).
+It puts Legwork and the addons it works with into the game and adds Legwork to every AI app it finds. The same line updates Legwork later. AI agents that can run commands can do it for you: *"Install Legwork from github.com/kentarororo/legwork"* ([AGENTS.md](AGENTS.md)). More: [non-Claude setup](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app).
 
-Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI: they come straight from OneForAll and Questie data.
+Legwork's code is written with AI (Claude, Dec 2026), and your AI app does the planning when you ask it something. Guides picked in game need no AI.
 
-Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of Polestar, OneForAll or Questie. It talks to Polestar only through Polestar's public API.
+Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, or by the authors of the addons it works with. It talks to Polestar and PathLab only through their public APIs.
 
-> **Privacy.** Legwork sends nothing anywhere by itself. But when your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. The only thing Legwork fetches is its own version number from GitHub, once a day.
+> **Privacy.** Legwork sends nothing anywhere by itself. But when your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. From the internet Legwork fetches only its own files from this repository on GitHub: its version number once a day, its updates, and the addons it comes with.
 
-> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. Its quiet helpers (selling grey items to a vendor, repairing, accepting and handing in your guide's quests) do nothing until you switch them on. The game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
+> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. Its quiet helpers (selling grey items to a vendor, repairing, accepting and handing in your guide's quests) do nothing until you switch them on, or ask your AI to. The game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans and settings, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
 
 ![How it works](docs/img/how.png)
 
-## Install (about 5 minutes, three steps)
+## Install (one file, two steps)
 
-![Install in three steps](docs/img/install.png)
+![Install in two steps](docs/img/install.png)
 
-### 1. Get Polestar, Questie and OneForAll - Forever
+### 1. Add Legwork to Claude
 
-All three are required. In the CurseForge app, search for each and click **Install**, or download them here: [**Polestar**](https://www.curseforge.com/wow/addons/polestar), [**Questie**](https://www.curseforge.com/wow/addons/questie) and [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever).
-
-Keep **Polestar** switched on in game: your guides play in it. Questie and OneForAll can stay switched off; Legwork reads their files from your AddOns folder.
-
-### 2. Add Legwork to Claude
-
-Not using Claude? Run the [one-line installer](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead and skip to step 3.
+Not using Claude? Run the [one-line installer](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead and skip to step 2.
 
 1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb). It's the only file you need.
 2. In Claude desktop (Windows or Mac), open **Settings > Extensions**. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.)
 3. **Drag `legwork.mcpb` onto that page** and click **Install**. On Windows, don't double-click the file: Windows doesn't know to open it with Claude. If your browser saved it as `legwork.mcpb.zip`, rename it to `legwork.mcpb` first.
 4. The first time Claude uses a Legwork tool it asks for permission: choose **Always allow**.
 
-That's the whole install. Legwork finds the game in the usual folder and puts its addon into your AddOns folder by itself. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
+That's the whole install. Legwork finds the game in the usual folder and puts its own addon into your AddOns folder, then **every addon it works with that you don't have yet**: QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever and PathLab. They download from this repository the first time (about 250 MB, a few minutes on a slow line; Legwork's first answer waits for it). An addon you already have is never touched. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
 
-Using ChatGPT, Codex, Gemini, Cursor or another MCP app? Follow [these steps](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead; the addon goes in by itself there too.
-
-### 3. Start WoW and press Sync
+### 2. Start WoW and press Sync
 
 1. Start the game with Claude open (if WoW was already running, quit and start it again: it only finds new addons at startup).
 2. Log in. Click the Legwork **minimap button** (or type `/lw`) to open the Legwork window, then press **Sync** once so Legwork can see your character.
-3. Get your first guide: on the **Guide** tab, type a goal ("Onyxia attunement") and press Enter. A few seconds later, press **Sync** again and the guide opens in Polestar. Or ask Claude *"Use Legwork: what should I do next?"* and then press Sync.
+3. Ask Claude *"Use Legwork: what should I do next?"*, then press **Sync** and the guide opens in Polestar. Or type a goal ("Onyxia attunement") into **Guide me** on Legwork's Home and press Enter; a few seconds later, press **Sync**.
 
-Something missing? Legwork says so in chat at login, the Legwork window says what to install, and `/lw check` lists what it found. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
+Something missing? Legwork says so in chat at login, and `/lw check` lists what it found and who does each job. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
 
 **Updating:** new versions download by themselves while your AI app is open; the game then says to restart the app and the game once. With **Download updates by itself** switched off, Legwork tells you in chat at every login instead: *ask your AI app to "update Legwork from github.com/kentarororo/legwork"*. With Legwork connected, your AI app uses its `update_legwork` tool. An agent without Legwork's tools that can run commands (Codex, Cursor, Claude Code...) reads [AGENTS.md](AGENTS.md) and runs the install line. Then restart the app and the game once. Or run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. Your plans stay where they are, with a backup in `WTF/Legwork-plans.json`.
 
-### Other addons Legwork works with
+### What is on out of the box
 
-| Addon | Needed? | What Legwork uses it for |
+One install, and every job in game has one owner. Nothing is done twice.
+
+| Job | Who does it | Change it |
 | --- | --- | --- |
-| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | **Required** | Plays every Legwork guide: the steps, the arrow, the map pins and the ticking. Its item database also gives gear plans full item stats and drop chances straight away. |
-| [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data for every plan, read from your AddOns folder. |
-| [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
-| [**Dungeon Maps Navigation**](https://www.curseforge.com/wow/addons/dungeon-maps-navigation) (by Stiven_RS, maps of the new dungeons by Santiago Reyes) | **Comes with Legwork** | A map of every dungeon with its bosses and loot; inside a dungeon it opens with M. If you don't have it, the connector installs the authors' own release for you (see below). |
-| [**LFG Forever**](https://www.curseforge.com/wow/addons/lfg-forever) (by Artefius) | **Comes with Legwork** | Finds dungeon and raid groups: filters by role, class and level on the game's own Group Finder, and a raid manager. `/lfg` opens it. If you don't have it, the connector installs the author's own release for you (see below). |
-| [**PathLab**](https://www.curseforge.com/wow/addons/pathlab) (by JomDarbert) | **Comes with Legwork** | Finds the way to where you're going and draws it on your map and minimap. `/pathlab` opens it. Polestar draws your guide's way by default (see **one route, not two** below). If you don't have it, the connector installs the author's own release for you (see below). |
-| [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
-| [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
-| [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
+| Guide steps, the arrow, map pins, ticking | **Polestar** | Set Polestar to Not used and Legwork's own step card and arrow take over. |
+| The route line on your map | **Polestar**. PathLab keeps to its own click keys. | **Sets > Use PathLab's**, or ask your AI. |
+| The way to any other spot you click | **PathLab** | |
+| Maps inside dungeons | **Dungeon Maps Navigation** | |
+| Finding a group | **LFG Forever**, opened by **Find a group** on a dungeon step | Without it, a looking-for-group line goes into your chat box. |
+| Hand-checked chains for keys, attunements, class quests | **OneForAll - Forever** (Guide me builds from them) | |
+| Flight times | **OneForAll** shows them, so Legwork's own line stays quiet | |
+| Selling grey items, repairing, accepting and handing in your guide's quests | **Nobody**, until you switch it on | Ask your AI, or the Settings tab. |
+| Quest, NPC and drop data | **QuestieDB** (data only; it shows nothing in game) | |
 
+The helpers that act for you start off on purpose: selling, repairing and taking quests are yours to hand over. If you already run an addon that does one of these jobs (Leatrix Plus, say), Legwork's own helper for it steps aside. `/lw check` in game prints this list as it stands for you, under **Who does what**.
 
-Legwork only reads these addons' files from your own install, and hands guides to Polestar through its public API. Nothing of theirs is copied into Legwork's own code.
+### Ask your AI to change it
 
-**Dungeon Maps, LFG Forever and PathLab come with Legwork.** With their authors' permission, Legwork carries Dungeon Maps Navigation 2.9.7 exactly as Stiven_RS released it, LFG Forever 4.0.0 exactly as Artefius released it and PathLab 2.17.0 exactly as JomDarbert released it, licence files included where the author ships one (`dist/companions/`). When your AI app starts and one of them isn't in your AddOns folder, the connector downloads its zip from this repository, checks it against its checksum, and puts the `DungeonNav`, `LFGForever` or `Pathlab` folder next to Legwork; the game then tells you to restart once. A copy you installed yourself (CurseForge or by hand) is never touched, and if you delete Legwork's copy it stays deleted. Switch this off with **Install partner addons for me** in Settings.
+Your AI app can read and change Legwork's setup (its `settings` tool). Say what you want:
 
-All three are their authors' work, not Legwork's. Dungeon Maps Navigation is all rights reserved by its authors and is not under Legwork's GPL licence: thank you to Stiven_RS, and to Santiago Reyes (Atlas de Azeroth Forever) for the maps of the new dungeons. LFG Forever is Artefius's, under GPL-3.0: thank you to Artefius. PathLab is all rights reserved by JomDarbert and is not under Legwork's GPL licence either: thank you to JomDarbert. PathLab is a 110 MB download (its data covers the whole world), so the first start after installing takes a little longer. New versions of all three come out first on CurseForge ([Dungeon Maps Navigation](https://www.curseforge.com/wow/addons/dungeon-maps-navigation), [LFG Forever](https://www.curseforge.com/wow/addons/lfg-forever), [PathLab](https://www.curseforge.com/wow/addons/pathlab)); PathLab is updated often, so install it from there if you want its newest version.
+- *"Sell my greys and repair for me at vendors."*
+- *"Accept and hand in my guide's quests for me."*
+- *"I don't want Polestar. Show the steps on Legwork's own card."*
+- *"Stop using LFG Forever."*
+- *"Hide the minimap button."*
+- *"Rate gear for me as a tank."*
+- *"What is Legwork doing for me right now?"*
+
+The change takes effect the next time you press Sync, and the game says in chat what changed. Everything can be changed back on the **Settings** tab in game. The AI changes Legwork's own switches and which addons Legwork uses; other addons' own options stay theirs (`/polestar`, `/pathlab`, `/lfg`).
+
+### The addons Legwork comes with
+
+| Addon | By | What it does for you |
+| --- | --- | --- |
+| [**QuestieDB**](https://www.curseforge.com/wow/addons/questiedb) | The Questie team | Quest, NPC, item and drop data for every plan. Data only: nothing shows in game. If you use **Questie** itself you have it already, and Legwork reads yours. |
+| [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever) | Smoergi | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
+| [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | The Polestar authors | Plays every Legwork guide: the steps, the arrow, the map pins and the ticking. Its item database gives gear plans full item stats and drop chances. |
+| [**Dungeon Maps Navigation**](https://www.curseforge.com/wow/addons/dungeon-maps-navigation) | Stiven_RS, maps of the new dungeons by Santiago Reyes | A map of every dungeon with its bosses and loot; inside a dungeon it opens with M. |
+| [**LFG Forever**](https://www.curseforge.com/wow/addons/lfg-forever) | Artefius | Finds dungeon and raid groups: filters by role, class and level on the game's own Group Finder, and a raid manager. `/lfg` opens it. |
+| [**PathLab**](https://www.curseforge.com/wow/addons/pathlab) | JomDarbert | Finds the way to where you're going and draws it on your map and minimap. `/pathlab` opens it. |
+
+Optional, not included: [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) (your own auction prices, needed for gold plans), [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) (real flight times for travel steps; without it they are learned as you fly), and [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights. Legwork plans the route through a dungeon, not the fight.
+
+**Each one is its author's own release, unchanged.** Legwork carries the zips exactly as their authors published them, licence files included (`dist/companions/`, with versions and checksums in `connector/companions.json`). When your AI app starts and one isn't in your AddOns folder, the connector downloads its zip from this repository, checks it against its checksum, and unpacks it next to Legwork; the game then tells you to restart once. A copy you installed yourself (CurseForge or by hand) is never touched, never updated and never replaced. If you delete Legwork's copy it stays deleted. **Settings > Install the addons Legwork comes with** switches all of it off.
+
+All six are their authors' work, not Legwork's, and none of their code is inside Legwork's own files: Legwork reads their data from your AddOns folder and talks to Polestar and PathLab through their public APIs. Polestar is GPL-3.0, OneForAll - Forever is GPL-3.0-or-later, and LFG Forever is GPL-3.0. QuestieDB is included under the GPL-3.0 terms its licence file gives for copying. Dungeon Maps Navigation and PathLab are all rights reserved and are included with their authors' permission; they are not under Legwork's licence. Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius and JomDarbert. Details: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Legwork's copies are the versions it was tested with, and they update when a new Legwork carries newer ones. For an author's newest release, install that addon from CurseForge: from then on that copy is yours and Legwork leaves it alone.
 
 ### PathLab and Polestar: one route, not two
 
@@ -106,13 +136,13 @@ If another dungeon map addon (Atlas, for one) is on next to Dungeon Maps, Sets s
 Three addons that each print a flight timer, or two that both sell your grey items, is clutter. Legwork looks at what you have loaded (by each addon's folder name and by what its own title and notes say it does) and does two things:
 
 - **Its own helpers step aside.** If another addon already shows flight times, sells grey items, repairs, accepts quests or calls out gear upgrades, Legwork's switch for the same job pauses itself. Settings shows **Paused** with the other addon's name. Click the line to run Legwork's anyway, click again to switch it off. For Leatrix Plus, Legwork reads which of its options you have on, so it only steps aside for the ones you use.
-- **Sets lists jobs done twice.** "3 addons show flight times. Pause Forever Flight Times?" One click switches that one off for this character (at the next loading screen), and **Resume** brings everything paused this way back. The list covers flight times, selling, repairing, quest automation, gear call-outs, group finders, pathfinders, step-by-step guides, flight maps, auction helpers, boss mods, damage meters, bags and nameplates. Addons that Legwork comes with (Polestar, LFG Forever, PathLab) are never the one it offers to pause, and neither is a big addon where the job is one option among many: for those the line says to switch the option off in that addon.
+- **Sets lists jobs done twice.** "3 addons show flight times. Pause Forever Flight Times?" One click switches that one off for this character (at the next loading screen), and **Resume** brings everything paused this way back. The list covers flight times, selling, repairing, quest automation, gear call-outs, group finders, pathfinders, step-by-step guides, flight maps, auction helpers, boss mods, damage meters, bags and nameplates. Addons that Legwork comes with (Polestar, OneForAll, LFG Forever, PathLab, Dungeon Maps Navigation) are never the one it offers to pause, and neither is a big addon where the job is one option among many: for those the line says to switch the option off in that addon.
 
 Legwork says each overlap once in chat when you log in, and `/lw check` lists them. It never deletes an addon, and the one setting of another addon it changes is PathLab's **Follow guides** (see above). **Settings > Step aside when another addon does the same** switches all of this off.
 
 <details><summary>Installing the addon by hand (only if the extension can't reach your AddOns folder)</summary>
 
-Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into your Forever AddOns folder, next to `Questie`:
+Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into your Forever AddOns folder:
 
 - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 - **Mac:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
@@ -126,9 +156,9 @@ Every addon on Legwork's Home is your choice. **Right-click its tile** (or click
 | Set to Not used | What Legwork does instead |
 | --- | --- |
 | **Polestar** | Your guides show on **Legwork's own step card**: the step you're on, where it is, **Done**, **Skip** and **Find a group**, with Legwork's own arrow next to it. The Guides tab lists every step; click one to tick it. Polestar is no longer asked for. |
-| **OneForAll - Forever** | Guide me builds from Questie's quest chains alone. OneForAll is no longer asked for. |
+| **OneForAll - Forever** | Guide me builds from QuestieDB's quest chains alone. OneForAll is no longer asked for or installed. |
 | **Dungeon Maps**, **LFG Forever**, **PathLab** | Legwork doesn't install or update it. Find a group puts a looking-for-group line in your chat box instead of opening LFG Forever, and no steps are handed to PathLab. |
-| **Questie** | Only its tile is hidden. Legwork's plans are built from Questie's quest data files, so it stays installed (it can stay switched off). |
+| **QuestieDB** | Can't be set to Not used: every plan is built from its data. It shows nothing in game. |
 | Any other addon | Its tile is hidden from Home. |
 
 ### Find a group
@@ -139,7 +169,7 @@ When the next steps of your guide need other players (a dungeon, a boss, a group
 
 Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server. Any AI app that can run a **local (stdio) MCP server** can use it, with the same tools as in Claude. No Claude account or paid plan needed.
 
-**One line installs it.** Install Polestar, Questie and OneForAll - Forever first (step 1 above), then paste this into a terminal:
+**One line installs it**, with the addons Legwork works with. Paste this into a terminal:
 
 - **Mac or Linux** (Terminal):
   ```sh
@@ -234,7 +264,7 @@ Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A
 
 ![Legwork hands the guide to Polestar](docs/img/how.png)
 
-Legwork has no tracker, arrow or target button of its own: every guide plays in Polestar, the same way Polestar's own guides do. Type `/polestar` to show or hide it.
+Out of the box every guide plays in Polestar, the same way Polestar's own guides do, and Legwork shows no tracker or arrow of its own next to it (its own step card and arrow only appear when you set Polestar to Not used). Type `/polestar` to show or hide it.
 
 - **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guides tab (or Play in Polestar on Home) plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
 - **Ticking:** Polestar ticks each step as you pick up, complete and hand in quests, loot, kill, reach a level, skill or reputation, set your Hearthstone, open a vendor or trainer, and fly. A step Polestar can't check by itself (a plain instruction like "Talk to the guard") shows as a task you tick in Polestar.
@@ -309,7 +339,7 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Updates and missing addons
 
-- **Missing addons:** at every login Legwork warns in chat if Polestar, Questie or OneForAll - Forever is missing (or Polestar is switched off), and the Legwork window says what to install; `/lw check` lists every addon it uses and whether you have it; "run the Legwork doctor" in your AI app checks the whole setup.
+- **Missing addons:** the connector installs QuestieDB, OneForAll - Forever and Polestar itself when they aren't in your AddOns folder. If one is still missing at login (your AI app hasn't been opened since, or you switched the installing off), Legwork says so in chat and the Legwork window says what to do; `/lw check` lists every addon it uses, whether you have it, and who does each job; "run the Legwork doctor" in your AI app checks the whole setup.
 - **New versions:** once a day the connector asks GitHub for Legwork's newest version number. When there's a newer one, the connector downloads it by itself (**Download updates by itself** in Settings, on unless you switch it off) and the game says at login: restart your AI app, then the game. With the switch off, Legwork says so in chat at every login instead: ask your AI app to **"update Legwork from github.com/kentarororo/legwork"**. Either way the `update_legwork` tool (or the same code running by itself) downloads `dist/legwork.mcpb` from GitHub, checks it against the SHA-256 in [`dist/latest.json`](dist/latest.json) and unpacks it into Legwork's own folder (`~/Library/Application Support/Legwork` on a Mac, `%APPDATA%\Legwork` on Windows); restart your AI app and the game once and the new version runs. If a new version fails to start twice, the one you installed runs again. No AI app to hand? Run the install line again (it works without any MCP tools), or drag the new `legwork.mcpb` onto Claude's Extensions page. **Tell me when a new Legwork is out** in Settings (or `LEGWORK_NO_UPDATE_CHECK=1`) stops the daily check.
 - **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the Legwork window says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
@@ -352,11 +382,13 @@ Legwork keeps a small play log on your computer: which steps of your plan ticked
 Addons can't use the internet or read files while the game runs, so Legwork uses the two moments WoW touches the disk:
 
 - **Your snapshot is written** to `WTF/Account/<account>/SavedVariables/Legwork.lua` on every reload and logout: level, position, completed quests, quest log, bags, gear, talents, reputations, skills, known flight points, the world map's geometry, and what you've recorded for gold plans (loot per mob, recipes) and dungeon plans (boss kills). The addon refreshes it after hand-ins, level-ups and zone changes, so it's never older than your last logout.
-- **Plans are read** from `Interface/AddOns/Legwork_Inbox/Inbox.lua`, an addon file the game loads fresh on each reload. Plans never go into SavedVariables, because the game overwrites those on reload.
+- **Plans are read** from `Interface/AddOns/Legwork_Inbox/Inbox.lua`, an addon file the game loads fresh on each reload. Plans never go into SavedVariables, because the game overwrites those on reload. Settings you asked your AI to change travel the same way and are applied once.
+
+Before a plan is written there it passes two checks. The **review** holds a plan the AI wrote against the game's data. The **fit check** holds every plan, Legwork's own included, against the tool that will play it for you (Polestar, or Legwork's step card): which steps that tool can tick by itself, which would wait for a click, and what it needs filled in to tick them. [docs/HARNESS.md](docs/HARNESS.md) explains both.
 
 The planner follows prerequisite chains, starts the route where you stand and keeps each zone together, uses the flight points you know, puts quests you can't take yet in a "Come back at level N" leg, folds finished quests whose hand-in is on the way into the route, uses Questie's drop rates and its per-faction corrections, and leaves out quests your reputation still blocks.
 
-Legwork sends nothing anywhere by itself; the only thing it fetches is its own version number from GitHub, once a day (**Settings > Tell me when a new Legwork is out** or `LEGWORK_NO_UPDATE_CHECK=1` turns that off). What your AI app sees, it sends to its AI provider: see the privacy note at the top.
+Legwork sends nothing anywhere by itself. It fetches only its own files from this repository on GitHub: its version number once a day, its updates, and the addons it comes with (**Settings > Tell me when a new Legwork is out**, **Install the addons Legwork comes with**, or `LEGWORK_NO_UPDATE_CHECK=1` turn that off). What your AI app sees, it sends to its AI provider: see the privacy note at the top.
 
 OneForAll's guides are read from your own install in a locked-down Lua sandbox: only plain table code runs (no files, no programs, no network), and a file that runs too long is stopped.
 
@@ -364,13 +396,13 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 
 | Folder | What it is |
 | --- | --- |
-| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`), the overlap check (`Overlap.lua`) |
+| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`), the overlap check (`Overlap.lua`), who does each job and the settings your AI asked for (`Setup.lua`) |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
-| `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans. `src/harness.mjs` holds the research brief and the review of AI-written plans ([docs/HARNESS.md](docs/HARNESS.md)) |
+| `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans. `src/harness.mjs` holds the research brief and the review of AI-written plans, `src/fit.mjs` the fit check every plan passes ([docs/HARNESS.md](docs/HARNESS.md)) |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
 | `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
-| `connector/companions.json`, `dist/companions/` | Other authors' addons that come with Legwork, unchanged and with their permission (Dungeon Maps Navigation, LFG Forever, PathLab), and the list with their checksums |
+| `connector/companions.json`, `dist/companions/` | The addons Legwork comes with, each its author's own release, unchanged (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab), and the list with their versions, licences and checksums |
 | `AGENTS.md` | Install and update steps for AI agents |
 
 ## Build and test
@@ -389,6 +421,8 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## Known gaps
 
+- Nothing from 0.20.0 on has been played in the real game yet: the step card, the helpers, the overlap check, the fit check and the first-run install of six addons are tested against a mocked game and the addons' real files only.
+- The addons Legwork comes with are pinned to the versions it was tested with. An author's newer release reaches you when a new Legwork carries it, or straight away from CurseForge.
 - Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.
 - Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guides tab.
 - Bank items are only known after you open your bank once; flight points after you open a flight map once.
@@ -410,6 +444,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.24.0** (22 Dec 2026): **one file, one setup, and an AI that can tune it.** (1) The one `legwork.mcpb` (or the one install line) now installs every addon Legwork works with when you don't have it: QuestieDB 1.1.16, OneForAll - Forever 6.19.1 and Polestar 0.5.1 join Dungeon Maps Navigation, LFG Forever and PathLab. Each is its author's own release, unchanged, checked against its checksum; a copy you installed yourself is never touched. The first start downloads about 250 MB, and Legwork's first answer waits for it. Questie itself is no longer asked for: Legwork only ever read QuestieDB. (2) **Every plan is fitted to the tool that plays it for you.** Plans Legwork builds itself and plans your AI writes both pass a fit check: Polestar, or Legwork's own step card if you set Polestar to Not used. A step that is one line of a quest ("kill 8 furbolgs") now carries what that line is about, so Polestar ticks it instead of waiting for a click; a reputation step carries the faction's name. Each saved plan says where it plays, how many steps tick by themselves there and which wait for a click, and a hand-written plan where a third of the steps would stall in your tool is sent back to the AI. (3) **Who does what.** Out of the box each job has one owner (table above), OneForAll's own switches are read so Legwork's helpers step aside for the ones you use, `/lw check` prints the list, and the snapshot carries it so your AI can see it. (4) **Ask your AI to change it:** the new `settings` tool lists every switch and changes Legwork's switches, which addons it uses and your gear role; the change lands at your next Sync and the game says what changed. The README now leads with what Legwork is for. Nothing in this version has run in the real game yet.
 - **0.23.1** (22 Dec 2026): **one route by default.** With Polestar playing your guide, Legwork now switches PathLab's own **Follow guides** option off, once, so the way to a step is drawn once (by Polestar) instead of twice. It is the only setting of another addon that Legwork changes, it is never set against a choice you made in PathLab, and it has its own switch (**Settings > One route with Polestar and PathLab**). The Sets tab turns it round in one click (**Use PathLab's**), and its **Keep Polestar's lines** line now does the switching for you.
 - **0.23.0** (22 Dec 2026): **PathLab by JomDarbert comes with Legwork** (the connector installs the author's own 2.17.0 release if you don't have it, with his permission; it is a 110 MB download) and has a tile on Home. One route, not two: when Polestar plays your guide, PathLab follows it by itself and Legwork hands it nothing, and because Polestar draws route lines too, Legwork says so once and the Sets tab opens either addon's own switch. With Polestar set to Not used, Legwork hands the place of each step to PathLab through its public API and takes it back when the step changes, and Legwork's arrow hides while PathLab shows its own. New Settings switch **PathLab draws the way to my step**. Another pathfinder next to PathLab is listed on Sets as a job done twice. Legwork reads PathLab's options (0.23.1 adds the one it sets).
 - **0.22.0** (22 Dec 2026): **one job, one addon.** Legwork's helpers pause themselves when another addon already does the same job (flight times, selling greys, repairing, quest automation, gear call-outs), and the Sets tab lists every job two or more addons do, with one click to pause an extra one and Resume to bring it back. One Settings switch turns it off. **A stronger harness for the AI:** a new `research_brief` tool tells it what to find out, and with which tool, before it writes a plan for a bigger goal (pre-BiS, reputation, profession, several goals in one trip), and every plan an AI writes is now reviewed against the game's data when it is saved. A plan that wouldn't play (wrong faction's quest, a missing earlier quest, an NPC who won't talk yet, steps that all wait for a click, no sources) is sent back with the fix for each problem instead of reaching the game. [How it works](docs/HARNESS.md).

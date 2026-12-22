@@ -40,7 +40,7 @@ export function findGameDir(wowPath, { platform = process.platform, defaults } =
     const hit = searchFrom(c);
     if (hit) return hit;
   }
-  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Set your World of Warcraft folder in the Legwork extension settings, and make sure Questie is installed for Forever (it brings the QuestieDB folder Legwork reads; Questie can stay switched off in game).`);
+  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Legwork installs QuestieDB by itself when it can find the game: set your World of Warcraft folder in the Legwork extension settings if the game isn't in the usual place, then restart your AI app.`);
 }
 
 // The Forever folder even before Questie is installed, so a first install can put the Legwork addon in

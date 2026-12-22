@@ -37,7 +37,7 @@ export function createGuideWatch(deps) {
     try {
       const out = await deps.callTool('guide', { goal: String(a.arg), character: ch.key });
       let r = null; try { r = JSON.parse(out); } catch {}
-      if (r && r.missing) err = `Legwork needs ${r.missing}. Install it from CurseForge, then restart the game.`;
+      if (r && r.missing) err = `Legwork needs ${r.missing}. It installs it when your AI app starts: restart the app, then the game. (CurseForge has it too.)`;
       else if (r && r.levellingGuide) err = `Guide me builds one goal at a time, not a whole levelling guide. Ask ${deps.appName?.() || 'your AI app'} to "follow my RestedXP guide from here", then press Sync.`;
       else if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online, then press Sync.`;
     } catch (e) { err = String(e.message || e).slice(0, 160); }

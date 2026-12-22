@@ -45,13 +45,13 @@ test('A guide nothing knows tells the game to ask the AI app, which can search o
   assert.match(errs[0][1], /Nothing for "Moonglade fishing trophy" in OneForAll or Questie\. Ask Claude: it can look it up online, then press Sync\./);
 });
 
-test('Without OneForAll the game is told to install it, not to ask the AI app', async () => {
+test('Without OneForAll the game is told how it gets installed, not to ask the AI app', async () => {
   const errs = [];
   const w = world({ guide: { t: now() - 5, arg: 'Onyxia attunement' } });
   w.deps.callTool = async (name, args) => { w.calls.push([name, args]); return JSON.stringify({ found: false, missing: 'OneForAll - Forever' }); };
   w.deps.reportError = (c, kind, msg) => errs.push([kind, msg]);
   await createGuideWatch(w.deps).check(true);
-  assert.match(errs[0][1], /^Legwork needs OneForAll - Forever\. Install it from CurseForge, then restart the game\.$/);
+  assert.match(errs[0][1], /^Legwork needs OneForAll - Forever\. It installs it when your AI app starts: restart the app, then the game\. \(CurseForge has it too\.\)$/);
 });
 
 test('A guide already saved, or asked long ago, is left alone', async () => {

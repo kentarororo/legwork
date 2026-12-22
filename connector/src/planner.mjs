@@ -505,7 +505,9 @@ export class Planner {
   }
 
   // Where a quest's people and objectives are, for filling in and checking steps someone wrote by hand.
-  // objectives: one entry per objective, in quest log order as far as Questie knows it.
+  // objectives: one entry per objective, in quest log order as far as Questie knows it. ob: what the
+  // objective is (a kill, an object, an item) with its id and name, so the guide player that shows the
+  // step can watch that one line of the quest log.
   questPlaces(id) {
     this.cx ??= { notes: [], gaps: [] };
     const q = this.quest(id);
@@ -528,15 +530,15 @@ export class Planner {
           const l = this.where('npc', oid); const wp = this.wp(l);
           const sp = this.spotsFor([oid], wp);
           const nm = label || l?.name;
-          objectives.push({ text: `Kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}`, place: this.placeText(l).trim(), wp, sp: sp?.sp, tg: l?.name ? [l.name] : undefined, nm, pts: this.placesFor(nm, wp, sp) });
+          objectives.push({ text: `Kill ${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}`, place: this.placeText(l).trim(), wp, sp: sp?.sp, tg: l?.name ? [l.name] : undefined, nm, pts: this.placesFor(nm, wp, sp), ob: nm ? { k: 'kill', id: oid, name: nm } : undefined });
         } else if (k === 2) {
           const l = this.where('object', oid); const wp = this.wp(l);
           const nm = label || l?.name;
-          objectives.push({ text: `Use ${label || l?.name || 'object ' + oid}`, place: this.placeText(l).trim(), wp, nm, pts: this.placesFor(nm, wp) });
+          objectives.push({ text: `Use ${label || l?.name || 'object ' + oid}`, place: this.placeText(l).trim(), wp, nm, pts: this.placesFor(nm, wp), ob: nm ? { k: 'object', id: oid, name: nm } : undefined });
         } else {
           const src = this.itemSources(oid, 1); const s0 = src.sources[0]; const wp = this.wp(s0);
           const sp = s0?.kind === 'drop' && s0.id ? this.spotsFor([s0.id], wp) : null;
-          objectives.push({ text: `Get ${src.name}`, place: s0 ? this.sourceText(s0) : '', wp, sp: sp?.sp, tg: s0?.kind === 'drop' && s0.name ? [s0.name] : undefined, nm: src.name, pts: this.placesFor(src.name, wp, sp) });
+          objectives.push({ text: `Get ${src.name}`, place: s0 ? this.sourceText(s0) : '', wp, sp: sp?.sp, tg: s0?.kind === 'drop' && s0.name ? [s0.name] : undefined, nm: src.name, pts: this.placesFor(src.name, wp, sp), ob: src.name ? { k: 'item', id: oid, name: src.name } : undefined });
         }
       }
     }

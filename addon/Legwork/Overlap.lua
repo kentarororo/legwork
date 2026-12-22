@@ -27,6 +27,19 @@ local function leatrix(key)
   end
 end
 
+-- OneForAll keeps its quality-of-life switches in OneForAllDB.qol; a switch never touched has its default.
+-- Read, never written.
+local function oneforall(key, default)
+  return function()
+    local d = type(_G.OneForAllDB) == "table" and _G.OneForAllDB.qol or nil
+    local v
+    if type(d) == "table" then v = d[key] end
+    if v == nil then return default end
+    return v and true or false
+  end
+end
+local function either(a, b) return function() return a() or b() end end
+
 -- One entry per job. An addon does the job when its folder is listed, when its own description uses one
 -- of the words (a list of words means all of them), or when it is one of the "parts": big addons where the job is one option among many
 -- (true = can't tell whether the option is on, so it counts; a function reads the addon's own setting).
@@ -34,16 +47,16 @@ end
 O.KINDS = {
   { key = "flight", label = "show flight times", helper = "flighttime",
     words = { "flight time", "flight clock", "flight timer", "flighttime", { "flight", "countdown" } },
-    parts = { Leatrix_Plus = leatrix("ShowFlightTimes") } },
+    parts = { Leatrix_Plus = leatrix("ShowFlightTimes"), OneForAll = oneforall("flightTimes", true) } },
   { key = "sell", label = "sell grey items", helper = "selljunk",
     words = { "auto sell", "autosell", { "sell", "junk" }, { "sell", "grey" }, { "sell", "gray" }, { "vendor", "greys" }, { "vendor", "grays" } },
-    parts = { Leatrix_Plus = leatrix("AutoSellJunk"), ForeverForge = true } },
+    parts = { Leatrix_Plus = leatrix("AutoSellJunk"), ForeverForge = true, OneForAll = oneforall("sellJunk", false) } },
   { key = "repair", label = "repair at vendors", helper = "repair",
     words = { "autorepair", { "auto", "repair" }, { "junk", "repair" }, "repairs your gear" },
-    parts = { Leatrix_Plus = leatrix("AutoRepairGear"), ForeverForge = true } },
+    parts = { Leatrix_Plus = leatrix("AutoRepairGear"), ForeverForge = true, OneForAll = oneforall("autoRepair", false) } },
   { key = "quests", label = "accept and hand in quests", helper = "autoquest",
     words = { "autoquest", { "auto", "quest" }, { "quest", "accept", "turn" }, { "quest", "accept", "hand in" } },
-    parts = { Leatrix_Plus = leatrix("AutomateQuests"), ForeverForge = true } },
+    parts = { Leatrix_Plus = leatrix("AutomateQuests"), ForeverForge = true, OneForAll = either(oneforall("autoAccept", false), oneforall("autoTurnIn", false)) } },
   { key = "gear", label = "call out gear upgrades", helper = "wanted", folders = { GearQuestForever = true } },
   { key = "groups", label = "find groups", keep = "LFGForever",
     folders = { LFGForever = true, LFGBulletinBoard = true, GroupBulletinBoard = true },
@@ -54,6 +67,8 @@ O.KINDS = {
     words = { "pathfinding", "pathfinder", "shortest path" }, never = { Polestar = true } },
   { key = "guides", label = "show a step-by-step guide", keep = "Polestar",
     folders = { Polestar = true, RXPGuides = true, Guidelime = true, ZygorGuidesViewer = true } },
+  { key = "questpins", label = "put quest givers on your map", folders = { Questie = true },
+    parts = { OneForAll = oneforall("mapQuests", true) } },
   { key = "flightmap", label = "change the flight map", words = { "flight map", { "flight", "paths" } } },
   { key = "auction", label = "help at the auction house",
     folders = { Auctionator = true, ["Auc-Advanced"] = true, TradeSkillMaster = true, AuctionFaster = true } },

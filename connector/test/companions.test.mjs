@@ -5,7 +5,8 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
-import { installCompanions, loadManifest, companionNote } from '../src/companions.mjs';
+import { installCompanions, loadManifest, companionNote, missingNote } from '../src/companions.mjs';
+const loadManifestFrom = m => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-cman-')); fs.writeFileSync(path.join(d, 'companions.json'), JSON.stringify(m)); return loadManifest(d); };
 import { unzip } from '../src/selfupdate.mjs';
 import { notUsed } from '../src/character.mjs';
 
@@ -125,8 +126,11 @@ test('Each release in dist matches the list, and is its author\'s own zip with i
   const m = loadManifest(path.join(here, '..'));
   // The licence file each author ships, and a line from it.
   // PathLab's zip has no licence file: its page says All Rights Reserved, and the list says so.
-  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Pathlab: null };
-  assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists Dungeon Maps, LFG Forever and PathLab, each with a licence check here');
+  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Pathlab: null,
+    QuestieDB: ['LICENSE.md', /alright with others forking the repository or copying code from it under the GPLv3 terms/],
+    OneForAll: ['LICENSE.txt', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Polestar: ['LICENSE', /GNU General Public License as published by the Free Software\s+Foundation, version 3/] };
+  assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists every addon Legwork comes with, each with a licence check here');
+  assert.deepEqual(Object.keys(m).filter(k => m[k].required), ['QuestieDB', 'OneForAll', 'Polestar'], 'the three Legwork needs come first, the quest data before the rest');
   assert.match(m.Pathlab.terms, /All rights reserved by its author.*unchanged, included with permission/);
   for (const [key, c] of Object.entries(m)) {
     const at = path.join(here, '..', '..', 'dist', c.file);
@@ -134,9 +138,37 @@ test('Each release in dist matches the list, and is its author\'s own zip with i
     if (c.parts) for (let i = 1; i <= c.parts; i++) assert.ok(fs.statSync(`${at}.part${i}`).size < 50 * 1024 * 1024, 'each part stays under 50 MB');
     assert.equal(sha(buf), c.sha256, key); assert.equal(buf.length, c.bytes, key);
     const d = tmp('lw-comp-'); unzip(buf, d);
-    assert.deepEqual(fs.readdirSync(d), [c.folder]);
-    assert.match(fs.readFileSync(path.join(d, c.folder, `${c.folder}.toc`), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
+    assert.deepEqual(fs.readdirSync(d).sort(), [c.folder, ...(c.folders || [])].sort());
+    assert.match(fs.readFileSync(path.join(d, c.folder, c.toc || `${c.folder}.toc`), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
     if (LICENCE[key]) assert.match(fs.readFileSync(path.join(d, c.folder, LICENCE[key][0]), 'utf8'), LICENCE[key][1]);
     fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+test('A release with several addon folders goes in whole; a folder of it the player already has is left alone', async () => {
+  const zip = makeZip({ 'Guide/Guide.toc': '## Version: 2.0.0\n', 'Guide/LICENSE': 'GPL', 'Guide_Nav/Guide_Nav.toc': '## Version: 2.0.0\n', 'Guide_Skins/Guide_Skins.toc': '## Version: 2.0.0\n', 'Guide_Skins/a.lua': '-- new' });
+  const manifest = { Guide: { name: 'Guide', folder: 'Guide', folders: ['Guide_Nav', 'Guide_Skins'], version: '2.0.0', file: 'companions/Guide-2.0.0.zip', sha256: sha(zip), bytes: zip.length, required: true, page: 'https://example.com/guide' } };
+  const addons = tmp('lw-cadd-'); const home = tmp('lw-chome-');
+  fs.mkdirSync(path.join(addons, 'Guide_Skins')); fs.writeFileSync(path.join(addons, 'Guide_Skins', 'mine.lua'), '-- the player\'s own');
+  const r = await installCompanions(addons, { manifest, env: { LEGWORK_HOME: home }, fetchFn: serve(zip) });
+  assert.equal(r.Guide.installed, '2.0.0'); assert.equal(r.Guide.required, true);
+  assert.ok(fs.existsSync(path.join(addons, 'Guide', '.legwork-installed')) && fs.existsSync(path.join(addons, 'Guide_Nav', '.legwork-installed')));
+  assert.ok(fs.existsSync(path.join(addons, 'Guide_Skins', 'mine.lua')) && !fs.existsSync(path.join(addons, 'Guide_Skins', 'a.lua')), 'their own folder is untouched');
+  // A zip that carries a folder the list doesn't name is refused.
+  const bad = { Guide: { ...manifest.Guide, folders: ['Guide_Nav'] } };
+  const addons2 = tmp('lw-cadd-');
+  const r2 = await installCompanions(addons2, { manifest: bad, env: { LEGWORK_HOME: tmp('lw-chome-') }, fetchFn: serve(zip) });
+  assert.match(r2.Guide.error, /isn't a Guide addon/); assert.equal(fs.readdirSync(addons2).length, 0);
+  assert.match(missingNote(r2), /couldn't install Guide .*example\.com\/guide/);
+});
+
+test('An addon whose .toc is named for the game version (QuestieDB_Forever.toc) is read by that name', async () => {
+  const zip = makeZip({ 'QuestData/QuestData_Forever.toc': '## Version: 1.1.16\n', 'QuestData/LICENSE.md': 'GPLv3 terms' });
+  const manifest = loadManifestFrom({ QuestData: { name: 'Quest data', folder: 'QuestData', toc: 'QuestData_Forever.toc', version: '1.1.16', file: 'companions/QuestData.zip', sha256: sha(zip), bytes: zip.length } });
+  const addons = tmp('lw-cadd-'); const home = tmp('lw-chome-');
+  const r = await installCompanions(addons, { manifest, env: { LEGWORK_HOME: home }, fetchFn: serve(zip) });
+  assert.equal(r.QuestData.installed, '1.1.16');
+  const again = await installCompanions(addons, { manifest, env: { LEGWORK_HOME: home }, fetchFn: async () => { throw new Error('no second download'); } });
+  assert.equal(again.QuestData.present, '1.1.16');
+  assert.deepEqual(loadManifestFrom({ X: { folder: 'X', toc: '../evil.toc', file: 'companions/x.zip', sha256: 'a'.repeat(64) } }), {}, 'a .toc name with a path in it is refused');
 });

@@ -30,7 +30,7 @@ jobs:
       - name: Make a stand-in game folder
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/Questie"
+          mkdir -p "$RUNNER_TEMP/wow/_forever_/Interface/AddOns"
           mkdir -p "$HOME/.codex" "$HOME/.cursor"
       - name: Install on Windows
         if: runner.os == 'Windows'
@@ -40,6 +40,10 @@ jobs:
           irm "$env:LEGWORK_RAW/install.ps1" | iex
           if (-not (Test-Path "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns\Legwork\Legwork.toc")) { throw 'addon not installed' }
           if (-not (Test-Path "$env:APPDATA\Legwork\app\start.mjs")) { throw 'app not installed' }
+          # One install: the addons Legwork works with land too, each its author's own release.
+          foreach ($f in 'QuestieDB\QuestieDB_Forever.toc','OneForAll\OneForAll.toc','Polestar\Polestar.toc','Polestar_ItemDB','DungeonNav','LFGForever','Pathlab') {
+            if (-not (Test-Path "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns\$f")) { throw "$f not installed" }
+          }
           if (-not (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'mcp_servers.legwork' -Quiet)) { throw 'Codex not set up' }
           irm "$env:LEGWORK_RAW/install.ps1" | iex
       - name: Install on Mac
@@ -49,5 +53,9 @@ jobs:
           curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
           test -f "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/Legwork/Legwork.toc"
           test -f "$HOME/Library/Application Support/Legwork/app/start.mjs"
+          # One install: the addons Legwork works with land too, each its author's own release.
+          for f in QuestieDB/QuestieDB_Forever.toc OneForAll/OneForAll.toc Polestar/Polestar.toc Polestar_ItemDB DungeonNav LFGForever Pathlab; do
+            test -e "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/$f" || { echo "$f not installed"; exit 1; }
+          done
           grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
           curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"

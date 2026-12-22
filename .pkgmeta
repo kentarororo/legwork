@@ -1,5 +1,6 @@
 # For the CurseForge packager (BigWigsMods/packager), used once Legwork is published there.
-# Polestar, Questie and OneForAll - Forever are required: the CurseForge app installs them with Legwork.
+# Through CurseForge there is no connector to install the addons Legwork works with, so the CurseForge app
+# installs them as dependencies. (Legwork reads QuestieDB, which Questie brings.)
 package-as: Legwork
 
 move-folders:

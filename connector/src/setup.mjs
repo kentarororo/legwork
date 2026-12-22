@@ -132,7 +132,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   const q = a => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
   say(`Claude Code: claude mcp add --scope user ${NAME} -- ${[entry.command, ...entry.args].map(q).join(' ')}`);
   say('');
-  say('Then: install Polestar, Questie and OneForAll - Forever from CurseForge, start WoW, open Legwork (minimap button or /lw) and press Sync.');
+  say('Then: start WoW (the addons Legwork needs are put in below), open Legwork (minimap button or /lw) and press Sync.');
   return { lines, game, apps: done, entry };
 }
 
@@ -141,10 +141,11 @@ export async function runSetup(argv, appDir) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '' });
   process.stdout.write(r.lines.join('\n') + '\n');
-  // Partner addons the player doesn't have yet (Dungeon Maps), with their authors' permission.
+  // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
+  // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab).
   if (r.game) {
     const manifest = loadManifest(appDir);
-    if (Object.keys(manifest).length) process.stdout.write('Partner addons: checking...\n');
+    if (Object.keys(manifest).length) process.stdout.write('Addons Legwork comes with: checking (about 250 MB on a first install)...\n');
     const got = await installCompanions(paths(r.game).addons, { manifest, localDir: path.join(appDir, 'companions'), skip: notUsed(r.game) });
     for (const [k, x] of Object.entries(got)) {
       const name = manifest[k].name || k;

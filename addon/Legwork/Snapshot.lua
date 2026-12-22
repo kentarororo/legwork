@@ -75,6 +75,8 @@ function S.Take()
     gear = C.Gear(),
     talents = C.Talents(),
   }
+  -- Who does each job in this player's setup, for their AI app (Setup.lua).
+  if ns.Setup then local ok, su = pcall(ns.Setup.Snapshot); if ok then snap.setup = su end end
   -- While the game is loading or tearing down, these can read as empty.
   -- Never let an empty read replace good data.
   if snap.completed == "" and (old.completed or "") ~= "" then

@@ -1,24 +1,26 @@
 # Legwork setup guide, step by step
 
-About 10 minutes. You need **World of Warcraft: Forever** and one AI app from step 3 (it does the setup and runs in the background), plus:
+About 10 minutes, most of it a one-time download. You need **World of Warcraft: Forever** and one AI app from step 3 (it does the setup and runs in the background). You don't need to install any addon yourself.
 
-> **Before you start, you need these addons in WoW: Forever**
+> **Legwork brings the addons it works with**
 >
-> | Addon | Needed? | Why |
-> | --- | --- | --- |
-> | [Polestar](https://www.curseforge.com/wow/addons/polestar) | **Required** | Every Legwork guide plays in Polestar: its step list, arrow, map pins and ticking. Keep it switched on in game. |
-> | [Questie](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Legwork's connector reads QuestieDB's quest, NPC and drop data from your AddOns folder. Without it no plan can be made. Questie itself can stay switched off in game. |
-> | [OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. It can stay switched off in game. |
-> | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction prices (do a Full Scan now and then). |
-> | [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. |
-> | [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings (Legwork plans the dungeon route, not the fight). |
+> | Addon | What it does for you |
+> | --- | --- |
+> | QuestieDB (the Questie team) | Quest, NPC and drop data for every plan. Data only: nothing shows in game. |
+> | OneForAll - Forever (Smoergi) | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
+> | Polestar | Plays every Legwork guide: its step list, arrow, map pins and ticking. |
+> | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons. |
+> | LFG Forever (Artefius) | Finds groups. |
+> | PathLab (JomDarbert) | Finds the way to any spot you click. |
 >
-> Until all three required addons are installed (and Polestar is switched on), Legwork tells you in chat at every login and its window shows what's missing. Without OneForAll or Questie, Guide me won't run; without Polestar, guides can't play. Type `/lw check` any time to see what it found.
+> The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
+>
+> If one is still missing when you log in, Legwork says so in chat and its window says what to do. Type `/lw check` any time to see what it found and who does each job.
 
 
 ![How it works](img/how.png)
 
-![Install in three steps](img/install.png)
+![Install in two steps](img/install.png)
 
 ## 1. Download
 
@@ -26,9 +28,9 @@ Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist
 
 ## 2. The addon goes in by itself
 
-When your AI app starts Legwork (right after you install it in step 3), Legwork finds your Forever folder and puts the `Legwork` addon into its AddOns folder, plus `Legwork_Inbox`, where your plans live. It does that again with every update. Nothing to unzip.
+When your AI app starts Legwork (right after you install it in step 3), Legwork finds your Forever folder and puts the `Legwork` addon into its AddOns folder, plus `Legwork_Inbox`, where your plans live, and then the addons in the table above that you don't have yet. It does that again with every update. Nothing to unzip. The first time takes a few minutes, and Legwork's first answer waits for it.
 
-Only if your game is somewhere unusual and you'd rather not set the folder in step 3: download [Legwork-addon.zip](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into `_forever_/Interface/AddOns/`, next to `Questie`.
+Only if your game is somewhere unusual and you'd rather not set the folder in step 3: download [Legwork-addon.zip](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into `_forever_/Interface/AddOns/`.
 
 ## 3. Connect your AI app
 
@@ -122,7 +124,7 @@ More:
 
 ## If something's off
 
-Ask your AI to **"run Legwork doctor"**. It checks the game folder, Polestar, Questie, the addon, versions and your plans, fixes what it safely can (it restores lost plans and recreates the inbox folder) and tells you what's left.
+Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons Legwork comes with, the Legwork addon, versions and your plans, fixes what it safely can (it restores lost plans and recreates the inbox folder) and tells you what's left.
 
 | Problem | Fix |
 | --- | --- |
@@ -130,14 +132,15 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, Polestar, Qu
 | The installer says "Legwork needs Node.js" | Install the LTS version from [nodejs.org](https://nodejs.org), then run the line again. |
 | The installer skipped a config "it couldn't read" | That file has comments in it. Add the `legwork` block from `legwork-mcp.json` by hand. |
 | "update Legwork" fails | Run the install line again; it does the same from a terminal. |
-| "Couldn't find Questie's Forever database" | Set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). Make sure Questie is installed: the `QuestieDB` folder must be in your Forever AddOns folder. |
-| In game: "Questie is missing" | Install Questie from CurseForge (it brings QuestieDB), then restart the game. |
+| "Couldn't find Questie's Forever database" | Legwork installs QuestieDB itself, so this means the download hasn't finished or couldn't run: wait a minute and ask again, or ask your AI to "run Legwork doctor". If the game is somewhere unusual, set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). You can also install Questie or QuestieDB from CurseForge. |
+| In game: "QuestieDB is missing", or Polestar or OneForAll | Open your AI app once: Legwork puts it in for you. Then quit and start the game. (CurseForge has all three too.) |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
-| "Legwork needs Polestar to show guides" | Install Polestar from CurseForge, then quit and start the game. |
+| "Legwork needs Polestar to show guides" | Open your AI app once so Legwork can install it, then quit and start the game. Or set Polestar to Not used and Legwork shows guides on its own step card. |
 | "Polestar is switched off or too old for Legwork" | Tick Polestar in the AddOns list on the character screen (or update it in CurseForge), then restart the game. |
 | Polestar shows nothing | Type `/polestar` to show it, or press Play in Polestar on Legwork's Home. |
 | No arrow | The arrow is Polestar's: check Polestar's own settings, and note that addons get no position inside dungeons. |
-| Legwork says "Legwork needs OneForAll - Forever" (or Questie) | Install it from CurseForge (links above), then quit and start the game. It can stay switched off in game. |
+| The first answer takes minutes | That's the one-time download of the addons (about 250 MB). Later starts are quick. |
+| I want something set up differently | Ask your AI: "sell my greys for me", "I don't want Polestar", "what is Legwork doing for me?". The change lands at your next Sync. The Settings tab in game does the same by hand. |
 | Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but no guide in Polestar | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
 | Window says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |

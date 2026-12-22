@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Legwork
-## Notes: Pick a goal, get every step in Polestar: guides from OneForAll and Questie, or from your AI app. Needs Polestar, Questie and OneForAll - Forever.
+## Notes: Turns your AI into a smart assistant for WoW Forever: it knows your character and puts the plan in your game as a guide. Works with Polestar, OneForAll and QuestieDB, which Legwork installs for you.
 ## Author: The Legwork authors (built with Claude)
 ## X-License: GPL-3.0-only
-## Version: 0.23.1
+## Version: 0.24.0
 ## SavedVariables: LegworkDB
 ## OptionalDeps: Legwork_Inbox, Auctionator, Polestar
 ## IconTexture: Interface\Icons\Ability_Kick
@@ -25,5 +25,6 @@ Card.lua
 Sets.lua
 Overlap.lua
 Helpers.lua
+Setup.lua
 Window.lua
 Core.lua

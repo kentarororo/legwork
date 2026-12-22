@@ -424,7 +424,7 @@ function Win.OpenAddon(a)
       or ("%s comes with Legwork. Open %s once so it's put in your AddOns folder, then restart the game. (Settings has the switch for this.)"):format(a.name, ns.AppName()))
     return false
   end
-  if state == "missing" then say(("%s isn't installed. Get it from CurseForge (search \"%s\"), then restart the game."):format(a.name, a.name)); return false end
+  if state == "missing" then say(("%s isn't installed. Open your AI app once and Legwork puts it in for you (CurseForge has it too), then restart the game."):format(a.name)); return false end
   if state ~= "loaded" then
     -- Switched off: switch it on for this character and reload, all from this one click.
     local enable = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn

@@ -6,6 +6,29 @@
 - fengari (MIT): a Lua VM in JavaScript, used to read OneForAll's data files from your install.
 
 ## Carried along unchanged, not part of Legwork and not under its licence
+Each of these is its author's own release, byte for byte (version and SHA-256 in `connector/companions.json`), kept
+in `dist/companions/` so the connector can install it for a player who doesn't have it. A copy the player installed is
+never touched. None of their code, data or art is used in Legwork's own files, and every licence and notice file they
+ship stays inside their zip. Legwork's own licence covers Legwork's files only.
+
+- QuestieDB 1.1.16 for Forever (addon folder `QuestieDB`) by the Questie team,
+  https://www.curseforge.com/wow/addons/questiedb. Quest, NPC, object and item data; Legwork reads it from the
+  player's AddOns folder. Its own LICENSE.md (inside the zip) is the authority and is not a plain open-source grant:
+  it says to treat content it doesn't cover as "all rights reserved" when in doubt, because not every historic
+  contributor has agreed to a licence, and that the Questie team itself is fine with copying under GPLv3 terms and is
+  moving the project to GPL-3.0. Legwork carries the team's unchanged release on those GPLv3 terms, under its own
+  name, with its licence, provenance and GPL files intact. Legwork is not Questie and is not endorsed by the Questie
+  team. If the Questie team or a contributor objects, the zip comes out and players install QuestieDB from CurseForge.
+- OneForAll - Forever 6.19.1 (addon folder `OneForAll`) by Smoergi,
+  https://www.curseforge.com/wow/addons/oneforall-forever. GPL-3.0-or-later (LICENSE.txt and
+  THIRD_PARTY_LICENSES.txt inside the zip; its source is the Lua in the same zip). Legwork reads its guide data from
+  the player's AddOns folder in a sandbox and reads which of its own switches the player has on.
+- Polestar 0.5.1 (addon folders `Polestar` and 24 more beginning `Polestar_`) by the Polestar authors,
+  https://www.curseforge.com/wow/addons/polestar, source https://github.com/Polestar-Guides/polestar. GPL-3.0-only
+  (LICENSE, LICENSE-NODES.txt and the LICENSE-DATA.txt files inside the zip). The zip is 78 MB, so it is kept as two
+  byte ranges of the same file (`dist/companions/Polestar-0.5.1.zip.part1` and `.part2`): joined in order they are the
+  authors' zip again, and the checksum is checked on the whole. Legwork hands guides to Polestar through its public
+  API and never changes its settings.
 - Dungeon Maps Navigation 2.9.7 (addon folder `DungeonNav`) by Stiven_RS, https://www.curseforge.com/wow/addons/dungeon-maps-navigation.
   All rights reserved by its author (see the LICENSE.txt inside the zip). `dist/companions/DungeonNav-2.9.7.zip` is the
   author's own release, byte for byte (SHA-256 in `connector/companions.json`), included with the authors' permission so
@@ -31,15 +54,16 @@
   "Follow guides" off, once and only if the player never set it, so the way to a step is drawn once; the player can
   turn this off in Legwork's Settings. Don't reuse the zip from here: ask its author.
 
-No code from Polestar, RestedXP, OneForAll or Questie is shipped in this version. Where Legwork follows a pattern
-from Polestar (https://github.com/Polestar-Guides/polestar, GPL-3.0), it is written in Legwork's own code.
+No code from Polestar, RestedXP, OneForAll, Questie or QuestieDB is in Legwork's own files. Where Legwork follows a
+pattern from Polestar, it is written in Legwork's own code. RestedXP's guides and data are never shipped.
 
-## Read from your own install at runtime, never shipped
-- OneForAll by Smoergi (GPL-3.0): dungeon keys, attunements, class quests and special chains.
-- Questie / QuestieDB (GPL-3.0): quests, NPCs, objects, items and their places.
-- RestedXP: flight times you have recorded, if installed.
-- Auctionator: your own price scans, if installed.
-- Polestar: item stats, if installed; later versions hand guides to Polestar through its public API.
+## Read from your own install at runtime
+- QuestieDB: quests, NPCs, objects, items and their places.
+- OneForAll - Forever: dungeon keys, attunements, class quests and special chains.
+- Polestar: item stats.
+- RestedXP: flight times you have recorded, if installed. Never shipped.
+- Auctionator: your own price scans, if installed. Never shipped.
 
-Legwork is not made by or endorsed by Polestar, OneForAll, Questie, RestedXP or Auctionator. Dungeon Maps Navigation,
-LFG Forever and PathLab are made by their own authors, who allowed Legwork to carry them.
+Legwork is not made by or endorsed by the authors of QuestieDB, Questie, OneForAll, Polestar, RestedXP or
+Auctionator. Dungeon Maps Navigation, LFG Forever and PathLab are made by their own authors, who allowed Legwork to
+carry them.

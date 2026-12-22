@@ -1,7 +1,7 @@
 {
   "name": "legwork-connector",
-  "version": "0.23.1",
-  "description": "Legwork connector: plans for WoW Forever goals from your character and Questie data",
+  "version": "0.24.0",
+  "description": "Legwork connector: turns your AI into a smart assistant for WoW Forever, from your character and the game's own data",
   "main": "server.mjs",
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",

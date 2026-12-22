@@ -133,8 +133,8 @@ test('Gear, gold and dungeon tools still answer in Claude; an old Gear tab ask i
     if (!pole) assert.match(inbox, /\blookup = \{/);
     const doc = await call('doctor');
     assert.match(doc.optionalAddons.Auctionator, /not installed/);
-    assert.match(doc.oneForAll, /^MISSING \(required\)/);
-    assert.match(doc.polestar, /^MISSING \(required\).*curseforge\.com\/wow\/addons\/polestar/, 'Polestar is required: guides play in it');
+    assert.match(doc.oneForAll, /^MISSING: installing addons is switched off/);
+    assert.match(doc.polestar, /^MISSING: .*curseforge\.com\/wow\/addons\/polestar.* Legwork's guides play in it\.$/, 'guides play in Polestar; the line says why it is missing');
     const noOfa = await call('guide', { goal: 'Onyxia attunement' });
     assert.equal(noOfa.found, false);
     assert.equal(noOfa.missing, 'OneForAll - Forever');
@@ -626,5 +626,67 @@ test('0.22.0: the research brief, and the review of plans an AI wrote', { skip: 
     const log = fs.readFileSync(path.join(game, 'WTF', 'Legwork-log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
     assert.ok(log.some(e => e.e === 'brief' && e.kind === 'gear'));
     assert.ok(log.some(e => e.e === 'review' && e.saved === false && e.must >= 1) && log.some(e => e.e === 'review' && e.saved === true));
+  } finally { await client.close(); }
+});
+
+test('0.24.0: every plan is fitted to the tool that plays it, and the player changes the setup by asking', { skip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["setup"] = { ["who"] = { { ["job"] = "Guide steps", ["who"] = "Polestar" }, { ["job"] = "Selling greys", ["who"] = "nobody", ["note"] = "off" } },
+      ["twice"] = {}, ["addons"] = { ["Polestar"] = "loaded", ["Pathlab"] = "missing" } },`);
+  fs.mkdirSync(path.join(game, 'Interface', 'AddOns', 'Polestar'));
+  const { client, call } = await connect(game);
+  const box = () => readInbox(paths(game)).inbox;
+  try {
+    assert.match(client.getInstructions(), /settings tool/);
+    // A plan Legwork built itself gets the same fit check as one an AI wrote.
+    const own = await call('resolve_goal', { goal: 'Deadwood of the North' });
+    const saved = await call('save_plan', { draft_id: own.draft_id });
+    assert.equal(saved.fit.playsIn, 'Polestar');
+    assert.match(saved.fit.ticksByItself, /^\d+ of \d+ steps$/);
+    assert.match(saved.next, /Polestar/);
+    // One line of a quest: Legwork looks up what the line is about, so Polestar can watch it.
+    const q = (await call('find', { query: 'Deadwood of the North' })).quests?.[0] || {};
+    const line = await call('save_plan', { goal: 'One line', accept: 'a short test plan', steps: [
+      { text: 'Pick up the quest', done: { t: 'quest_accepted', id: 8461 } }, { text: 'Do the first line', done: { t: 'objective', id: 8461, n: 1 } }, { text: 'Hand it in', done: { t: 'quest_done', id: 8461 } }] });
+    assert.ok(line.saved, JSON.stringify(line).slice(0, 400));
+    const stored = Object.values(box().plans).flat().find(p => p.goal === 'One line');
+    const ob = stored.steps.find(st => st.done?.t === 'objective').done.ob;
+    assert.ok(ob && ['kill', 'item', 'object'].includes(ob.k) && ob.name, `what the line is about: ${JSON.stringify(ob)} (${q.name})`);
+    assert.equal(line.fit.ticksByItself, '3 of 3 steps');
+
+    // The setup as it stands: switches with their defaults, the addons, who does what.
+    const now = await call('settings');
+    const sw = k => now.switches.find(e => e.key === k);
+    assert.deepEqual([sw('selljunk').on, sw('selljunk').default, sw('minimap').on, sw('minimap').default], [false, 'off', true, 'on']);
+    assert.equal(sw('selljunk').label, 'Sell grey items at vendors', 'an entry that runs over two lines is read whole');
+    assert.ok(now.switches.length >= 20 && now.switches.every(e => e.label && e.what));
+    assert.deepEqual(now.addons.map(a => a.folder), ['QuestieDB', 'OneForAll', 'Polestar', 'DungeonNav', 'LFGForever', 'Pathlab']);
+    assert.ok(now.addons.every(a => a.used && a.does));
+    assert.deepEqual(now.whoDoesWhat, ['Guide steps: Polestar', 'Selling greys: nobody (off)']);
+    assert.equal(now.changed, undefined); assert.equal(box().settings, undefined, 'looking changes nothing');
+
+    // "Sell my greys, and I don't want Polestar": saved for the next Sync, and said back.
+    const ch = await call('settings', { set: { selljunk: true }, use: { Polestar: false }, role: 'tank' });
+    assert.deepEqual(ch.changed, ['Sell grey items at vendors: on', 'Polestar: not used', 'Gear role: tank']);
+    assert.match(ch.next, /press Sync/);
+    assert.ok(ch.switches.find(e => e.key === 'selljunk').on && !ch.addons.find(a => a.folder === 'Polestar').used && ch.gearRole === 'tank');
+    const first = box().settings;
+    assert.deepEqual([first.set, first.use, first.role], [{ selljunk: true }, { Polestar: false }, 'tank']);
+    // A second ask before the game has synced is added to the first, under a new id.
+    await call('settings', { set: { minimap: false } });
+    const second = box().settings;
+    assert.ok(second.id > first.id);
+    assert.deepEqual([second.set, second.use, second.role], [{ selljunk: true, minimap: false }, { Polestar: false }, 'tank']);
+    assert.match((await call('settings')).waitingForSync, /next Sync/);
+    // A plan saved now is fitted to the setup the player asked for: Legwork's own card.
+    const again = await call('save_plan', { draft_id: (await call('resolve_goal', { goal: 'Deadwood of the North' })).draft_id });
+    assert.equal(again.fit.playsIn, "Legwork's own step card");
+    assert.match(again.next, /step card/);
+    // What can't be asked for.
+    await assert.rejects(call('settings', { set: { autoplay: true } }), /No switch called "autoplay"/);
+    await assert.rejects(call('settings', { use: { QuestieDB: false } }), /can't be set to Not used/);
+    assert.deepEqual(box().settings.set, { selljunk: true, minimap: false }, 'a refused ask changes nothing');
+    const log = fs.readFileSync(path.join(game, 'WTF', 'Legwork-log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    assert.ok(log.some(e => e.e === 'fit' && e.tool === 'Polestar') && log.some(e => e.e === 'settings' && e.set.includes('selljunk')));
   } finally { await client.close(); }
 });

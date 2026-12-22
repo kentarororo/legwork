@@ -71,9 +71,9 @@ end
 -- the Guide tab shows it, and Guide me waits for them.
 local L = "|cffffd14dLegwork:|r "
 ns.REQUIRED = {
-  { "Polestar", "Polestar", "Install Polestar from CurseForge", "showing your guides: the steps, the arrow and the map pins", live = true },
-  { "QuestieDB", "Questie", "Install Questie from CurseForge (QuestieDB comes with it)", "quest, NPC and drop data for every plan" },
-  { "OneForAll", "OneForAll - Forever", "Install OneForAll - Forever by Smoergi from CurseForge", "the hand-checked guides Guide me builds from" },
+  { "Polestar", "Polestar", "Open your AI app once (Legwork puts Polestar in for you), or get it from CurseForge,", "showing your guides: the steps, the arrow and the map pins", live = true },
+  { "QuestieDB", "QuestieDB", "Open your AI app once (Legwork puts QuestieDB in for you), or get Questie from CurseForge,", "quest, NPC and drop data for every plan" },
+  { "OneForAll", "OneForAll - Forever", "Open your AI app once (Legwork puts OneForAll in for you), or get it from CurseForge,", "the hand-checked guides Guide me builds from" },
 }
 -- The player can set Polestar or OneForAll to Not used (Settings, "Addons Legwork uses"): then Legwork
 -- neither needs nor mentions it. Questie's data files are always needed (the tile can only be hidden).
@@ -95,7 +95,7 @@ function ns.MissingLine()
   local m = ns.MissingRequired()
   if #m == 0 then return (not ns.OwnGuide()) and ns.Polestar and ns.Polestar.Problem() or nil end
   local names = #m > 1 and (table.concat(m, ", ", 1, #m - 1) .. " and " .. m[#m]) or m[1]
-  return ("Legwork needs %s. Install %s from CurseForge, then restart the game."):format(names, #m > 1 and "them" or "it")
+  return ("Legwork needs %s. Open %s once and Legwork puts %s in for you; then restart the game. (CurseForge has %s too.)"):format(names, ns.AppName and ns.AppName() or "your AI app", #m > 1 and "them" or "it", #m > 1 and "them" or "it")
 end
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
@@ -141,6 +141,10 @@ function ns.CheckDeps(always)
         local rival = k.helper and Set.On(k.helper) and not Set.Forced(k.helper) and ns.Overlap.Rival(k.helper)
         if rival then out[#out + 1] = ("Legwork's switch to %s is paused: %s does it."):format(k.label, rival) end
       end
+    end
+    -- Who does each job right now (Setup.lua).
+    if ns.Setup then
+      out[#out + 1] = "Who does what: " .. table.concat(ns.Setup.Lines(), "; ") .. "."
     end
     -- PathLab: who draws the way to a step.
     local route = ns.Route
@@ -297,12 +301,14 @@ f:SetScript("OnEvent", function(self, event, ...)
   if event == "ADDON_LOADED" then
     -- Every plan becomes a Polestar guide again before Polestar opens its tabs at login (it keeps none
     -- of them across a reload), so the guide you had open comes back with its ticks.
+    if (...) == ADDON and ns.Setup then ns.Setup.Early() end -- settings the player asked their AI app for
     if (...) == ADDON and ns.Polestar and not ns.OwnGuide() then ns.Polestar.RegisterAll() end
   elseif event == "PLAYER_LOGIN" then
     if type(LegworkDB) ~= "table" then LegworkDB = {} end -- missing or broken save: a fresh start
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
+    if ns.Setup then ns.Setup.Login() end
     if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating(); ns.Window.BuildGameMenu() end
     if ns.Sets then ns.Sets.Remember() end
     if ns.Arrow then ns.Arrow.Build() end

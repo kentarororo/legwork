@@ -1,6 +1,9 @@
-// Companion addons: other authors' addons that Legwork installs for the player, with their permission.
+// Companion addons: other authors' addons that Legwork installs for the player, so one file sets up the
+// whole kit. Three are required (QuestieDB's quest data, OneForAll's chains, Polestar's guide player) and
+// go in under their own licences; the others are included with their authors' permission.
 // Each is the author's own release, unchanged, kept as a zip in Legwork's repository (dist/companions)
-// with its SHA-256 in dist/companions.json. The connector puts it into Interface/AddOns when the
+// with its SHA-256 in dist/companions.json. A release with several addon folders (Polestar) lists the
+// others in "folders"; one whose .toc isn't <folder>.toc (QuestieDB_Forever.toc) names it in "toc". The connector puts it into Interface/AddOns when the
 // player doesn't have it. A zip over GitHub's 100 MB file limit is kept as byte ranges of the same
 // file (<file>.part1, .part2, ...): joined in order they are the author's zip again, and the
 // SHA-256 is checked on the whole. Rules:
@@ -23,14 +26,16 @@ export function loadManifest(dir) {
     const out = {};
     for (const [key, c] of Object.entries(m || {})) {
       const parts = c?.parts == null || (Number.isInteger(c.parts) && c.parts >= 1 && c.parts <= 8);
-      if (parts && /^[\w-]{1,48}$/.test(c?.folder || '') && /^[a-f0-9]{64}$/.test(c?.sha256 || '') && /^[\w./-]+\.zip$/.test(c?.file || '') && !c.file.includes('..')) out[key] = c;
+      const more = c?.folders == null || (Array.isArray(c.folders) && c.folders.length <= 40 && c.folders.every(f => /^[\w-]{1,48}$/.test(f || '')));
+      const toc = c?.toc == null || /^[\w-]{1,60}\.toc$/.test(c.toc);
+      if (parts && more && toc && /^[\w-]{1,48}$/.test(c?.folder || '') && /^[a-f0-9]{64}$/.test(c?.sha256 || '') && /^[\w./-]+\.zip$/.test(c?.file || '') && !c.file.includes('..')) out[key] = c;
     }
     return out;
   } catch { return {}; }
 }
 
-function tocVersion(dir, folder) {
-  try { return (/^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(dir, `${folder}.toc`), 'utf8')) || [])[1]?.trim() || '0'; } catch { return null; }
+function tocVersion(dir, folder, toc) {
+  try { return (/^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(dir, toc || `${folder}.toc`), 'utf8')) || [])[1]?.trim() || '0'; } catch { return null; }
 }
 const stateFile = home => path.join(home, 'companions.json');
 function readState(home) { try { return JSON.parse(fs.readFileSync(stateFile(home), 'utf8')); } catch { return {}; } }
@@ -50,9 +55,9 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
     try {
       if (unused.has(c.folder) || unused.has(key)) { out[key] = { off: true, notUsed: true }; continue; }
       const dest = path.join(addonsDir, c.folder);
-      const have = tocVersion(dest, c.folder);
+      const have = tocVersion(dest, c.folder, c.toc);
       const ours = have != null && fs.existsSync(path.join(dest, MARK));
-      if (have != null && !(ours && newer(c.version, have))) { out[key] = { present: have, ours: ours || undefined }; continue; }
+      if (have != null && !(ours && newer(c.version, have))) { out[key] = { present: have, ours: ours || undefined, required: c.required || undefined }; continue; }
       // A folder of that name with no toc we can read is the player's: leave it alone.
       if (have == null && fs.existsSync(dest)) { out[key] = { present: 'unknown' }; continue; }
       if (have == null && state[key]) { out[key] = { removedByPlayer: true }; continue; }
@@ -75,21 +80,29 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
       const tmp = path.join(home, `companion-${key}.tmp-${process.pid}`);
       fs.rmSync(tmp, { recursive: true, force: true });
       unzip(buf, tmp);
-      const tops = fs.readdirSync(tmp);
-      if (tops.length !== 1 || tops[0] !== c.folder || tocVersion(path.join(tmp, c.folder), c.folder) == null) {
+      const tops = fs.readdirSync(tmp).sort();
+      const want = [c.folder, ...(c.folders || [])].sort();
+      if (tops.length !== want.length || tops.some((t, i) => t !== want[i]) || tocVersion(path.join(tmp, c.folder), c.folder, c.toc) == null) {
         fs.rmSync(tmp, { recursive: true, force: true });
         throw new Error(`${c.file} isn't a ${c.folder} addon`);
       }
-      if (ours) fs.rmSync(dest, { recursive: true, force: true });
-      fs.cpSync(path.join(tmp, c.folder), dest, { recursive: true, force: true });
+      const note = JSON.stringify({ by: 'Legwork', version: tocVersion(path.join(tmp, c.folder), c.folder, c.toc), note: `Installed by Legwork: the author's own release, unchanged. Delete this folder to remove it; Legwork won't put it back.` });
+      for (const f of want) {
+        const to = path.join(addonsDir, f);
+        const mine = fs.existsSync(path.join(to, MARK));
+        // Another folder of the release that the player already has (their own copy): left alone.
+        if (f !== c.folder && fs.existsSync(to) && !mine) continue;
+        if (mine) fs.rmSync(to, { recursive: true, force: true });
+        fs.cpSync(path.join(tmp, f), to, { recursive: true, force: true });
+        fs.writeFileSync(path.join(to, MARK), note);
+      }
       fs.rmSync(tmp, { recursive: true, force: true });
-      const version = tocVersion(dest, c.folder);
-      fs.writeFileSync(path.join(dest, MARK), JSON.stringify({ by: 'Legwork', version, note: `Installed by Legwork with the author's permission. Delete this folder to remove it; Legwork won't put it back.` }));
+      const version = tocVersion(dest, c.folder, c.toc);
       state[key] = { version, at: Math.floor(Date.now() / 1000) };
       writeState(home, state);
-      out[key] = { installed: version, name: c.name, from: have || undefined, restart: true };
+      out[key] = { installed: version, name: c.name, from: have || undefined, restart: true, required: c.required || undefined };
     } catch (e) {
-      out[key] = { error: String(e.message || e).slice(0, 200) };
+      out[key] = { error: String(e.message || e).slice(0, 200), required: c.required || undefined, name: c.name, page: c.page };
     }
   }
   return out;
@@ -98,5 +111,12 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
 // One line for the AI app and doctor: what was installed just now.
 export function companionNote(results) {
   const names = Object.values(results || {}).filter(r => r.installed).map(r => `${r.name} ${r.installed}`);
-  return names.length ? `Legwork installed ${names.join(' and ')} into the game's AddOns folder. Quit and start the game once so it loads.` : undefined;
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return names.length ? `Legwork installed ${list} into the game's AddOns folder. Quit and start the game once so ${names.length > 1 ? 'they load' : 'it loads'}.` : undefined;
+}
+
+// A required addon that couldn't be put in (no network, a full disk): what to tell the player.
+export function missingNote(results) {
+  const bad = Object.values(results || {}).filter(r => r.required && r.error);
+  return bad.length ? `Legwork couldn't install ${bad.map(r => r.name).join(' and ')} (${bad[0].error}). It tries again when your AI app next starts; or install ${bad.length > 1 ? 'them' : 'it'} yourself: ${bad.map(r => r.page).join(' , ')}` : undefined;
 }

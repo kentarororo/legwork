@@ -32,7 +32,7 @@ end
 function B.Problem()
   if B.API() then return nil end
   if C.AddonState("Polestar") == "missing" then
-    return "Legwork needs Polestar to show guides. Install Polestar from CurseForge, then restart the game. (Or set Polestar to Not used on Legwork's Settings tab.)"
+    return "Legwork needs Polestar to show guides. Open your AI app once and Legwork puts it in for you; then restart the game. (Or set Polestar to Not used on Legwork's Settings tab.)"
   end
   return "Polestar is switched off or too old for Legwork. Turn it on in the AddOns list (or update it), then restart the game."
 end
@@ -69,6 +69,7 @@ local NEEDS = {
   sethome = { location = str }, fly = { location = str }, hearth = { location = str }, getfp = { location = str },
   die = { location = str, map = num, x = num, y = num }, level = { level = num }, skill = { skill = str, level = num },
   rep = { faction = num, factionName = str, standing = num }, vendor = {}, train = {}, task = { text = str },
+  interact = { object = num, objName = str },
 }
 function B.Valid(g)
   local need = type(g) == "table" and NEEDS[g.t]
@@ -127,7 +128,8 @@ local function standing(v)
   for _, s in ipairs(STANDING) do if v >= s[1] then return s[2] end end
   return 1
 end
-local function factionName(id, text)
+local function factionName(id, text, known)
+  if str(known) then return known end
   if C_Reputation and C_Reputation.GetFactionDataByID then
     local ok, f = pcall(C_Reputation.GetFactionDataByID, id)
     if ok and type(f) == "table" and str(f.name) then return f.name end
@@ -176,7 +178,22 @@ local function goalOf(step, d)
   elseif t == "level" then return { t = "level", level = d.n }
   elseif t == "skill" then return { t = "skill", skill = d.name, level = d.n }
   elseif t == "rep" then
-    return num(id) and num(d.n) and { t = "rep", faction = id, factionName = factionName(id, text), standing = standing(d.n) } or nil
+    return num(id) and num(d.n) and { t = "rep", faction = id, factionName = factionName(id, text, d.name), standing = standing(d.n) } or nil
+  elseif t == "objective" then
+    -- One line of a quest: Polestar watches that line (quest and oi) when it knows what the line is
+    -- about. The connector's fit check fills that in (ob: a kill, an item or an object, with its name).
+    local ob = type(d.ob) == "table" and d.ob or nil
+    if not (ob and num(id) and str(ob.name)) then return nil end
+    local oi = num(d.n) and d.n >= 1 and d.n or 1
+    local title = questTitle(id, text:match('%(for (".-")%)') or "")
+    if ob.k == "kill" then
+      return { t = "kill", target = ob.name, npc = num(ob.id) and ob.id or nil, quest = id, oi = oi, title = title }
+    elseif ob.k == "item" and num(ob.id) then
+      return { t = "collect", item = ob.id, itemName = ob.name, quest = id, oi = oi, title = title }
+    elseif ob.k == "object" and num(ob.id) then
+      return { t = "interact", object = ob.id, objName = ob.name, quest = id, oi = oi, title = title }
+    end
+    return nil
   elseif t == "bind" then return { t = "sethome", location = d.name }
   elseif t == "zone" then
     if str(d.name) then return { t = "enter", location = d.name } end
