@@ -222,7 +222,7 @@ local function setRows(list)
   offset = math.min(offset, math.max(0, #list - ROWS))
   for i = 1, ROWS do
     local r, l = rows[i], list[i + offset]
-    r.onClick, r.tipLines = nil, nil
+    r.onClick, r.tipLines, r.lwRow = nil, nil, l
     r.check:Hide()
     r.a:SetPoint("LEFT", 6, 0)
     if not l then r:Hide() else
@@ -589,9 +589,35 @@ function DRAW.settings()
   for _, s in ipairs(Set.LIST) do
     if s.head then list[#list + 1] = { wide = true, b = "|cffffd14d" .. s.head .. "|r", c = "" } end
     local on = Set.On(s.key)
-    list[#list + 1] = { wide = true, b = s.label, c = on and "|cff7fd47fOn|r" or "|cff888888Off|r",
-      onClick = function() Set.Toggle(s.key); Win.Refresh() end,
-      tip = { s.label, { s.help, 1, 1, 1 } } }
+    -- A helper whose job another addon already does: paused, unless the player says to carry on anyway.
+    local kind = ns.Overlap and ns.Overlap.Kind(s.key)
+    local forced = kind and Set.Forced(s.key)
+    local rival = kind and on and ns.Overlap.Rival(s.key)
+    local state = on and "|cff7fd47fOn|r" or "|cff888888Off|r"
+    local help, label = s.help, s.label
+    if rival and forced then
+      state = "|cff7fd47fOn anyway|r"
+      label = label .. (" |cff888888(so does %s)|r"):format(rival)
+      help = help .. (" %s does this too. Click to switch Legwork's off."):format(rival)
+    elseif rival then
+      state = "|cffffd14dPaused|r"
+      label = label .. (" |cff888888(%s does it)|r"):format(rival)
+      help = help .. (" %s already does this, so Legwork stays out of the way. Click to do it anyway (both will run), click again to switch it off."):format(rival)
+    end
+    list[#list + 1] = { wide = true, b = label, c = state, setting = s.key,
+      onClick = function()
+        local r = kind and Set.On(s.key) and ns.Overlap.Rival(s.key)
+        if r and not Set.Forced(s.key) then
+          Set.Force(s.key)
+          say(("Legwork does this too now, next to %s. To avoid doubles, switch it off in one of them."):format(r))
+        else
+          local now = Set.Toggle(s.key, Set.Forced(s.key) and false or nil)
+          local r2 = kind and now and ns.Overlap.Rival(s.key)
+          if r2 then say(("%s already does this, so Legwork's switch is paused. Click it again to run both."):format(r2)) end
+        end
+        Win.Refresh()
+      end,
+      tip = { s.label, { help, 1, 1, 1 } } }
   end
   -- Which addons Legwork works with: the player's choice, one line each.
   list[#list + 1] = { wide = true, b = "|cffffd14dADDONS LEGWORK USES: click one to stop using it, or to bring it back|r", c = "" }
@@ -641,10 +667,35 @@ function DRAW.sets()
       list[#list + 1] = { wide = true, b = "Let Dungeon Maps take over from " .. table.concat(names, ", "), c = "|cffffd14dPause|r",
         onClick = function() S.PauseMaps(); reload("pausing your other dungeon map addons: one loading screen.") end,
         tip = { "Pause other dungeon maps", { "Switches off " .. table.concat(names, ", ") .. " for this character, so Dungeon Maps is the only map inside a dungeon. Nothing is deleted: Resume here switches them back on.", 1, 1, 1 } } }
-    elseif #off > 0 then
-      list[#list + 1] = { wide = true, b = ("Dungeon Maps has the map: %d other map addon%s paused"):format(#off, #off == 1 and "" or "s"), c = "Resume",
-        onClick = function() S.ResumeMaps(); reload("switching your other dungeon map addons back on: one loading screen.") end,
-        tip = { "Resume", { "Switches back on: " .. table.concat(off, ", ") .. ".", 1, 1, 1 } } }
+    end
+  end
+  -- Jobs two or more addons do at once: one line each, with a click to pause an extra one.
+  for _, e in ipairs(ns.Overlap and ns.Overlap.List() or {}) do
+    local extra = ns.Overlap.Extra(e)
+    local line = ns.Overlap.Line(e)
+    local n = #ns.Overlap.Names(e)
+    if extra then
+      list[#list + 1] = { wide = true, overlap = e.kind.key, b = ("|cffffd14d%d addons %s.|r Pause %s?"):format(n, e.kind.label, extra.title), c = "|cffffd14dPause|r",
+        onClick = function()
+          S.Pause(extra.folder)
+          say(("%s is switched off for this character at the next loading screen. Resume on this tab brings it back."):format(extra.title))
+          Win.Refresh()
+        end,
+        tip = { "Pause " .. extra.title, { line .. (". Click to switch %s off for this character.%s Nothing is deleted: Resume on this tab switches it back on."):format(extra.title,
+          (extra.jobs or 1) > 1 and " It does other jobs too, which stop with it." or ""), 1, 1, 1 } } }
+    else
+      list[#list + 1] = { wide = true, overlap = e.kind.key, b = "|cffffd14d" .. line .. "|r", c = "",
+        tip = { "Same job twice", { ("These are big addons where this is one option among many, so Legwork won't switch a whole one off. Open one's own options and turn off its switch to %s.%s"):format(e.kind.label,
+          e.legwork and " Or turn Legwork's own switch off in Settings." or ""), 1, 1, 1 } } }
+    end
+  end
+  do
+    local off = S.Paused()
+    local waiting = S.Pending() > 0
+    if #off > 0 and not (C.AddonState(S.MAPS) ~= "missing" and Set.Uses(S.MAPS) and #S.MapRivals() > 0) then
+      list[#list + 1] = { wide = true, b = ("Paused to stop doubles: %s"):format(table.concat(off, ", ")), c = "Resume",
+        onClick = function() S.ResumeMaps(); reload("switching your paused addons back on: one loading screen.") end,
+        tip = { "Resume", { "Switches back on: " .. table.concat(off, ", ") .. "." .. (waiting and " (Some are still waiting for their loading screen.)" or ""), 1, 1, 1 } } }
     end
   end
   for _, set in ipairs(S.List()) do

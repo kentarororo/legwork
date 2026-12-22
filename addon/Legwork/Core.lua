@@ -134,6 +134,14 @@ function ns.CheckDeps(always)
     local fight = false
     for _, n in ipairs(FIGHT) do if C.AddonState(n) ~= "missing" then fight = true end end
     if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
+    -- Jobs done twice, and helpers of yours that stepped aside for another addon.
+    if ns.Overlap then
+      for _, e in ipairs(ns.Overlap.List()) do out[#out + 1] = ns.Overlap.Line(e) .. ". The Sets tab can pause an extra one." end
+      for _, k in ipairs(ns.Overlap.KINDS) do
+        local rival = k.helper and Set.On(k.helper) and not Set.Forced(k.helper) and ns.Overlap.Rival(k.helper)
+        if rival then out[#out + 1] = ("Legwork's switch to %s is paused: %s does it."):format(k.label, rival) end
+      end
+    end
   end
   for _, line in ipairs(out) do print(L .. line) end
   return db
@@ -335,6 +343,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
+    -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
+    C_Timer.After(7, function() if ns.Overlap then pcall(ns.Overlap.Announce) end end)
     -- Look up stats for the items your AI asked about (gear upgrades).
     C_Timer.After(8, function() R.Lookup() end)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",

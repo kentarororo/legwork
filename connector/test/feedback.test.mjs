@@ -30,6 +30,22 @@ test('the report shows each step\'s outcome, flags hand ticks and notes, and lea
   assert.doesNotMatch(text, /too old to show/);
 });
 
+test('0.22.0: the report shows how an AI-written plan was made, without the name', () => {
+  const made = { ...plan, src: { goal: 'pre-BiS', brief: 'gear', sources: [{ url: 'https://example.com/list', what: 'pre-BiS list for Secret' }], accepted: 'Secret is already grinding that reputation.' } };
+  const log = [
+    { t: now - 3600, e: 'brief', goal: 'pre-BiS', kind: 'gear' },
+    { t: now - 3500, e: 'review', score: 55, must: 2, should: 1, brief: 'gear', sources: 0, saved: false },
+    { t: now - 3400, e: 'review', score: 80, must: 1, should: 0, brief: 'gear', sources: 1, saved: true, accepted: 'Secret is already grinding that reputation.' },
+  ];
+  const text = buildReport({ ch, plans: [made], log, info: { connector: '0.22.0', questie: '1.1.10', travel: 'x' } });
+  assert.match(text, /Research brief: gear/);
+  assert.match(text, /Sources: pre-BiS list for \(name\) https:\/\/example\.com\/list/);
+  assert.match(text, /Saved over the review, reason given: "\(name\) is already grinding/);
+  assert.match(text, /Plans the AI wrote \(2 reviewed, 1 sent back, 1 research brief\)/);
+  assert.match(text, /\| 55 \| 2 \| 1 \| gear \| 0 \| sent back \|/);
+  assert.doesNotMatch(text, /Secret/);
+});
+
 test('the connector log keeps the newest lines and never throws', () => {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-log-'));
   const p = { game };

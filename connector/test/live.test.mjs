@@ -201,14 +201,35 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     const avail = await call('quests_available', { minLevel: 1, maxLevel: 70, limit: 400 });
     assert.ok(!avail.quests.some(q => q.id === 92066), 'not listed as available');
 
-    const built = await call('plan_from_quests', { goal: 'Felwood list', items: [
+    const felwood = [
       { quest: 8461 },
       { text: 'Set your Hearthstone to Everlook' },
       { text: 'Fly to Winterspring' },
       { text: 'Delete Linen Cloth from your bags' },
       { quest: 92066, action: 'handin' },
-    ] });
+    ];
+    // 0.22.0: the review sends it back. Lorekeeper Nok won't talk to this character yet, and a plan
+    // this size with quests in it needs a research brief.
+    const sent = await call('plan_from_quests', { goal: 'Felwood list', items: felwood });
+    assert.equal(sent.saved, false, 'not saved');
+    assert.ok(sent.review.mustFix.some(m => /Lorekeeper Nok won't talk/.test(m)) && sent.review.mustFix.some(m => /no research brief/.test(m)), JSON.stringify(sent.review));
+    assert.equal(sent.review.mustFix.filter(m => /Lorekeeper Nok/.test(m)).length, 1, 'one line per problem, not one per step');
+    assert.ok(!readInbox(paths(game)).inbox.plans?.['Hunter-Realm']?.some(p => p.goal === 'Felwood list'), 'nothing reached the game');
+    // The held draft can't slip through save_plan either.
+    const slip = await call('save_plan', { draft_id: sent.draft_id });
+    assert.equal(slip.saved, false, 'a held draft is reviewed again');
+    const brief = await call('research_brief', { goal: 'Felwood quests' });
+    assert.match(brief.brief_id, /^brief-/);
+    // With the brief, but nothing saying where the steps came from.
+    const noSrc = await call('plan_from_quests', { goal: 'Felwood list', items: felwood, brief_id: brief.brief_id });
+    assert.ok(noSrc.saved === false && noSrc.review.mustFix.some(m => /where these steps came from/.test(m)), JSON.stringify(noSrc.review));
+    // The player knows about the reputation and wants the plan anyway: accept, with the reason kept.
+    const built = await call('plan_from_quests', { goal: 'Felwood list', items: felwood, brief_id: brief.brief_id,
+      sources: [{ url: 'https://example.com/felwood', what: 'quest order' }], accept: 'The player is grinding Timbermaw reputation first and asked for the list now.' });
     assert.equal(built.saved, 'Felwood list');
+    assert.match(built.review.verdict, /Saved as you asked/);
+    const kept = readInbox(paths(game)).inbox.plans['Hunter-Realm'][0].src;
+    assert.equal(kept.sources[0].url, 'https://example.com/felwood'); assert.equal(kept.brief, 'chain'); assert.match(kept.accepted, /Timbermaw/);
     assert.ok(built.withTargets >= 3, 'quest steps get targets');
     // 0.15.1 (#3): a hand-in with no pick-up before it gets the pick-up step instead of a warning.
     assert.ok(!built.warnings.some(w => /no earlier step picks it up/.test(w)), 'no hand-in warning');
@@ -250,10 +271,19 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     assert.equal(ai.needsClick.count, 1); assert.equal(ai.needsClick.steps[0].step, 4);
     assert.match(ai.needsClick.fix, /one action per step/);
     // Several quests in one sentence become one step each; a name that isn't a quest is left alone.
-    const many = await call('save_plan', { goal: 'Three at once', steps: [
+    const three = [
       { text: 'Accept Deadwood of the North and Speak to Salfa' },
       { text: 'Accept the mission from the tall elf' },
-    ] });
+    ];
+    // 0.22.0: the review knows the chain. Speak to Salfa only opens once Deadwood of the North is handed in.
+    const early = await call('save_plan', { goal: 'Three at once', steps: three });
+    assert.equal(early.saved, false);
+    assert.ok(early.review.mustFix.some(m => /"Speak to Salfa" can't be picked up until "Deadwood of the North" \(8461\) is handed in/.test(m)), JSON.stringify(early.review));
+    assert.match(early.next, /accept: "<the reason>"/);
+    const short = await call('save_plan', { draft_id: early.draft_id, accept: 'no' });
+    assert.equal(short.saved, false, 'a reason has to say something');
+    const many = await call('save_plan', { draft_id: early.draft_id, accept: 'Testing how one sentence splits into steps.' });
+    assert.equal(many.saved, 'Three at once');
     const split = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'Three at once').steps;
     assert.deepEqual(split.map(x => x.done.t), ['quest_accepted', 'quest_accepted', 'manual']);
     assert.equal(many.needsClick.count, 1);
@@ -295,7 +325,11 @@ test('0.11: faction-right goals, attunement names, dungeon short names, guide pl
     assert.doesNotMatch(JSON.stringify(sm.goal || ''), /Ragefire/);
     // A guide-style plan keeps its list, so replan builds it again; a quest with several objectives
     // points the arrow at all of them, each tagged with its objective.
-    const saved = await call('plan_from_quests', { goal: 'Goulash run', items: [{ quest: goulash.id }] });
+    // 0.22.0: the review stops a quest this character can't take (the first match is the other faction's)...
+    const wrong = await call('plan_from_quests', { goal: 'Goulash run', items: [{ quest: goulash.id }] });
+    if (wrong.saved === false) assert.ok(wrong.review.mustFix.length === 1 && /another race or faction/.test(wrong.review.mustFix[0]), JSON.stringify(wrong.review));
+    // ...unless the AI says why it's right.
+    const saved = await call('plan_from_quests', { goal: 'Goulash run', items: [{ quest: goulash.id }], accept: 'The player asked for this exact quest for another character.' });
     assert.ok(saved.steps >= 2);
     const { inbox } = readInbox(paths(game));
     const plan = inbox.plans['Hunter-Realm'].find(p => p.goal === 'Goulash run');
@@ -359,7 +393,7 @@ test('guide: OneForAll first, then Questie, else found false with what to do nex
 
     const none = await call('guide', { goal: 'zzqx nothing like this' });
     assert.equal(none.found, false);
-    assert.match(none.next, /Search the web/);
+    assert.match(none.next, /Call research_brief with this goal/);
     assert.ok(none.oneForAllGuides.some(t => /Skeleton Key/.test(t)), 'lists what OneForAll can guide');
   } finally { await client.close(); }
 });
@@ -470,7 +504,8 @@ test('0.15.1: issue #3 fixes in plan_from_quests', { skip, timeout: 120000 }, as
       { text: 'RXP 53: Vizzie: sell junk, restock food and water' },
       { text: 'Go to the West fel pool, Felblood Scar', wp: { m: 2482, x: 0.43, y: 0.75 } },
       { text: 'Search the bone piles', wp: { m: 2482, x: 0.432, y: 0.752 } },
-    ] });
+    ], brief_id: (await call('research_brief', { goal: 'level 53 to 54 in Felwood' })).brief_id, sources: [{ url: 'https://example.com/guide', what: 'the route being followed' }] });
+    assert.equal(r.saved, 'Issue 3', JSON.stringify(r.review));
     assert.ok(r.warnings.some(w => /objective\(s\) in Questie's data, not 1/.test(w)), 'a missing objective is a warning, not an error');
     assert.ok(!r.warnings.some(w => /no earlier step picks it up/.test(w)), 'no hand-in warning for Mrs. Dalson\'s Diary');
     const plan = readInbox(paths(game)).inbox.plans['Hunter-Realm'][0];
@@ -534,5 +569,62 @@ test('0.16.0: What next? builds hand-ins, log quests and pick-ups near you with 
     assert.equal(h.found, true);
     assert.equal(h.saved, 'Hand in finished quests');
     assert.match(h.summary, /Hand in: Thwarting Kolkar Aggression/);
+  } finally { await client.close(); }
+});
+
+test('0.22.0: the research brief, and the review of plans an AI wrote', { skip: ofaSkip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["skills"] = { { ["name"] = "Leatherworking", ["rank"] = 210, ["max"] = 225 }, { ["name"] = "Bows", ["rank"] = 270, ["max"] = 270 } },
+    ["reps"] = { { ["name"] = "Argent Dawn", ["id"] = 529, ["value"] = 1200 }, { ["name"] = "Timbermaw Hold", ["id"] = 576, ["value"] = -3000 } },`, { ofa: true });
+  const { client, call } = await connect(game);
+  try {
+    // The server tells every app about the brief and the review when it connects.
+    const said = client.getInstructions();
+    assert.match(said, /call research_brief with the goal before anything else/);
+    assert.match(said, /With a mustFix item the plan is NOT saved/);
+    assert.ok((await client.listPrompts()).prompts.some(p => p.name === 'research'));
+
+    // A gear goal: its own questions, the character's facts, and how the save will be judged.
+    const gear = await call('research_brief', { goal: 'pre-BiS for my hunter' });
+    assert.equal(gear.kind, 'gear');
+    assert.match(gear.character.is, /level 54 .*hunter, Horde/);
+    assert.deepEqual(gear.character.professions, ['Leatherworking 210'], 'professions, not weapon skills');
+    assert.ok(gear.legworkKnows.gear.role, 'the role its stat weights use');
+    assert.ok(gear.answerFirst.some(q => /item_sources/.test(q.with)) && gear.answerFirst.some(q => /pass its address in sources/.test(q.with)));
+    assert.ok(gear.buildRules.length >= 6 && /not saved/.test(gear.review));
+    assert.match(gear.startingPoint.openWith, /Level 54 hunter/);
+
+    // A goal Legwork has a hand-checked guide for: the brief says so, so the AI doesn't rebuild it.
+    const ony = await call('research_brief', { goal: 'Onyxia attunement' });
+    assert.equal(ony.kind, 'attunement');
+    assert.match(ony.legworkKnows.guide, /from OneForAll .*hand-checked/);
+    assert.match(ony.next, /Call guide with this goal first/);
+    assert.ok(ony.legworkKnows.quests.every(q => q.id && q.status), 'matching quests carry ids and where the character stands');
+
+    const rep = await call('research_brief', { goal: 'Argent Dawn to revered' });
+    assert.equal(rep.kind, 'reputation');
+    assert.deepEqual(rep.legworkKnows.reputations, ['Argent Dawn: Neutral (1200)']);
+    const prof = await call('research_brief', { goal: 'level leatherworking to 300' });
+    assert.deepEqual(prof.legworkKnows.professions, ['Leatherworking: 210 of 225', 'Bows: 270 of 270']);
+
+    // Legwork's own drafts are not reviewed: they come from the data already.
+    const own = await call('resolve_goal', { goal: 'Deadwood of the North' });
+    const ownSaved = await call('save_plan', { draft_id: own.draft_id });
+    assert.ok(ownSaved.saved && ownSaved.review === undefined);
+    // A lazy plan: six sentences, nothing that can tick. Sent back, with the way to fix it.
+    const lazy = await call('save_plan', { goal: 'Pre-BiS', steps: ['Run Scholomance for the bow', 'Run Stratholme for the cape', 'Farm Blackrock Depths for the ring', 'Buy the belt on the auction house', 'Do the Winterspring quests for the trinket', 'Ask a leatherworker for the gloves'].map(text => ({ text })) });
+    assert.equal(lazy.saved, false);
+    assert.ok(lazy.review.mustFix.some(m => /5 of 6 steps .* wait for the player to click/.test(m)), JSON.stringify(lazy.review));
+    assert.ok(lazy.review.score < 100);
+    // A brief for another character can't be reused.
+    await assert.rejects(call('save_plan', { goal: 'x', steps: [{ text: 'Sell junk' }], brief_id: 'brief-nope-1' }), /Unknown brief_id/);
+    // A good plan, with the brief and where it came from, saves with a clean review.
+    const good = await call('plan_from_quests', { goal: 'Deadwood', items: [{ quest: 8461 }], brief_id: ony.brief_id, sources: [{ what: 'Legwork tools: find and resolve_goal' }] });
+    assert.equal(good.saved, 'Deadwood');
+    assert.equal(good.review.mustFix, undefined);
+    // The play log keeps each review, so the feedback report shows how plans were made.
+    const log = fs.readFileSync(path.join(game, 'WTF', 'Legwork-log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    assert.ok(log.some(e => e.e === 'brief' && e.kind === 'gear'));
+    assert.ok(log.some(e => e.e === 'review' && e.saved === false && e.must >= 1) && log.some(e => e.e === 'review' && e.saved === true));
   } finally { await client.close(); }
 });

@@ -8,6 +8,14 @@ local H = {}
 ns.Helpers = H
 local L = "|cffffd14dLegwork:|r "
 
+-- A helper runs when its switch is on and no other addon already does the same job (Overlap.lua), unless
+-- the player told it to carry on anyway.
+function H.Active(key)
+  if not Set.On(key) then return false end
+  if Set.Forced(key) then return true end
+  return not (ns.Overlap and ns.Overlap.Rival(key))
+end
+
 local function held() return IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false end
 
 -- 12345 copper reads "1g 23s 45c".
@@ -34,7 +42,7 @@ end
 -- is open: with it closed the same call would use the item instead.
 local BATCH = 8
 function H.SellJunk()
-  if not Set.On("selljunk") or not H.open then return 0 end
+  if not H.Active("selljunk") or not H.open then return 0 end
   local junk = C.JunkSlots()
   if #junk == 0 then return 0 end
   local sold, copper = 0, 0
@@ -59,7 +67,7 @@ end
 
 -- Repairs with your own coin, never the guild bank's.
 function H.Repair()
-  if not Set.On("repair") or not H.open then return false end
+  if not H.Active("repair") or not H.open then return false end
   if not (CanMerchantRepair and CanMerchantRepair() and GetRepairAllCost and RepairAllItems) then return false end
   local cost, needed = GetRepairAllCost()
   if not needed or not cost or cost <= 0 then return false end
@@ -76,7 +84,7 @@ function H.AtVendor()
   H.open = true
   if held() then return end
   local selling = H.SellJunk()
-  if not Set.On("repair") then return end
+  if not H.Active("repair") then return end
   -- the coin from what was just sold counts towards the repair
   if selling > 0 then C_Timer.After(1, function() H.Repair() end) else H.Repair() end
 end
@@ -95,7 +103,7 @@ local function once(what, id)
 end
 
 function H.OnQuest(event)
-  if not Set.On("autoquest") or held() then return end
+  if not H.Active("autoquest") or held() then return end
   local plan = ns.Plan and ns.Plan.Active()
   if not plan then return end
   local accept, handIn = ns.Plan.GuideQuests(plan)
@@ -136,7 +144,7 @@ end
 -- ---------- Flights: how long this one takes ----------
 -- From your own flights (Snapshot times them). Nothing is said for a route you haven't flown yet.
 function H.Flight(from, to)
-  if not Set.On("flighttime") or not from or not to then return end
+  if not H.Active("flighttime") or not from or not to then return end
   local d = type(LegworkDB) == "table" and LegworkDB or {}
   local fac = UnitFactionGroup and UnitFactionGroup("player") or "?"
   local times = d.flightTimes and d.flightTimes[fac] or {}
@@ -161,7 +169,7 @@ local function gearRow(id)
   end
 end
 function H.Wanted(link, how)
-  if not Set.On("wanted") or type(link) ~= "string" or C.Secret(link) then return false end
+  if not H.Active("wanted") or type(link) ~= "string" or C.Secret(link) then return false end
   local id = tonumber(link:match("item:(%d+)"))
   local row = id and gearRow(id)
   if not row or told[id] == how then return false end
@@ -173,7 +181,7 @@ function H.Wanted(link, how)
   return true
 end
 function H.OnLoot()
-  if not Set.On("wanted") or not GetNumLootItems or not GetLootSlotLink then return end
+  if not H.Active("wanted") or not GetNumLootItems or not GetLootSlotLink then return end
   for slot = 1, GetNumLootItems() or 0 do H.Wanted(GetLootSlotLink(slot), "loot") end
 end
 function H.OnRoll(rollId)

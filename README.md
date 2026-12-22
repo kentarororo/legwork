@@ -91,6 +91,15 @@ The **Sets** tab in the Legwork window lists every addon you have. Click one to 
 
 If another dungeon map addon (Atlas, for one) is on next to Dungeon Maps, Sets shows **Let Dungeon Maps take over**: one click switches the other one off for this character, and **Resume** switches it back on.
 
+### One job, one addon
+
+Three addons that each print a flight timer, or two that both sell your grey items, is clutter. Legwork looks at what you have loaded (by each addon's folder name and by what its own title and notes say it does) and does two things:
+
+- **Its own helpers step aside.** If another addon already shows flight times, sells grey items, repairs, accepts quests or calls out gear upgrades, Legwork's switch for the same job pauses itself. Settings shows **Paused** with the other addon's name. Click the line to run Legwork's anyway, click again to switch it off. For Leatrix Plus, Legwork reads which of its options you have on, so it only steps aside for the ones you use.
+- **Sets lists jobs done twice.** "3 addons show flight times. Pause Forever Flight Times?" One click switches that one off for this character (at the next loading screen), and **Resume** brings everything paused this way back. The list covers flight times, selling, repairing, quest automation, gear call-outs, group finders, step-by-step guides, flight maps, auction helpers, boss mods, damage meters, bags and nameplates. Addons that Legwork comes with (Polestar, LFG Forever) are never the one it offers to pause, and neither is a big addon where the job is one option among many: for those the line says to switch the option off in that addon.
+
+Legwork says each overlap once in chat when you log in, and `/lw check` lists them. It never deletes an addon and never changes another addon's settings. **Settings > Step aside when another addon does the same** switches all of this off.
+
 <details><summary>Installing the addon by hand (only if the extension can't reach your AddOns folder)</summary>
 
 Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Legwork-addon.zip), unzip it and move the `Legwork` folder into your Forever AddOns folder, next to `Questie`:
@@ -205,7 +214,9 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 2. Ask in your own words. Every answer starts from where your character is: the connector checks your place, quest log and finished quests on each call. The app saves the plan.
 3. Press **Sync** again. The plan opens in Polestar.
 
-In Claude desktop, the **What next**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
+In Claude desktop, the **What next**, **Research a bigger goal**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
+
+**Bigger goals are researched first.** For pre-BiS gear, a reputation, a profession or several goals in one trip, the AI has no ready-made guide, so the connector makes it do the homework. It first asks for a **research brief**: what Legwork already knows about the goal for your character, the questions that kind of goal needs answered, and which tool answers each. When it saves the plan, the connector **reviews it against the game's data** and refuses a plan that wouldn't play: a quest your character can't take, a quest whose earlier quest isn't done or in the plan, an NPC who won't talk to you yet, steps that would all wait for a click, or a plan that doesn't say where its steps came from. The AI gets the fix for each problem and tries again. See [How Legwork keeps the AI honest](docs/HARNESS.md).
 
 Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
 
@@ -309,7 +320,7 @@ Hold **Shift** while you open a vendor or talk to a quest giver to skip the help
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the quiet helpers above, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps and LFG Forever for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the quiet helpers above, stepping aside for other addons, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps and LFG Forever for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -343,9 +354,9 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 
 | Folder | What it is |
 | --- | --- |
-| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`) |
+| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`), the overlap check (`Overlap.lua`) |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
-| `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
+| `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans. `src/harness.mjs` holds the research brief and the review of AI-written plans ([docs/HARNESS.md](docs/HARNESS.md)) |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
 | `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
@@ -389,6 +400,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.22.0** (22 Dec 2026): **one job, one addon.** Legwork's helpers pause themselves when another addon already does the same job (flight times, selling greys, repairing, quest automation, gear call-outs), and the Sets tab lists every job two or more addons do, with one click to pause an extra one and Resume to bring it back. One Settings switch turns it off. **A stronger harness for the AI:** a new `research_brief` tool tells it what to find out, and with which tool, before it writes a plan for a bigger goal (pre-BiS, reputation, profession, several goals in one trip), and every plan an AI writes is now reviewed against the game's data when it is saved. A plan that wouldn't play (wrong faction's quest, a missing earlier quest, an NPC who won't talk yet, steps that all wait for a click, no sources) is sent back with the fix for each problem instead of reaching the game. [How it works](docs/HARNESS.md).
 - **0.21.0** (22 Dec 2026): **quiet helpers** on the Settings tab, each one switch and one chat line, no windows: sell grey items at vendors, repair at vendors, and accept and hand in the quests of the guide you're playing (these three start off; hold Shift to skip one once; a reward with a choice is always left to you), plus a line that says how long a flight takes and a line when loot is on your Gear upgrades list (these two start on). All of it is Legwork's own code: nothing was copied from another addon.
 - **0.20.0** (22 Dec 2026): any addon can be set to **Not used** from inside Legwork (right-click its tile on Home, or Settings): its tile goes, Legwork stops asking for it, and the connector neither installs it nor builds from it. With Polestar not used, guides show on Legwork's own step card and arrow, and the Guides tab lists the steps. With OneForAll not used, Guide me builds from Questie alone. New **Find a group** button on guide steps that need a dungeon or a group: it opens LFG Forever and names the dungeon.
 - **0.19.0** (22 Dec 2026): LFG Forever by Artefius, the dungeon and raid group finder, comes with Legwork too (the connector installs the author's own 4.0.0 release if you don't have it, with his permission) and has a tile on Home.

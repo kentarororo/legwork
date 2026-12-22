@@ -27,6 +27,7 @@ import { createGuideWatch } from './src/guidewatch.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
 import { loadOneForAll } from './src/oneforall.mjs';
 import { findGuide, guideList, fixTypos, notAGoal, coreWords } from './src/guide.mjs';
+import { KINDS, goalKind, questions, BUILD_RULES, REVIEW_RULES, gradePlan, cleanSources } from './src/harness.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -43,7 +44,7 @@ function ctx() {
   const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb), rxpFlights: loadRxpFlightTimes(path.dirname(p.questieDb)) };
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
-  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), n: 0, addonsDir: p.addons };
+  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), briefs: new Map(), n: 0, addonsDir: p.addons };
   state.update = updateCheck(state);
   return state;
 }
@@ -726,15 +727,118 @@ function needsClick(list) {
   };
 }
 
+
+// ---------- research brief: what an AI must find out before it writes a plan of its own ----------
+server.registerTool('research_brief', {
+  title: 'Research brief for a goal',
+  description: 'Call this before you write a plan of your own: when guide finds nothing, or the goal is bigger than one quest chain (pre-BiS gear, a reputation, a profession, a levelling stretch, several goals in one route). One call returns what Legwork already knows about the goal for this character (its own guide if it has one, matching quests with ids and whether the character can take them, gear picks, standings, skills), the questions this kind of goal needs answered with the tool that answers each, the rules a plan must follow to play well in game, and how the save will be reviewed. Pass its brief_id to plan_from_quests or save_plan.',
+  inputSchema: {
+    goal: z.string().describe('What the player wants, in their words: "pre-BiS for my hunter", "Argent Dawn to revered", "Onyxia attunement and the UBRS key in one trip"'),
+    kind: z.enum(['auto', ...KINDS]).optional().describe('Leave out: worked out from the goal'),
+    character: z.string().optional(),
+  },
+}, wrap(({ goal, kind = 'auto', character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  goal = String(goal).trim().slice(0, 160);
+  const dungeons = s.zones.findDungeon(goal).map(d => d.name).slice(0, 3);
+  const k = kind === 'auto' ? goalKind(goal, { isDungeon: dungeons.length > 0 }) : kind;
+  const knows = {};
+  // Legwork's own guide for it, if it has one: then there is little to research.
+  let g = null; try { g = findGuide(goal, { ofa: oneForAll(s), db: s.db, planner: s.planner, ch }); } catch {}
+  if (g) knows.guide = `"${g.title}" from ${g.source} (${g.items.length} quests, hand-checked). Call guide with this goal: it is saved as it stands. Research only what the player wants on top of it.`;
+  // Quests and items the goal's words match, with where this character stands on each.
+  const seen = new Set(); const quests = [];
+  for (const term of [goal, coreWords(goal)]) {
+    if (!term) continue;
+    for (const r of s.db.search('Quest', term, 8)) {
+      if (seen.has(r.id) || quests.length >= 10) continue;
+      seen.add(r.id);
+      const q = s.planner.quest(r.id); if (!q) continue;
+      const blocked = s.planner.blockers(q, ch);
+      quests.push({ id: r.id, name: r.name, level: q.questLevel, minLevel: q.requiredLevel, zone: s.zones.name(q.zoneOrSort), status: s.planner.status(r.id, ch), cantTake: blocked.length ? blocked.slice(0, 3) : undefined, after: (s.planner.preOf(q) || []).map(p => `${s.planner.qname(p)} (${p})`).slice(0, 4) });
+    }
+  }
+  if (quests.length) knows.quests = quests;
+  const items = s.db.search('Item', coreWords(goal) || goal, 6);
+  if (items.length) knows.items = items;
+  if (dungeons.length) knows.dungeons = dungeons;
+  if (k === 'gear') {
+    try {
+      const r = gearFor(s, ch).upgrades(ch, { limit: 8 });
+      knows.gear = { role: r.role, worn: r.gearKnown, top: r.upgrades.slice(0, 8).map(u => ({ slot: u.slot, item: u.name, id: u.id, how: short(u.how, 110), better: u.gainPct != null ? `+${u.gainPct}%` : 'empty slot', group: u.needsGroup || undefined })),
+        note: 'These are upgrades near the character\'s level by stat weights, not a pre-BiS list. Use them to order the list you find, and call gear_upgrades for the full table.' };
+    } catch (e) { knows.gear = { note: `gear_upgrades couldn't run: ${String(e.message || e).slice(0, 120)}` }; }
+  }
+  if (k === 'reputation') {
+    const words = goal.toLowerCase().split(/[^a-z']+/).filter(w => w.length > 3);
+    const reps = (ch.reps || []).filter(r => r.name && words.some(w => String(r.name).toLowerCase().includes(w)));
+    knows.reputations = (reps.length ? reps : (ch.reps || []).slice(0, 12)).map(r => `${r.name}: ${standingName(r.value)} (${r.value})`);
+    if (!(ch.reps || []).length) knows.reputations = ['The snapshot has no reputations yet: ask the player to press Sync.'];
+  }
+  if (k === 'profession') knows.professions = (ch.skills || []).map(x => `${x.name}: ${x.rank || 0}${x.max ? ` of ${x.max}` : ''}`).slice(0, 14);
+  const id = `brief-${slug(goal).slice(0, 24)}-${++s.n}`;
+  s.briefs.set(id, { goal, kind: k, character: ch.key, guide: g ? g.title : null, time: Date.now() });
+  if (s.briefs.size > 40) s.briefs.delete(s.briefs.keys().next().value);
+  appendLog(s.p, { e: 'brief', goal: goal.slice(0, 120), kind: k, guide: !!g, quests: quests.length });
+  return {
+    brief_id: id, goal, kind: k, startingPoint: standing(ch),
+    character: {
+      is: `${ch.key}, level ${ch.level} ${ch.race || ''} ${ch.classFile ? ch.classFile.toLowerCase() : ''}, ${ch.faction || 'faction unknown'}`.replace(/ {2,}/g, ' '),
+      role: ch.role, gold: Math.floor((ch.money || 0) / 10000), hearthstone: ch.hearth || undefined,
+      flightPoints: ch.taxiIds.length || ch.taxi.length || 0, questsDone: ch.completed.size, questLog: ch.log.size,
+      professions: k === 'profession' ? undefined : (ch.skills || []).filter(x => x.max && x.max >= 75 && !/^(Defense|Unarmed|.*(Swords|Maces|Axes|Daggers|Staves|Polearms|Bows|Guns|Crossbows|Wands|Thrown|Fist Weapons))$/.test(x.name || '')).map(x => `${x.name} ${x.rank || 0}`).slice(0, 6),
+    },
+    legworkKnows: Object.keys(knows).length ? knows : 'Nothing in Legwork\'s own data matches these words. Try find with the names of the quests or items involved.',
+    answerFirst: questions(k),
+    evidence: 'Every quest in the plan carries its id from find. Every item carries its id from item_sources. Every fact that came from a web page has that page in sources. If you can\'t verify something, say so in the step\'s why and tell the player; don\'t guess.',
+    buildRules: BUILD_RULES,
+    review: REVIEW_RULES,
+    next: g ? 'Call guide with this goal first. Build a plan of your own only for what the player wants beyond it, and pass brief_id.' : 'Answer the questions with the tools named, then build with plan_from_quests and pass brief_id and sources.',
+  };
+}));
+
+// ---------- the review every AI-written plan passes before it reaches the game ----------
+const SourcesSchema = z.array(z.object({ url: z.string().optional(), what: z.string().optional() })).optional()
+  .describe('Where the steps came from: the pages you used ({ url, what }), or { what: "Legwork tools: ..." } when the tools alone gave the order.');
+const ACCEPT_HELP = 'Only after a review sent the plan back, and only when a listed problem is wrong for a reason you or the player know: the reason, in one sentence. It is kept with the plan.';
+function review(s, ch, list, { brief_id, sources, grounded, accept }) {
+  if (process.env.LEGWORK_NO_REVIEW === '1') return { ok: true };
+  const brief = brief_id ? s.briefs.get(brief_id) : null;
+  if (brief_id && !brief) throw new Error(`Unknown brief_id ${brief_id}. Call research_brief again (briefs last until the app restarts).`);
+  const src = cleanSources(sources);
+  const g = gradePlan({ list, ch, planner: s.planner, brief, sources: src, grounded });
+  const ok = !g.must.length || !!(accept && String(accept).trim().length >= 8);
+  appendLog(s.p, { e: 'review', score: g.score, must: g.must.length, should: g.should.length, brief: brief?.kind, sources: src.length, accepted: g.must.length && ok ? String(accept).slice(0, 140) : undefined, saved: ok });
+  return {
+    ok, src, brief,
+    out: {
+      score: g.score,
+      verdict: !g.must.length ? (g.should.length ? 'Saved. It would play better with the shouldFix items done.' : 'Saved. Nothing to fix.') : ok ? 'Saved as you asked, with the mustFix items left in.' : 'Not saved: fix the mustFix items and save again.',
+      mustFix: g.must.length ? g.must : undefined, shouldFix: g.should.length ? g.should : undefined,
+    },
+  };
+}
+// What the plan keeps about where it came from (shown in feedback reports).
+function withEvidence(planSrc, rv, accept) {
+  const o = { ...(planSrc || {}) };
+  if (rv.src?.length) o.sources = rv.src;
+  if (rv.brief) o.brief = rv.brief.kind;
+  if (rv.out?.mustFix && accept) o.accepted = String(accept).slice(0, 140);
+  return Object.keys(o).length ? o : undefined;
+}
+
 server.registerTool('save_plan', {
   title: 'Save plan to the game',
-  description: 'Saves a plan so it plays in game on the next Sync: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name.',
+  description: 'Saves a plan so it plays in game on the next Sync: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name. Steps you wrote are reviewed against the game\'s data first: a plan with a mustFix problem is not saved and comes back with the fix for each (see review in the result). For a plan of your own with six or more steps, call research_brief first and pass its brief_id and your sources.',
   inputSchema: {
     draft_id: z.string().optional(), goal: z.string().optional().describe('Short title shown on the bar, e.g. "Onyxia attunement"'),
     steps: z.array(StepSchema).optional(), character: z.string().optional(),
     switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it plays in Polestar).'),
+    brief_id: z.string().optional().describe('From research_brief: needed for a plan of your own with six or more steps.'),
+    sources: SourcesSchema, accept: z.string().optional().describe(ACCEPT_HELP),
   },
-}, wrap(({ draft_id, goal, steps, character, switch: sw }) => {
+}, wrap(({ draft_id, goal, steps, character, switch: sw, brief_id, sources, accept }) => {
   const s = ctx();
   const d = draft_id ? s.drafts.get(draft_id) : null;
   if (draft_id && !d) throw new Error(`Unknown draft_id ${draft_id}. Run resolve_goal again.`);
@@ -747,14 +851,22 @@ server.registerTool('save_plan', {
   const clean = list.map(cleanStep);
   list.splice(0, list.length, ...clean);
   const title = (goal || d?.goal || 'Plan').slice(0, 48);
+  // Steps an AI wrote (or a draft the review already sent back) are reviewed; Legwork's own drafts are not.
+  const rv = steps || d?.held ? review(s, ch, list, { brief_id: brief_id || d?.held?.brief_id, sources: sources || d?.held?.sources, grounded: !!d && !d.held, accept }) : { ok: true };
+  if (!rv.ok) {
+    const held = keepDraft({ goal: title, steps: list, held: { brief_id: brief_id || d?.held?.brief_id, sources: sources || d?.held?.sources } }, ch, d?.src);
+    return { saved: false, review: rv.out, warnings: check.warnings, fixedForYou: check.fixed, draft_id: held,
+      next: `Fix each mustFix item and call save_plan again with the new steps. If an item is wrong for a reason you or the player know, call save_plan with draft_id "${held}" and accept: "<the reason>".` };
+  }
   const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined };
   if (d?.src) plan.src = { goal: String(d.src.goal).slice(0, 80), kind: d.src.kind, items: d.src.items, edited: steps ? true : undefined };
+  const ev = withEvidence(plan.src, rv, accept); if (ev) plan.src = ev;
   const r = storePlan(s, charKey, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, draftSteps: d?.steps?.length, edited: !!steps });
   return {
     saved: plan.goal, character: charKey, steps: list.length, withArrows: list.filter(x => x.wp).length,
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
-    warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list),
+    warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list), review: rv.out,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: r.created ? 'Restart the game once, then the plan shows.' : `Press Sync in the Legwork window (or type /lw sync); the guide opens ${unused(s).has('Polestar') ? "on Legwork's own step card" : 'in Polestar'}.`,
   };
@@ -829,7 +941,7 @@ function buildFromList(s, ch, items) {
 
 server.registerTool('plan_from_quests', {
   title: 'Build a plan from a list of quests',
-  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player opens its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet).',
+  description: 'Builds a plan from an ordered list, so you never write quest steps by hand: each item is a quest id with what to do (pickup, do, objective n, handin, or all three), or a plain step with text. Every quest step gets its NPC or mob to target, the arrow (all spawn spots for mobs), and a check that ticks it by itself. "Fly/Hearth/Travel to <zone>", "Set your Hearthstone to <town>", "Delete <exact item name>", "Sell/Buy/Repair ..." and "Train ..." steps tick themselves too: a "Fly to" step points at the nearest flight master and ticks on take-off, a vendor or trainer step points at the nearest one and ticks when the player opens its window, and "Buy <n> <exact item name>" ticks when the items are in the bags. Use it to follow a guide (RestedXP or any other) or to put several goals in one order. Saves the plan unless save is false (then returns a draft_id). Returns warnings for steps that can\'t work (a hand-in never picked up, an NPC who won\'t talk to the player yet). The finished plan is reviewed against the game\'s data: with a mustFix problem it is not saved and comes back with the fix for each. A list that makes six or more steps needs brief_id from research_brief and your sources.',
   inputSchema: {
     goal: z.string().describe('Short title: the guide\'s name in Polestar'),
     items: z.array(z.object({
@@ -844,24 +956,30 @@ server.registerTool('plan_from_quests', {
     save: z.boolean().optional(),
     character: z.string().optional(),
     switch: z.boolean().optional().describe('false: a side plan. It waits in the plan list and does not take over a plan the player is still on. Default true (it plays in Polestar).'),
+    brief_id: z.string().optional().describe('From research_brief: needed when the list makes six or more steps.'),
+    sources: SourcesSchema, accept: z.string().optional().describe(ACCEPT_HELP),
   },
-}, wrap(({ goal, items, save, character, switch: sw }) => {
+}, wrap(({ goal, items, save, character, switch: sw, brief_id, sources, accept }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
   const { list, skipped, check } = buildFromList(s, ch, items);
   const title = String(goal).slice(0, 48);
-  if (save === false) {
-    const draft = keepDraft({ goal: title, steps: list }, ch, { goal: title, kind: 'list', items: listSource(items) });
-    return { draft_id: draft, steps: list.length, firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings };
+  const rv = review(s, ch, list, { brief_id, sources, accept });
+  const listSrc = { goal: title, kind: 'list', items: listSource(items) };
+  if (save === false || !rv.ok) {
+    // A draft the review sent back stays held: save_plan reviews it again and needs the fix or accept.
+    const draft = keepDraft({ goal: title, steps: list, held: rv.ok ? undefined : { brief_id, sources } }, ch, listSrc);
+    return { saved: rv.ok ? undefined : false, draft_id: draft, steps: list.length, firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings, review: rv.out,
+      next: rv.ok ? undefined : `Fix each mustFix item and call plan_from_quests again. If an item is wrong for a reason you or the player know, call save_plan with draft_id "${draft}" and accept: "<the reason>".` };
   }
-  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined, src: { goal: title, kind: 'list', items: listSource(items) } };
+  const plan = { id: slug(title), goal: title, created: Math.floor(Date.now() / 1000), steps: list, switch: sw === false ? false : undefined, src: withEvidence(listSrc, rv, accept) };
   const r = storePlan(s, ch.key, plan);
   appendLog(s.p, { e: 'save', plan: plan.id, goal: plan.goal, steps: list.length, fromList: items.length });
   return {
     startingPoint: standing(ch), saved: plan.goal, character: ch.key, steps: list.length,
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length, withTargets: list.filter(x => x.tg).length,
     firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings,
-    needsClick: needsClick(list),
+    needsClick: needsClick(list), review: rv.out,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: 'Press Sync in game to load it.',
   };
@@ -973,7 +1091,7 @@ server.registerTool('guide', {
   if (notAGoal(goal)) return {
     found: false, startingPoint: standing(ch), levellingGuide: true,
     oneForAll: 'Guide me builds one goal at a time (a key, an attunement, a quest chain). It doesn\'t copy levelling guides from other addons.',
-    next: 'If the player wants to follow a RestedXP (or other) guide: get its steps for their level range, then build the plan with plan_from_quests in the guide\'s order.',
+    next: 'Call research_brief with this goal (kind levelling) first. If the player wants to follow a RestedXP (or other) guide: get its steps for their level range, then build the plan with plan_from_quests in the guide\'s order, with brief_id and sources.',
   };
   const r = runGuide(goal, ch, sw);
   if (r) return { startingPoint: standing(ch), ...r, next: 'Press Sync in game to load it.' };
@@ -981,7 +1099,7 @@ server.registerTool('guide', {
   return {
     found: false, startingPoint: standing(ch),
     oneForAll: ofa ? `OneForAll ${ofa.version} has no guide for "${goal}".` : `Questie has no quest chain for "${goal}" (the player set OneForAll to Not used, so its guides aren't read).`,
-    next: 'Search the web for the steps (Wowhead or a guide site), then build the plan with plan_from_quests using quest ids from find. Tell the player where the steps came from.',
+    next: 'Call research_brief with this goal: it says what to find out and with which tool. Then build the plan with plan_from_quests using quest ids from find, passing brief_id and sources. Tell the player where the steps came from.',
     oneForAllGuides: guideList(ofa, ch, s.db).slice(0, 40),
   };
 }));
@@ -1184,6 +1302,12 @@ server.registerPrompt('gear', {
   title: 'Find my gear upgrades',
   description: 'The best upgrades I can get soon and how to get them, saved as a plan.',
 }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Find my best gear upgrades: call gear_upgrades, tell me the top five in a short list (slot, item, how to get it), then save them as a Legwork plan.' } }] }));
+
+server.registerPrompt('research', {
+  title: 'Research a bigger goal',
+  description: 'Pre-BiS gear, a reputation, a profession or several goals in one trip: researched first, then saved as a plan.',
+  argsSchema: { goal: z.string().describe('What you want, e.g. "pre-BiS for my hunter"') },
+}, ({ goal }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `I want this for my character: ${goal}. Call research_brief first and answer its questions with the tools it names (and WoW Forever pages where the tools don't know). Then build the plan with plan_from_quests, pass brief_id and your sources, fix whatever the review sends back, and tell me where the steps came from and what you couldn't verify.` } }] }));
 
 server.registerPrompt('gold', {
   title: 'Make gold',

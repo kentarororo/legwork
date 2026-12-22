@@ -160,17 +160,21 @@ function Sets.Paused()
   return out
 end
 
+-- Switches one addon off for this character and remembers it, so Resume can switch it back.
+function Sets.Pause(folder)
+  if not Sets.Switch(folder, false) then return false end
+  local list = paused()
+  for _, f in ipairs(list) do if f == folder then return true end end
+  list[#list + 1] = folder
+  return true
+end
+
 -- Switches the other dungeon map addons off for this character (and Dungeon Maps on), and remembers
 -- them so Resume can switch them back. Returns their titles; the caller reloads.
 function Sets.PauseMaps()
-  local names, list = {}, paused()
+  local names = {}
   for _, a in ipairs(Sets.MapRivals()) do
-    if Sets.Switch(a.folder, false) then
-      names[#names + 1] = a.title
-      local known = false
-      for _, f in ipairs(list) do if f == a.folder then known = true end end
-      if not known then list[#list + 1] = a.folder end
-    end
+    if Sets.Pause(a.folder) then names[#names + 1] = a.title end
   end
   if C.AddonState(Sets.MAPS) ~= "missing" and not Sets.IsOn(Sets.MAPS) then Sets.Switch(Sets.MAPS, true) end
   return names

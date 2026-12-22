@@ -460,8 +460,8 @@ do
     C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" then return true end return o[6](n) end
     S.Remember() -- the loading screen
     ns.Window.Show("sets")
-    local resume = find("Dungeon Maps has the map: 1 other map addon paused")
-    check("after the reload Sets says Dungeon Maps has the map", resume ~= nil and resume.c:GetText() == "Resume", resume and resume.c:GetText())
+    local resume = find("Paused to stop doubles: Atlas")
+    check("after the reload Sets lists what was paused", resume ~= nil and resume.c:GetText() == "Resume", resume and resume.c:GetText())
     -- One addon at a time: it waits for a loading screen, no reload by itself.
     local bag = find("Bagnon")
     check("addon titles are shown without colour codes", bag ~= nil and bag.b:GetText() == "Bagnon")
@@ -1052,7 +1052,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -1633,6 +1633,149 @@ do
   -- The lint covers the helpers too, and none of them reaches for a call that plays the game.
   local src = io.open("../addon/Legwork/Helpers.lua"):read("*a")
   check("helpers never roll, loot, cast or move", not src:find("RollOnLoot", 1, true) and not src:find("LootSlot%(") and not src:find("ConfirmLootRoll", 1, true) and not src:find("AcceptResurrect", 1, true))
+end
+
+-- 45e. Overlaps (0.22.0): a helper steps aside when another addon does the same job, and the Sets tab
+-- lists jobs done twice with a click to pause an extra one.
+do
+  local lines
+  local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
+  local function has(t) for _, l in ipairs(lines) do if l:find(t, 1, true) then return true end end return false end
+  -- The player's other addons: { folder, title, notes }.
+  local function game(list, over, inbox)
+    USED, REPAIRS, QUESTS = {}, {}, {}
+    local on = { Legwork = true }
+    for _, a in ipairs(list) do on[a[1]] = true end
+    local st = char(over)
+    st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" }
+    for _, a in ipairs(list) do st.addons[a[1]] = "loaded" end
+    MOCK = st
+    local ns = boot(st, inbox, {})
+    local all = { { "Legwork", "Legwork", "" } }
+    for _, a in ipairs(list) do all[#all + 1] = a end
+    local base = C_AddOns.GetAddOnInfo
+    C_AddOns.GetNumAddOns = function() return #all end
+    C_AddOns.GetAddOnInfo = function(n)
+      for i, a in ipairs(all) do if n == i or n == a[1] then return a[1], a[2], a[3] or "", true, nil end end
+      return base(n)
+    end
+    local baseMeta = C_AddOns.GetAddOnMetadata
+    C_AddOns.GetAddOnMetadata = function(n, f)
+      if f == "Notes" then for _, a in ipairs(all) do if a[1] == n then return a[3] end end return nil end
+      return baseMeta(n, f)
+    end
+    C_AddOns.GetAddOnEnableState = function(n) return on[n] and 2 or 0 end
+    C_AddOns.EnableAddOn = function(n) on[n] = true end
+    C_AddOns.DisableAddOn = function(n) on[n] = false end
+    capture()
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    USED, REPAIRS, QUESTS = {}, {}, {}
+    return ns, st, on
+  end
+  local function settingRow(ns, key)
+    ns.Window.Show("settings")
+    for _ = 1, 12 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, 1) end
+    for _ = 1, 8 do
+      for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.setting == key then return r end end
+      LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1)
+    end
+  end
+  local JUNK = { [111] = { q = 0, price = 10 } }
+  local BAGS = { { 6948, 1, 1 }, { 111, 5, 0 } }
+
+  -- Nothing else loaded: nothing steps aside, nothing is listed.
+  local ns = game({}, { bags = BAGS, items = JUNK })
+  check("alone, no helper steps aside", ns.Overlap.Rival("selljunk") == nil and ns.Overlap.Rival("flighttime") == nil and #ns.Overlap.List() == 0)
+  print = say
+
+  -- Leatrix Plus with its own selling and flight times on, its repairing off.
+  LeaPlusDB = { AutoSellJunk = "On", AutoRepairGear = "Off", ShowFlightTimes = "On", AutomateQuests = "Off" }
+  local st, on
+  ns, st, on = game({ { "Leatrix_Plus", "Leatrix Plus", "curseforge.com/wow/addons/leatrix-plus" } }, { bags = BAGS, items = JUNK, repair = { 2550 } })
+  local Set, O, H = ns.Settings, ns.Overlap, ns.Helpers
+  check("Leatrix Plus sells junk: Legwork's switch would step aside", O.Rival("selljunk") == "Leatrix Plus")
+  check("its repairing is off there: Legwork's is free to run", O.Rival("repair") == nil and O.Rival("autoquest") == nil)
+  check("its flight times are on: Legwork's flight line steps aside", O.Rival("flighttime") == "Leatrix Plus" and not H.Active("flighttime"))
+  check("one addon and a paused helper is no overlap", #O.List() == 0)
+  Set.Toggle("selljunk", true); Set.Toggle("repair", true)
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS(); ns.fire("MERCHANT_CLOSED")
+  check("at a vendor Legwork repairs but leaves the selling to Leatrix Plus", #USED == 0 and #REPAIRS == 1 and not has("sold"), #USED .. " " .. #REPAIRS)
+  local row = settingRow(ns, "selljunk")
+  check("Settings says who does it", row ~= nil and row.c:GetText():find("Paused", 1, true) ~= nil and row.b:GetText():find("(Leatrix Plus does it)", 1, true) ~= nil, row and row.b:GetText())
+  capture(); row._scripts.OnClick(row)
+  check("a click runs Legwork's anyway", Set.Forced("selljunk") and H.Active("selljunk") and has("next to Leatrix Plus"))
+  row = settingRow(ns, "selljunk")
+  check("and the line says so", row.c:GetText():find("On anyway", 1, true) ~= nil, row.c:GetText())
+  local both = O.List()
+  check("running both is listed as an overlap", #both == 1 and both[1].legwork == true and O.Line(both[1]) == "2 addons sell grey items: Legwork, Leatrix Plus", both[1] and O.Line(both[1]))
+  ns.Window.Show("sets")
+  local same
+  for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.overlap == "sell" then same = r end end
+  check("the Sets tab won't switch a big addon off for one option", same ~= nil and same.c:GetText() == "" and rawget(same, "onClick") == nil and same.tipLines[2][1]:find("Legwork won't switch a whole one off", 1, true) ~= nil, same and same.c:GetText())
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS(); ns.fire("MERCHANT_CLOSED")
+  check("forced on, Legwork sells too", #USED == 1)
+  row = settingRow(ns, "selljunk"); row._scripts.OnClick(row)
+  check("the next click switches it off", not Set.On("selljunk") and not Set.Forced("selljunk"))
+  row = settingRow(ns, "selljunk"); capture(); row._scripts.OnClick(row)
+  check("switching it on again says it's paused", Set.On("selljunk") and not H.Active("selljunk") and has("Leatrix Plus already does this"))
+  LeaPlusDB.AutoSellJunk = "Off"
+  check("Leatrix's option switched off there: Legwork's runs again", H.Active("selljunk"))
+  Set.Toggle("yield", false)
+  LeaPlusDB.AutoSellJunk = "On"
+  check("Step aside switched off: helpers run whatever is loaded", H.Active("selljunk") and O.Rival("flighttime") == nil and #O.List() == 0)
+  print = say
+
+  -- Three flight timers: said once at login, listed on Sets, pruned one click at a time.
+  LeaPlusDB = { ShowFlightTimes = "On" }
+  ns, st, on = game({
+    { "Leatrix_Plus", "Leatrix Plus", "curseforge.com/wow/addons/leatrix-plus" },
+    { "ForeverFlightTime", "Forever Flight Times", "Records flight time from source to destination" },
+    { "FlightClock", "|cff00ccffFlight Clock|r", "Flight timer for WoW: Forever, with a landing countdown" },
+    { "AutoForever", "Auto Forever", "Auto Quest Accept/Hand in, Repair, And Vendor Grays" },
+    { "BigWigs", "BigWigs", "Boss encounter warnings" }, { "DBM-Core", "Deadly Boss Mods", "" },
+    { "Questie", "Questie", "A standalone Classic QuestHelper" }, { "Auctionator", "Auctionator", "Auction house scanning and posting" } })
+  Set, O, H = ns.Settings, ns.Overlap, ns.Helpers
+  local list = O.List()
+  local byKey = {}
+  for _, e in ipairs(list) do byKey[e.kind.key] = e end
+  check("three addons showing flight times are found", byKey.flight ~= nil and O.Line(byKey.flight) == "3 addons show flight times: Flight Clock, Forever Flight Times, Leatrix Plus", byKey.flight and O.Line(byKey.flight))
+  check("two boss mods are found", byKey.boss ~= nil and O.Line(byKey.boss) == "2 addons give boss warnings: BigWigs, Deadly Boss Mods")
+  check("one addon doing a job, and addons that do none, are not listed", byKey.sell == nil and byKey.quests == nil and #list == 2, #list)
+  check("an addon is read from what it says about itself", O.Rival("autoquest") == "Auto Forever" and O.Rival("selljunk") == "Auto Forever" and O.Rival("repair") == "Auto Forever")
+  check("login says each overlap once", has("3 addons show flight times: Flight Clock, Forever Flight Times, Leatrix Plus. The Sets tab") and has("2 addons give boss warnings"), table.concat(lines, " | "))
+  capture(); check("and not again while nothing changed", O.Announce() == 0 and #lines == 0)
+  capture(); ns.CheckDeps(true)
+  check("/lw check lists overlaps and paused helpers", has("3 addons show flight times") and has("Legwork's switch to show flight times is paused: Flight Clock does it."), table.concat(lines, " | "))
+  ns.Window.Show("sets")
+  local function sameRow(key) for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.overlap == key then return r end end end
+  local fr = sameRow("flight")
+  check("Sets offers to pause an extra flight timer", fr ~= nil and fr.b:GetText():find("3 addons show flight times.|r Pause Forever Flight Times?", 1, true) ~= nil and fr.c:GetText():find("Pause", 1, true) ~= nil, fr and fr.b:GetText())
+  local r0 = RELOADS
+  capture(); fr._scripts.OnClick(fr)
+  check("a click switches it off for this character, with no reload by itself", on.ForeverFlightTime == false and RELOADS == r0 and has("Forever Flight Times is switched off"))
+  check("and remembers it for Resume", LegworkDB.pausedMaps[KEY][1] == "ForeverFlightTime")
+  fr = sameRow("flight")
+  check("then offers the next one", fr ~= nil and fr.b:GetText():find("2 addons show flight times.|r Pause Flight Clock?", 1, true) ~= nil and fr.tipLines[2][1]:find("Flight Clock, Leatrix Plus", 1, true) ~= nil, fr and fr.b:GetText())
+  fr._scripts.OnClick(fr)
+  check("down to one, the line is gone", sameRow("flight") == nil and on.FlightClock == false and on.Leatrix_Plus == true)
+  check("Legwork's own flight line stays aside for the one that's left", O.Rival("flighttime") == "Leatrix Plus")
+  local br = sameRow("boss")
+  check("boss mods get the same offer", br ~= nil and br.b:GetText():find("Pause Deadly Boss Mods?", 1, true) ~= nil, br and br.b:GetText())
+  print = say
+
+  -- Addons Legwork comes with are never the one it offers to pause.
+  ns = game({ { "Polestar", "Polestar", "Guides" }, { "RXPGuides", "RestedXP Guides", "Leveling guides" }, { "TomTom", "TomTom", "A waypoint arrow" },
+    { "FlightMapPlus", "Flight Map Plus", "Shows all flight paths on a bigger flight map" }, { "TaxiLines", "Taxi Lines", "Draws your known flight paths" } })
+  O = ns.Overlap
+  local g2
+  for _, e in ipairs(O.List()) do if e.kind.key == "guides" then g2 = e end end
+  check("two guide addons are found, Polestar first", g2 ~= nil and O.Line(g2) == "2 addons show a step-by-step guide: Polestar, RestedXP Guides", g2 and O.Line(g2))
+  check("the extra one is RestedXP, never Polestar", g2 ~= nil and O.Extra(g2) ~= nil and O.Extra(g2).folder == "RXPGuides")
+  local fm
+  for _, e in ipairs(O.List()) do if e.kind.key == "flightmap" then fm = e end end
+  check("two flight map addons are found by what they say", fm ~= nil and #O.Names(fm) == 2, fm and O.Line(fm))
+  print = say
+  LeaPlusDB = nil
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy

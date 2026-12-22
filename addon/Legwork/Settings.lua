@@ -14,6 +14,7 @@ Set.LIST = {
   { key = "autoquest", off = true, label = "Accept and hand in my guide's quests", help = "At a quest giver, Legwork accepts and hands in the quests of the guide you're playing, and no others. A reward with a choice is always left for you to pick. Hold Shift while you talk to read the quest yourself." },
   { key = "flighttime", label = "Say how long a flight takes",          help = "When you take off, one chat line says how long the flight took last time. Nothing is said for a route you haven't flown yet. Needs Learn flight paths and times." },
   { key = "wanted",   label = "Tell me when loot is on my gear list",   help = "When an item from the Gear upgrades list your AI made drops or comes up for a roll, one chat line says so. Legwork never rolls for you." },
+  { key = "yield",    label = "Step aside when another addon does the same", help = "If another addon you have already does one of these jobs (Leatrix Plus selling your grey items, a flight timer addon), Legwork's own helper pauses so nothing happens twice, and the Sets tab lists jobs that two or more of your addons do, with a click to pause an extra one. Off: Legwork's helpers run whatever else is loaded, and overlaps aren't listed." },
   { key = "travel",   head = "HOW LEGWORK WORKS",   label = "Flights and Hearthstone in plans",   help = "Plans include flight, Hearthstone and boat steps when they're quicker. Off: plans only list where to go." },
   { key = "flights",  label = "Learn flight paths and times",       help = "Records the flight map and how long your flights take, for better travel steps." },
   { key = "lookup",   label = "Look up item stats for gear",        help = "Looks up the stats of items in your gear list, a few at a time, so upgrades are exact." },
@@ -46,6 +47,14 @@ function Set.On(key)
   local v = db()[key]
   if v == nil then return not OFF[key] end
   return v ~= false
+end
+
+-- A helper told to carry on even though another addon does the same job ("On anyway").
+function Set.Forced(key) return db()[key] == "force" end
+function Set.Force(key)
+  db()[key] = "force"
+  if Set.OnChange then Set.OnChange(key, true) end
+  return true
 end
 
 function Set.Toggle(key, value)
