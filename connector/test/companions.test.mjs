@@ -80,7 +80,9 @@ test('An addon the player set to Not used in game is neither installed nor updat
   assert.ok(r.Map.off && r.Map.notUsed); assert.ok(!fs.existsSync(path.join(addons, 'MapAddon')));
   assert.equal(companionNote(r), undefined, 'and nothing is said about a restart');
   // Legwork's own older copy isn't updated either while it's Not used; back in use, it is.
-  await installCompanions(addons, { manifest: entry(addon('1.2.0'), '1.2.0'), env, fetchFn: serve(addon('1.2.0')) });
+  const old = addon('1.2.0'); // built once: two zips of the same files can differ by their timestamps
+  const first = await installCompanions(addons, { manifest: entry(old, '1.2.0'), env, fetchFn: serve(old) });
+  assert.equal(first.Map.installed, '1.2.0', JSON.stringify(first));
   const held = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, skip: ['MapAddon'], fetchFn: async () => { throw new Error('no download expected'); } });
   assert.ok(held.Map.notUsed); assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.2\.0/);
   const back = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, fetchFn: serve(z) });
