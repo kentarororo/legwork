@@ -339,6 +339,27 @@ function P.StepQuest(step)
   if t.t == "quest_ready" or t.t == "quest_accepted" or t.t == "quest_done" then return t.id end
 end
 
+-- The quests a plan is about, as two sets of quest ids: the ones to pick up and the ones to hand in,
+-- from the steps you haven't skipped. For the helper that accepts and hands in the guide's own quests.
+function P.GuideQuests(plan)
+  local accept, handIn = {}, {}
+  if not plan then return accept, handIn end
+  local pr = progress(plan)
+  local function add(t)
+    if type(t) ~= "table" then return end
+    if t.t == "all" then
+      for _, sub in ipairs(t.of or {}) do add(sub) end
+    elseif type(t.id) == "number" then
+      if t.t == "quest_accepted" or t.t == "quest_ready" or t.t == "quest_done" then accept[t.id] = true end
+      if t.t == "quest_done" then handIn[t.id] = true end
+    end
+  end
+  for _, step in ipairs(plan.steps or {}) do
+    if not pr.skipped[step.id] then add(step.done) end
+  end
+  return accept, handIn
+end
+
 -- Does a step need other players? Returns true and where: a dungeon's name ("Scholomance"), or the
 -- step's leg for a group quest. Dungeon steps carry inst (boss kills, "enter" steps, drops in there).
 function P.StepGroup(step)

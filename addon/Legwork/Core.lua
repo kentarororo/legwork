@@ -264,6 +264,10 @@ function ns.AutoLog()
   end
 end
 
+-- Events only the quiet helpers listen to (Helpers.lua): they never refresh the guide.
+local HELPER_EVENT = {}
+for _, e in ipairs(ns.Helpers and ns.Helpers.EVENTS or {}) do HELPER_EVENT[e] = true end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
@@ -289,6 +293,10 @@ f:SetScript("OnEvent", function(self, event, ...)
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
       print("|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw.")
+    end
+    if not LegworkDB.ui.toldHelpers then -- once: the helpers exist, and the ones that act start off
+      LegworkDB.ui.toldHelpers = true
+      print("|cffffd14dLegwork:|r new on the Settings tab (/lw settings): quiet helpers that sell grey items, repair, and accept and hand in your guide's quests. They're off until you turn them on.")
     end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
@@ -339,6 +347,7 @@ f:SetScript("OnEvent", function(self, event, ...)
                          "MERCHANT_SHOW", "TRAINER_SHOW" }) do
       pcall(self.RegisterEvent, self, e)
     end
+    for _, e in ipairs(ns.Helpers and ns.Helpers.EVENTS or {}) do pcall(self.RegisterEvent, self, e) end
   elseif event == "PLAYER_LOGOUT" then
     pcall(S.Take)
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -346,6 +355,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     ns.WatchBosses(self); ns.AutoLog()
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
+    if ns.Helpers then ns.Helpers.On(event) end
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
     R.OnTradeSkill()
   elseif event == "ENCOUNTER_END" then
@@ -371,6 +381,9 @@ f:SetScript("OnEvent", function(self, event, ...)
     C_Timer.After(1, function() UI.Refresh() end)
   elseif event == "MERCHANT_SHOW" then
     ns.Visited("merchant", ns.NpcGUID()) -- a sell, buy or repair stop
+    if ns.Helpers then ns.Helpers.On(event) end
+  elseif HELPER_EVENT[event] then
+    ns.Helpers.On(event, ...)
   elseif event == "TRAINER_SHOW" then
     ns.Visited("trainer", ns.NpcGUID())
   elseif event == "HEARTHSTONE_BOUND" then

@@ -587,6 +587,7 @@ function DRAW.settings()
     onClick = function() Set.NextRole(); Win.Refresh() end,
     tip = { "Role", { "Used for gear upgrades and rotation reviews. Auto goes by your class and talents.", 1, 1, 1 } } }
   for _, s in ipairs(Set.LIST) do
+    if s.head then list[#list + 1] = { wide = true, b = "|cffffd14d" .. s.head .. "|r", c = "" } end
     local on = Set.On(s.key)
     list[#list + 1] = { wide = true, b = s.label, c = on and "|cff7fd47fOn|r" or "|cff888888Off|r",
       onClick = function() Set.Toggle(s.key); Win.Refresh() end,

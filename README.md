@@ -28,7 +28,7 @@ Legwork is a fan project. It is not made or endorsed by Blizzard Entertainment, 
 
 > **Privacy.** Legwork sends nothing anywhere by itself. But when your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. The only thing Legwork fetches is its own version number from GitHub, once a day.
 
-> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. The game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
+> **Blizzard's rules and your risk.** Legwork never plays for you: it doesn't move your character, cast, or pick targets in combat, and it never deletes items. Its quiet helpers (selling grey items to a vendor, repairing, accepting and handing in your guide's quests) do nothing until you switch them on. The game only reloads when you click Sync. The connector reads the files the game writes (your saved snapshot) and writes one addon file for your plans, the same way other companion apps work. Blizzard hasn't reviewed Legwork, so use it at your own risk.
 
 ![How it works](docs/img/how.png)
 
@@ -293,9 +293,23 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 - **Addon updates come with the connector:** the connector installs the addon that matches it into your AddOns folder when it starts (it never touches `Legwork_Inbox`, where your plans live). Quit and start the game once afterwards; the Legwork window says "Legwork updated: quit and restart the game" until you do. If you installed Legwork through CurseForge, Wago or WoWInterface, the connector leaves the addon folder to that app. Set `LEGWORK_NO_ADDON_INSTALL` to turn this off.
 - **Mismatched versions:** if the addon and the connector still differ, Legwork says so in game and in the doctor.
 
+### Quiet helpers
+
+Small chores that the big quality-of-life addons made popular, written from scratch for Legwork. Each is one switch at the top of the Settings tab, says what it did in one chat line at most, and opens no window.
+
+| Helper | What it does | Starts |
+| --- | --- | --- |
+| Sell grey items at vendors | Sells the grey items in your bags when you open a vendor, and says what you got. Only grey items, only to a vendor. | Off |
+| Repair at vendors | Repairs with your own coin (never the guild bank's) and says what it cost. | Off |
+| Accept and hand in my guide's quests | At a quest giver, accepts and hands in the quests of the guide you're playing, and no others. A reward with a choice is always yours to pick. | Off |
+| Say how long a flight takes | One line when you take off, from the time your own last flight on that route took. | On |
+| Tell me when loot is on my gear list | One line when an item from your Gear upgrades list drops or comes up for a roll. Legwork never rolls for you. | On |
+
+Hold **Shift** while you open a vendor or talk to a quest giver to skip the helper that once. None of them moves your character, casts, picks a target or deletes anything.
+
 ### Settings
 
-Every feature can be switched off on the Settings tab: flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps and LFG Forever for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the quiet helpers above, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps and LFG Forever for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -329,7 +343,7 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 
 | Folder | What it is |
 | --- | --- |
-| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording |
+| `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`) |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
@@ -375,6 +389,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.21.0** (22 Dec 2026): **quiet helpers** on the Settings tab, each one switch and one chat line, no windows: sell grey items at vendors, repair at vendors, and accept and hand in the quests of the guide you're playing (these three start off; hold Shift to skip one once; a reward with a choice is always left to you), plus a line that says how long a flight takes and a line when loot is on your Gear upgrades list (these two start on). All of it is Legwork's own code: nothing was copied from another addon.
 - **0.20.0** (22 Dec 2026): any addon can be set to **Not used** from inside Legwork (right-click its tile on Home, or Settings): its tile goes, Legwork stops asking for it, and the connector neither installs it nor builds from it. With Polestar not used, guides show on Legwork's own step card and arrow, and the Guides tab lists the steps. With OneForAll not used, Guide me builds from Questie alone. New **Find a group** button on guide steps that need a dungeon or a group: it opens LFG Forever and names the dungeon.
 - **0.19.0** (22 Dec 2026): LFG Forever by Artefius, the dungeon and raid group finder, comes with Legwork too (the connector installs the author's own 4.0.0 release if you don't have it, with his permission) and has a tile on Home.
 - **0.18.0** (22 Dec 2026): Dungeon Maps Navigation by Stiven_RS comes with Legwork (the connector installs the authors' own release if you don't have it, with their permission) and has a tile on Home. A new Sets tab: switch any addon on or off, save what's on as a named set, switch sets with one loading screen, and let Dungeon Maps take over from other dungeon map addons with one click. Guides an AI writes as plain sentences ("Accept X", "Kill 8 Y", "Turn in X") now get their quest's own check, NPC and arrow, so they move on step by step by themselves; steps that would still need a click are returned to the AI with how to fix them.

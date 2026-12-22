@@ -137,6 +137,49 @@ function C.PickUpItem(id)
   return false
 end
 
+-- What a vendor pays for one of an item, in copper (nil when the game doesn't know the item yet).
+function C.SellPrice(id)
+  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not info then return nil end
+  local ok, _, _, quality, _, _, _, _, _, _, _, price = pcall(info, id)
+  if ok then return price, quality end
+end
+
+-- Grey items in the bags that a vendor buys: { { bag, slot, id, count, price } }, price for the stack.
+function C.JunkSlots()
+  local out = {}
+  for bag = 0, 4 do
+    for slot = 1, numSlots(bag) do
+      local id, count, quality, locked, noValue
+      if C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if info then id, count, quality, locked, noValue = info.itemID, info.stackCount or 1, info.quality, info.isLocked, info.hasNoValue end
+      elseif GetContainerItemInfo then
+        local _, n, lock, q, _, _, _, _, none, itemID = GetContainerItemInfo(bag, slot)
+        id, count, quality, locked, noValue = itemID, n or 1, q, lock, none
+      end
+      if id and not locked and not noValue then
+        local price, q = C.SellPrice(id)
+        if quality == nil or quality < 0 then quality = q end
+        if quality == 0 and price and price > 0 then
+          out[#out + 1] = { bag = bag, slot = slot, id = id, count = count, price = price * count }
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- Which item sits in a bag slot right now.
+function C.SlotItem(bag, slot) return (slotItem(bag, slot)) end
+
+-- "Uses" a bag slot. With a vendor's window open the game sells the item; Legwork only calls this there.
+function C.UseBagSlot(bag, slot)
+  local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+  if use then use(bag, slot); return true end
+  return false
+end
+
 -- Counts every item in the given bags: { [itemID] = count }
 function C.ScanBags(bags)
   local counts = {}

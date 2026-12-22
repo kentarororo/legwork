@@ -143,7 +143,10 @@ local flying
 function S.FlightStart(slot)
   if ns.Settings and not ns.Settings.On("flights") then return end
   local to = slotToId[slot]
-  if hereNode and to and hereNode ~= to then flying = { from = hereNode, to = to, t = GetTime() } end
+  if hereNode and to and hereNode ~= to then
+    flying = { from = hereNode, to = to, t = GetTime() }
+    if ns.Helpers then pcall(ns.Helpers.Flight, hereNode, to) end
+  end
 end
 function S.FlightEnd()
   if not flying then return end

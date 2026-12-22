@@ -46,8 +46,11 @@ C_QuestLog = {
 }
 C_Container = {
   GetContainerNumSlots = function(b) return b == 0 and #STATE.bags or 0 end,
-  GetContainerItemInfo = function(b, s) local it = STATE.bags[s]; if it then return { itemID = it[1], stackCount = it[2] } end end,
+  -- a bag entry is { itemId, count, quality }; quality 0 is grey
+  GetContainerItemInfo = function(b, s) local it = STATE.bags[s]; if it then return { itemID = it[1], stackCount = it[2], quality = it[3], isLocked = it.locked, hasNoValue = it.noValue } end end,
+  UseContainerItem = function(b, s) local it = STATE.bags[s]; if STATE.onUse then STATE.onUse(b, s) end; USED[#USED + 1] = it and it[1] or false end,
 }
+USED = {}
 function GetNumFactions() return 0 end
 -- Professions the modern way (Forever's Classic skill globals return nothing).
 function GetProfessions() return 1 end
@@ -109,7 +112,7 @@ function GetInventoryItemLink(_, slot) local id = (STATE.gear or {})[slot]; retu
 function GetItemInfo(x)
   local id = idOf(x); local it = (STATE.items or {})[id]
   if not it then return nil end
-  return it.name or "Item", "|Hitem:" .. id .. "::|h", 2, it.il, it.req, "Armor", "Leather", 1, it.loc, 0, 0, it.cls, it.sub
+  return it.name or "Item", "|Hitem:" .. id .. "::|h", it.q or 2, it.il, it.req, "Armor", "Leather", 1, it.loc, 0, it.price or 0, it.cls, it.sub
 end
 function GetItemStats(link) local it = (STATE.items or {})[idOf(link)]; return it and it.stats or {} end
 REQUESTED = {}
@@ -141,3 +144,24 @@ CVARS = {}
 function GetCVar(k) return CVARS[k] end
 function SetCVar(k, v) CVARS[k] = tostring(v) end
 function GetFactionInfoByID(id) local v = (STATE.reps or {})[id]; if v then return "Faction " .. id, "", 4, -3000, 3000, v end end
+
+-- 0.21.0: the quiet helpers. STATE.repair = { cost, can }, STATE.quest = { id, choices, completable, auto },
+-- STATE.gossip = { active = { { questID, isComplete } }, available = { { questID } } }, STATE.rolls = { [rollId] = itemId }
+REPAIRS, QUESTS = {}, {}
+function CanMerchantRepair() return STATE.repair ~= nil end
+function GetRepairAllCost() local r = STATE.repair or {}; return r[1] or 0, r[2] ~= false and (r[1] or 0) > 0 end
+function RepairAllItems(guild) REPAIRS[#REPAIRS + 1] = guild and "guild" or "own" end
+function GetQuestID() return STATE.quest and STATE.quest.id or 0 end
+function QuestGetAutoAccept() return STATE.quest and STATE.quest.auto or false end
+function AcceptQuest() QUESTS[#QUESTS + 1] = "accept " .. GetQuestID() end
+function IsQuestCompletable() return STATE.quest and STATE.quest.completable ~= false end
+function CompleteQuest() QUESTS[#QUESTS + 1] = "complete " .. GetQuestID() end
+function GetNumQuestChoices() return STATE.quest and STATE.quest.choices or 0 end
+function GetQuestReward(n) QUESTS[#QUESTS + 1] = "reward " .. GetQuestID() .. " " .. tostring(n) end
+C_GossipInfo = {
+  GetActiveQuests = function() return STATE.gossip and STATE.gossip.active or {} end,
+  GetAvailableQuests = function() return STATE.gossip and STATE.gossip.available or {} end,
+  SelectActiveQuest = function(id) QUESTS[#QUESTS + 1] = "pick " .. id end,
+  SelectAvailableQuest = function(id) QUESTS[#QUESTS + 1] = "offer " .. id end,
+}
+function GetLootRollItemLink(roll) local id = (STATE.rolls or {})[roll]; return id and ("|Hitem:" .. id .. "::|h[Roll item]|h") or nil end

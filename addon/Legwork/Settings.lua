@@ -1,5 +1,5 @@
 -- Legwork: feature switches, set in the Legwork window (Settings tab). Everything is on unless the
--- player turns it off, except the few marked off = true. Stored account-wide in LegworkDB.settings; the connector reads some of them
+-- player turns it off, except the few marked off = true (the helpers that act for the player). Stored account-wide in LegworkDB.settings; the connector reads some of them
 -- too (travel steps, and the role used for gear).
 local ADDON, ns = ...
 local C = ns.C
@@ -8,7 +8,13 @@ ns.Settings = Set
 
 -- In the order the Settings tab lists them.
 Set.LIST = {
-  { key = "travel",   label = "Flights and Hearthstone in plans",   help = "Plans include flight, Hearthstone and boat steps when they're quicker. Off: plans only list where to go." },
+  { key = "selljunk", off = true, head = "QUIET HELPERS: small chores, one chat line each, no windows. Hold Shift to skip one once.",
+    label = "Sell grey items at vendors", help = "When you open a vendor, Legwork sells the grey items in your bags and says what you got for them. Only grey items, and only to a vendor: nothing is ever deleted. Hold Shift while you open the vendor to skip it." },
+  { key = "repair",   off = true, label = "Repair at vendors",                  help = "When you open a vendor who repairs, Legwork repairs your gear with your own coin (never the guild bank's) and says what it cost. Hold Shift while you open the vendor to skip it." },
+  { key = "autoquest", off = true, label = "Accept and hand in my guide's quests", help = "At a quest giver, Legwork accepts and hands in the quests of the guide you're playing, and no others. A reward with a choice is always left for you to pick. Hold Shift while you talk to read the quest yourself." },
+  { key = "flighttime", label = "Say how long a flight takes",          help = "When you take off, one chat line says how long the flight took last time. Nothing is said for a route you haven't flown yet. Needs Learn flight paths and times." },
+  { key = "wanted",   label = "Tell me when loot is on my gear list",   help = "When an item from the Gear upgrades list your AI made drops or comes up for a roll, one chat line says so. Legwork never rolls for you." },
+  { key = "travel",   head = "HOW LEGWORK WORKS",   label = "Flights and Hearthstone in plans",   help = "Plans include flight, Hearthstone and boat steps when they're quicker. Off: plans only list where to go." },
   { key = "flights",  label = "Learn flight paths and times",       help = "Records the flight map and how long your flights take, for better travel steps." },
   { key = "lookup",   label = "Look up item stats for gear",        help = "Looks up the stats of items in your gear list, a few at a time, so upgrades are exact." },
   { key = "loot",     label = "Record what mobs drop",              help = "Counts kills, loot and coin per mob and gathering per zone, for farming and gold plans." },

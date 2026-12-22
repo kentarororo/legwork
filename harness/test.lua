@@ -556,10 +556,16 @@ do
     C_AddOns.IsAddOnLoaded, C_AddOns.GetAddOnMetadata = oldLoaded2, oldMeta2
   end
   ns.Window.Show("settings")
+  check("Settings opens on the quiet helpers", rows[2].b:GetText():find("QUIET HELPERS", 1, true) ~= nil and rows[3].b:GetText() == "Sell grey items at vendors" and rows[3].c:GetText():find("Off", 1, true) ~= nil, rows[2].b:GetText())
   local logRow
-  for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
+  for _ = 1, 4 do
+    for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
+    if logRow then break end
+    LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1)
+  end
   logRow._scripts.OnClick(logRow)
   check("settings row toggles", LegworkDB.settings.journal == false)
+  for _ = 1, 4 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, 1) end
   rows[1]._scripts.OnClick(rows[1])
   check("role cycles", LegworkDB.settings.roles[KEY] == "tank", LegworkDB.settings.roles[KEY])
   SlashCmdList.LEGWORK("menu")
@@ -1046,7 +1052,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -1386,7 +1392,7 @@ do
   st.addons.Polestar = "loaded"
   -- Settings lists every partner addon; a click brings Polestar back.
   ns.Window.Show("settings")
-  for _ = 1, 6 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1) end
+  for _ = 1, 12 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1) end
   local row = rowFor(ns, "Polestar")
   check("Settings shows Polestar as Not used", row ~= nil and row.c:GetText():find("Not used", 1, true) ~= nil, row and row.c:GetText())
   check("Questie can only be hidden", rowFor(ns, "Questie") ~= nil and rowFor(ns, "Questie").c:GetText():find("Shown", 1, true) ~= nil)
@@ -1424,6 +1430,209 @@ do
   ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("Not used at login: no guide is registered with Polestar", next(Polestar.guides) == nil and Polestar.shown == nil)
   check("the new plan is on Legwork's card", LegworkCard:IsShown() and LegworkCard.goal:GetText() == "Felwood" and LegworkCard.step:GetText() == "Fly to Felwood", tostring(LegworkCard.step:GetText()))
+end
+
+-- 45d. Quiet helpers (0.21.0): switches on the Settings tab, one chat line each, no windows.
+do
+  local lines
+  local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
+  local function has(t) for _, l in ipairs(lines) do if l:find(t, 1, true) then return true end end return false end
+  local function fresh(over, inbox)
+    USED, REPAIRS, QUESTS = {}, {}, {}
+    local st = char(over)
+    local ns = boot(st, inbox, {})
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    USED, REPAIRS, QUESTS = {}, {}, {}
+    return ns, st
+  end
+  local JUNK = { [111] = { q = 0, price = 10 }, [112] = { q = 0, price = 250 }, [113] = { q = 2, price = 9999 }, [114] = { q = 0, price = 0 } }
+  local BAGS = { { 6948, 1, 1 }, { 111, 5, 0 }, { 112, 1, 0 }, { 113, 1, 2 }, { 114, 1, 0, noValue = true } }
+
+  -- The ones that act start off; the ones that only say something start on.
+  local ns, st = fresh({ bags = BAGS, items = JUNK, repair = { 2550 } })
+  local Set, H = ns.Settings, ns.Helpers
+  check("helpers that act start off", not Set.On("selljunk") and not Set.On("repair") and not Set.On("autoquest"))
+  check("helpers that only say something start on", Set.On("flighttime") and Set.On("wanted"))
+  local told = 0
+  for _, l in ipairs(PRINTED) do if l:find("quiet helpers that sell grey items", 1, true) then told = told + 1 end end
+  check("login says once that the helpers exist", told == 1 and LegworkDB.ui.toldHelpers == true, told)
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("switched off: a vendor visit sells and repairs nothing", #USED == 0 and #REPAIRS == 0 and #lines == 0, #USED .. " " .. #REPAIRS)
+  ns.fire("MERCHANT_CLOSED")
+
+  -- Sell grey items: only grey, only what a vendor pays for.
+  Set.Toggle("selljunk", true)
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("sells the grey items and nothing else", #USED == 2 and USED[1] == 111 and USED[2] == 112, table.concat(USED, ","))
+  check("one line says what they fetched", #lines == 1 and has("sold 2 grey items for 3s."), table.concat(lines, " | "))
+  ns.fire("MERCHANT_CLOSED")
+  USED = {}; SHIFT = true
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("holding Shift skips it once", #USED == 0 and #lines == 0)
+  SHIFT = false; ns.fire("MERCHANT_CLOSED")
+  -- With the vendor's window closed the same call would use the item: never sold then.
+  USED = {}
+  check("nothing is sold without a vendor open", H.SellJunk() == 0 and #USED == 0)
+
+  -- A full bag goes a few at a time, and stops when the vendor closes.
+  local many = {}
+  for i = 1, 20 do many[i] = { 111, 1, 0 } end
+  st.bags = many
+  USED = {}; capture(); ns.fire("MERCHANT_SHOW")
+  check("a long list sells a few at a time", #USED == 8, #USED)
+  RUN_TIMERS()
+  check("and then the rest", #USED == 20 and has("sold 20 grey items for 2s."), #USED .. " " .. table.concat(lines, " | "))
+  ns.fire("MERCHANT_CLOSED")
+  USED = {}; capture(); ns.fire("MERCHANT_SHOW"); ns.fire("MERCHANT_CLOSED"); RUN_TIMERS()
+  check("closing the vendor stops the selling", #USED == 8 and has("sold 8 grey items"), #USED .. " " .. table.concat(lines, " | "))
+  -- A slot that changed since it was counted is left alone.
+  USED = {}; capture(); ns.fire("MERCHANT_SHOW")
+  st.bags[9] = { 113, 1, 2 }
+  RUN_TIMERS()
+  check("a slot that changed is not sold", #USED == 19 and has("sold 19 grey items"), #USED)
+  ns.fire("MERCHANT_CLOSED")
+  Set.Toggle("selljunk", false); st.bags = BAGS
+
+  -- Repair: your own coin, and only when you have it.
+  Set.Toggle("repair", true)
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("repairs with your own coin", #REPAIRS == 1 and REPAIRS[1] == "own" and has("repaired for 25s 50c."), table.concat(lines, " | "))
+  ns.fire("MERCHANT_CLOSED")
+  REPAIRS = {}; st.money = 100
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("not enough coin: says so and repairs nothing", #REPAIRS == 0 and has("not enough coin to repair (25s 50c)."))
+  ns.fire("MERCHANT_CLOSED")
+  st.money = nil; st.repair = { 0 }
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("nothing to repair: silent", #REPAIRS == 0 and #lines == 0)
+  ns.fire("MERCHANT_CLOSED")
+  st.repair = nil
+  capture(); ns.fire("MERCHANT_SHOW"); RUN_TIMERS()
+  check("a vendor who doesn't repair: silent", #REPAIRS == 0 and #lines == 0)
+  ns.fire("MERCHANT_CLOSED")
+  -- Both on: the repair waits for the coin from the sale.
+  Set.Toggle("selljunk", true); st.repair = { 2550 }
+  USED, REPAIRS = {}, {}
+  capture(); ns.fire("MERCHANT_SHOW")
+  check("with both on the repair waits for the sale", #USED == 2 and #REPAIRS == 0)
+  RUN_TIMERS()
+  check("and then repairs", #REPAIRS == 1 and has("sold 2 grey items") and has("repaired for"))
+  ns.fire("MERCHANT_CLOSED")
+  -- A helper that breaks says so once and the rest of Legwork carries on.
+  local realCost = GetRepairAllCost
+  GetRepairAllCost = function() error("boom") end
+  Set.Toggle("selljunk", false)
+  capture(); ns.fire("MERCHANT_SHOW"); ns.fire("MERCHANT_CLOSED"); ns.fire("MERCHANT_SHOW"); ns.fire("MERCHANT_CLOSED")
+  local errs = 0
+  for _, l in ipairs(lines) do if l:find("a helper stopped with an error", 1, true) then errs = errs + 1 end end
+  check("a helper that breaks says so once", errs == 1, errs)
+  GetRepairAllCost = realCost
+  print = say
+
+  -- Quests: only the guide's own, never a reward with a choice, never a skipped step's quest.
+  local steps = {
+    { id = "a", text = "Accept The First", done = { t = "quest_accepted", id = 501 } },
+    { id = "b", text = "Hand in The Second", done = { t = "quest_done", id = 502 } },
+    { id = "c", text = "Accept The Third", done = { t = "quest_accepted", id = 503 } },
+    { id = "d", text = "Do both", done = { t = "all", of = { { t = "quest_done", id = 504 }, { t = "level", n = 60 } } } },
+  }
+  ns, st = fresh({ now = 20000, gt = 100 }, { plans = { [KEY] = { plan("Quests", 19000, steps) } } })
+  Set, H = ns.Settings, ns.Helpers
+  local acc, hand = ns.Plan.GuideQuests(ns.Plan.Active())
+  check("the guide's quests are read from its steps", acc[501] and acc[502] and acc[503] and acc[504] and hand[502] and hand[504] and not hand[501])
+  st.quest = { id = 501 }
+  ns.fire("QUEST_DETAIL")
+  check("switched off: quests are left to you", #QUESTS == 0)
+  Set.Toggle("autoquest", true)
+  ns.fire("QUEST_DETAIL")
+  check("accepts a quest the guide lists", QUESTS[1] == "accept 501" and #QUESTS == 1, table.concat(QUESTS, ","))
+  ns.fire("QUEST_DETAIL")
+  check("and not twice in the same second", #QUESTS == 1)
+  QUESTS = {}; st.quest = { id = 999 }
+  ns.fire("QUEST_DETAIL"); ns.fire("QUEST_PROGRESS"); ns.fire("QUEST_COMPLETE")
+  check("a quest the guide doesn't list is left alone", #QUESTS == 0, table.concat(QUESTS, ","))
+  st.quest = { id = 501, auto = true }; st.gt = 200
+  ns.fire("QUEST_DETAIL")
+  check("a quest the game already accepted isn't accepted again", #QUESTS == 0)
+  st.quest = { id = 502, completable = false }
+  ns.fire("QUEST_PROGRESS")
+  check("an unfinished quest isn't handed in", #QUESTS == 0)
+  st.quest = { id = 502 }
+  ns.fire("QUEST_PROGRESS"); ns.fire("QUEST_COMPLETE")
+  check("hands in a finished quest of the guide", QUESTS[1] == "complete 502" and QUESTS[2] == "reward 502 0", table.concat(QUESTS, ","))
+  QUESTS = {}; st.gt = 300; st.quest = { id = 502, choices = 1 }
+  ns.fire("QUEST_COMPLETE")
+  check("a single reward is taken", QUESTS[1] == "reward 502 1", table.concat(QUESTS, ","))
+  QUESTS = {}; st.gt = 400; st.quest = { id = 502, choices = 3 }
+  ns.fire("QUEST_COMPLETE")
+  check("a reward with a choice is yours to pick", #QUESTS == 0)
+  st.quest = { id = 501 }
+  ns.fire("QUEST_PROGRESS"); ns.fire("QUEST_COMPLETE")
+  check("a quest the guide only picks up isn't handed in", #QUESTS == 0)
+  -- The quest giver's list: the guide's finished quest first, then its new one.
+  st.gossip = { active = { { questID = 777, isComplete = true }, { questID = 502, isComplete = true } }, available = { { questID = 888 }, { questID = 501 } } }
+  st.gt = 500; ns.fire("GOSSIP_SHOW")
+  check("at a quest giver the guide's finished quest is opened", #QUESTS == 1 and QUESTS[1] == "pick 502", table.concat(QUESTS, ","))
+  QUESTS = {}; st.gossip.active[2].isComplete = false
+  st.gt = 600; ns.fire("GOSSIP_SHOW")
+  check("then the guide's new quest", #QUESTS == 1 and QUESTS[1] == "offer 501", table.concat(QUESTS, ","))
+  QUESTS = {}; st.gossip = { active = { { questID = 777, isComplete = true } }, available = { { questID = 888 } } }
+  st.gt = 700; ns.fire("GOSSIP_SHOW")
+  check("other quests at the same quest giver are left alone", #QUESTS == 0)
+  SHIFT = true; st.quest = { id = 501 }; st.gt = 800
+  ns.fire("QUEST_DETAIL")
+  check("holding Shift lets you read the quest", #QUESTS == 0)
+  SHIFT = false
+  local third
+  for _, s in ipairs(ns.Plan.Active().steps) do if s.id == "c" then third = s end end
+  ns.Plan.Skip(ns.Plan.Active(), third)
+  st.quest = { id = 503 }; st.gt = 900
+  ns.fire("QUEST_DETAIL")
+  check("a skipped step's quest isn't accepted", #QUESTS == 0, table.concat(QUESTS, ","))
+  -- No guide playing: nothing to go by.
+  ns, st = fresh({ now = 20000, gt = 100, quest = { id = 501 } }, { plans = {} })
+  ns.Settings.Toggle("autoquest", true)
+  ns.fire("QUEST_DETAIL"); ns.fire("GOSSIP_SHOW")
+  check("with no guide nothing is accepted", #QUESTS == 0)
+
+  -- Flight time: from your own flights, said once you take off.
+  local taxi = { faction = "Horde", gt = 1000, taxiNodes = {
+    { 10, "Here Camp, Zone A", 0, 1, 0.10, 0.20 }, { 11, "Far Post, Zone B", 1, 2, 0.80, 0.50 } } }
+  ns, st = fresh(taxi)
+  ns.fire("TAXIMAP_OPENED")
+  capture(); TakeTaxiNode(2)
+  check("a first flight says nothing", #lines == 0, table.concat(lines, " | "))
+  st.gt = 1000 + 200; ns.fire("PLAYER_CONTROL_GAINED")
+  st.gt = 5000; ns.fire("TAXIMAP_OPENED")
+  capture(); TakeTaxiNode(2)
+  check("the next one says how long it takes", #lines == 1 and has("flight to Far Post, Zone B: about 3 min 20 s."), table.concat(lines, " | "))
+  capture()
+  check("the way back borrows the time", ns.Helpers.Flight(11, 10) == 200 and has("flight to Here Camp, Zone A: about 3 min 20 s (timed the other way)."), table.concat(lines, " | "))
+  ns.Settings.Toggle("flighttime", false)
+  capture(); ns.Helpers.Flight(10, 11)
+  check("switched off: no flight line", #lines == 0)
+  check("times read well", ns.Helpers.Clock(45) == "45 s" and ns.Helpers.Clock(120) == "2 min" and ns.Helpers.Coin(12345) == "1g 23s 45c" and ns.Helpers.Coin(0) == "0c" and ns.Helpers.Coin(10000) == "1g")
+  print = say
+
+  -- Loot on your gear list: said once when it drops, and once when it comes up for a roll.
+  local gear = { reports = { [KEY] = { gear = { title = "Gear upgrades", rows = { { a = "Head", b = "Lucky Hat", c = "+12%: drops in Scholomance", id = 333 }, { a = "Feet", b = "Old Boots", c = "empty slot: quest reward", id = 334 } } } } } }
+  ns, st = fresh({ loot = { { item = 333, src = {} }, { item = 2589, src = {} } }, rolls = { [7] = 333, [8] = 334, [9] = 2589 }, gear = { [8] = 334 } }, gear)
+  capture(); ns.fire("LOOT_OPENED")
+  check("loot on the gear list is called out", #lines == 1 and has("is on your gear list (Head, +12%)."), table.concat(lines, " | "))
+  capture(); ns.fire("LOOT_OPENED")
+  check("and only once", #lines == 0)
+  capture(); ns.fire("START_LOOT_ROLL", 7)
+  check("a roll for it is called out", #lines == 1 and has("is on your gear list (Head, +12%): an upgrade for you."), table.concat(lines, " | "))
+  capture(); ns.fire("START_LOOT_ROLL", 9); ns.fire("START_LOOT_ROLL", 8)
+  check("other items, and one you already wear, are not", #lines == 0, table.concat(lines, " | "))
+  ns.Settings.Toggle("wanted", false)
+  capture(); ns.fire("START_LOOT_ROLL", 7)
+  check("switched off: no loot line", #lines == 0)
+  print = say
+
+  -- The lint covers the helpers too, and none of them reaches for a call that plays the game.
+  local src = io.open("../addon/Legwork/Helpers.lua"):read("*a")
+  check("helpers never roll, loot, cast or move", not src:find("RollOnLoot", 1, true) and not src:find("LootSlot%(") and not src:find("ConfirmLootRoll", 1, true) and not src:find("AcceptResurrect", 1, true))
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy
