@@ -16,6 +16,7 @@ import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, markGood } from './src/selfupdate.mjs';
+import { installCompanions, loadManifest, companionNote } from './src/companions.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
@@ -153,9 +154,12 @@ server.registerTool('get_character', {
 // What happened when the connector checked the addon folder at startup.
 function addonNote() {
   const a = ctx().addon;
-  if (!a?.updated) return undefined;
-  return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.`;
+  const c = companionNote(companions);
+  if (!a?.updated) return c;
+  return `Legwork ${a.to} was installed into the game folder${a.from ? ` (it had ${a.from})` : ''}. The player needs to quit and start the game once to load it.${c ? ' ' + c : ''}`;
 }
+// What the companion installer did at startup (src/companions.mjs); filled in when its download ends.
+let companions = null;
 // Guide me in game queues an ask; the connector answers it itself, and an AI turn can too.
 const ASK_TOOL = { guide: 'guide' };
 function pendingAsks(ch) {
@@ -545,6 +549,73 @@ function exactItem(db, name) {
   return null;
 }
 const QUEST_TESTS = { quest_accepted: 'start', quest_ready: 'do', objective: 'do', quest_done: 'end' };
+// ---------- hand-written quest steps ----------
+// "Accept Lost But Not Forgotten from Kargal", "Kill 8 Kolkar Drudges", "Turn in Zalazane": steps an AI
+// (or a player) wrote as plain text. Each gets its quest's own check, so it ticks by itself in Polestar
+// and gets its NPC and arrow like a generated step, instead of waiting for a click.
+const ACCEPT = /^(?:accept|pick up|take|start|grab)\s+(?:the\s+)?(?:quests?\s+)?(.+)$/i;
+const HANDIN = /^(?:turn in|turn-in|hand in|hand-in|deliver|return)\s+(?:the\s+)?(?:quests?\s+)?(.+)$/i;
+const FINISH = /^(?:complete|finish|do)\s+(?:the\s+)?(?:quests?\s+)?(.+)$/i;
+const OBJECTIVE = /^(?:kill|slay|defeat|collect|loot|gather|get|obtain|find|use|destroy|burn|open|click)\s+(?:(?:\d+)\s*x?\s+)?(?:the\s+|an?\s+|some\s+)?(.+?)(?:\s+(?:from|at|in|near|around|for|on)\b.*)?$/i;
+const unquote = t => String(t || '').trim().replace(/^["'\u201c\u2018\[(]+|["'\u201d\u2019\]).,!]+$/g, '').trim();
+const singular = t => unquote(t).toLowerCase().replace(/ies$/, 'y').replace(/(ch|sh|x|s)es$/, '$1').replace(/s$/, '');
+function questByName(s, ch, name) {
+  const n = unquote(name).toLowerCase();
+  if (n.length < 3) return null;
+  const hits = s.db.search('Quest', n, 12).filter(r => r.name.toLowerCase() === n)
+    .map(r => s.planner.quest(r.id)).filter(q => q && s.planner.raceOk(q, ch) && s.planner.classOk(q, ch));
+  // Quests can share a name (a chain's parts): the one in the log, else the first not done yet.
+  return hits.find(q => ch.log.has(q.id)) || hits.find(q => !ch.completed.has(q.id)) || null;
+}
+function questsNamed(s, ch, rest) {
+  const bare = rest.replace(/\s+(?:from|to|at|in|with|near|by)\s+[^,]*$/i, '');
+  for (const t of [rest, bare]) { const q = questByName(s, ch, t); if (q) return [q]; }
+  // "Accept Zalazane, Encroachment and Lost But Not Forgotten": one step each.
+  for (const t of [rest, bare]) {
+    const parts = t.split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*;\s*|\s*\+\s*/i).map(unquote).filter(Boolean);
+    if (parts.length < 2) continue;
+    const qs = parts.map(x => questByName(s, ch, x));
+    if (qs.every(Boolean)) return qs;
+  }
+  return null;
+}
+function inferQuestSteps(s, ch, steps, fixed) {
+  const out = [];
+  const open = new Set([...ch.log.keys()].filter(id => !ch.log.get(id)?.complete));
+  for (const st of steps) {
+    const t = st.done?.t;
+    if (t === 'quest_accepted' && typeof st.done.id === 'number') open.add(st.done.id);
+    if ((t && t !== 'manual') || typeof st.q === 'number') { out.push(st); continue; }
+    const text = bareText(st.text);
+    const a = ACCEPT.exec(text), h = !a && HANDIN.exec(text), f = !a && !h && FINISH.exec(text);
+    const m = a || h || f;
+    const qs = m && questsNamed(s, ch, m[1]);
+    if (qs) {
+      const test = a ? 'quest_accepted' : h ? 'quest_done' : 'quest_ready';
+      qs.forEach((q, i) => {
+        const one = qs.length === 1 ? st
+          : { ...st, id: st.id ? `${st.id}-${i + 1}` : undefined, text: `${a ? 'Accept' : h ? 'Turn in' : 'Complete'} ${q.name}`, wp: undefined, tg: undefined, sp: undefined, pts: undefined };
+        one.q = q.id; one.done = { t: test, id: q.id }; one.kind ??= a ? 'pickup' : h ? 'handin' : 'do';
+        if (a) open.add(q.id);
+        out.push(one); fixed.ticks++;
+      });
+      continue;
+    }
+    // "Kill 8 Kolkar Drudges": an objective of a quest in the log, or of one an earlier step picks up.
+    const o = OBJECTIVE.exec(text);
+    if (o && open.size && open.size <= 40) {
+      const want = singular(o[1]);
+      const found = [];
+      for (const id of open) {
+        const pl = s.planner.questPlaces(id);
+        (pl?.objectives || []).forEach((ob, n) => { if (ob.nm && singular(ob.nm) === want) found.push({ id, n: n + 1 }); });
+      }
+      if (found.length === 1) { st.q = found[0].id; st.done = { t: 'objective', id: found[0].id, n: found[0].n }; st.kind ??= 'do'; fixed.ticks++; }
+    }
+    out.push(st);
+  }
+  steps.splice(0, steps.length, ...out);
+}
 const far = (a, b) => !a || !b || a.m !== b.m || Math.hypot(a.x - b.x, a.y - b.y) > 0.05;
 // Fills in what a hand-written step is missing from Questie's data (who to target, where the arrow points,
 // other spawn spots), fixes arrows that point at the wrong place, turns "Set your Hearthstone to X" and
@@ -553,6 +624,7 @@ function checkSteps(s, ch, steps) {
   const warn = [];
   const fixed = { filled: 0, moved: 0, ticks: 0 };
   const picked = new Set();
+  inferQuestSteps(s, ch, steps, fixed);
   let lastWp = null; // where the player will be before this step, for "Fly to X" steps
   steps.forEach((st, i) => {
     if (i > 0 && steps[i - 1].wp) lastWp = steps[i - 1].wp;
@@ -640,6 +712,18 @@ function checkSteps(s, ch, steps) {
   return { warnings: warn.length ? warn : undefined, fixed: fixed.filled + fixed.moved + fixed.ticks ? fixed : undefined };
 }
 
+// Steps that nothing in the game can tick, so the guide stops there until the player clicks. Returned
+// by save_plan and plan_from_quests so the AI can reword them (one action per step, exact quest names)
+// and save again, instead of handing the player a guide that stalls.
+function needsClick(list) {
+  const stuck = list.map((x, i) => ({ step: i + 1, text: String(x.text || '').slice(0, 90), t: x.done?.t })).filter(x => !x.t || x.t === 'manual');
+  if (!stuck.length) return undefined;
+  return {
+    count: stuck.length, steps: stuck.slice(0, 10).map(({ step, text }) => ({ step, text })),
+    fix: 'These steps wait for the player to click them done, so the guide stops there. To make them tick by themselves, save again with one action per step: a quest step as a plan_from_quests item (quest id and action), or text that starts with Accept / Turn in / Complete and the exact quest name, Kill or Collect and the exact objective name, Buy <n> <exact item>, Fly to <zone>, Go to with a wp, or a done check of your own (level, item, zone, near, skill, rep). Leave a step as it is when only the player can know it is done.',
+  };
+}
+
 server.registerTool('save_plan', {
   title: 'Save plan to the game',
   description: 'Saves a plan so it plays in game on the next Sync: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name.',
@@ -668,7 +752,7 @@ server.registerTool('save_plan', {
   return {
     saved: plan.goal, character: charKey, steps: list.length, withArrows: list.filter(x => x.wp).length,
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
-    warnings: check.warnings, fixedForYou: check.fixed,
+    warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list),
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync in the Legwork window (or type /lw sync); the guide opens in Polestar.',
   };
@@ -775,6 +859,7 @@ server.registerTool('plan_from_quests', {
     startingPoint: standing(ch), saved: plan.goal, character: ch.key, steps: list.length,
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length, withTargets: list.filter(x => x.tg).length,
     firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings,
+    needsClick: needsClick(list),
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
     next: 'Press Sync in game to load it.',
   };
@@ -1053,6 +1138,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
+    if (companions) r.partnerAddons = Object.entries(companions).map(([k, x]) => `${k}: ` + (x.installed ? `installed ${x.installed} just now; restart the game once` : x.present ? `in the AddOns folder (${x.present}, ${x.ours ? 'put there by Legwork' : 'your own copy, left as it is'})` : x.removedByPlayer ? 'you removed it, so Legwork leaves it out' : x.off ? 'not installed (switched off)' : `couldn't install it (${x.error})`));
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -1160,5 +1246,19 @@ try {
       const { inbox } = readInbox(p); writeInbox(p, inbox);
       appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
     }
+    // Partner addons the player doesn't have yet (Dungeon Maps): in the background, nothing waits for it.
+    let wanted = true;
+    try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
+    installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions') }).then(r => {
+      companions = r;
+      for (const [k, x] of Object.entries(r)) if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
+      // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.
+      const mine = Object.entries(r).filter(([, x]) => x.installed || (x.present && x.ours));
+      if (mine.length) {
+        const m = loadManifest(HERE);
+        inboxMeta.installed = mine.map(([k]) => ({ folder: m[k].folder, name: m[k].name || k }));
+        try { const { inbox } = readInbox(p); writeInbox(p, inbox); } catch {}
+      }
+    }).catch(() => {});
   }
 } catch {}

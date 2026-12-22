@@ -10,7 +10,7 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "settings", label = "Settings" } }
+local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "sets", label = "Sets" }, { id = "settings", label = "Settings" } }
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
 
@@ -241,6 +241,8 @@ end
 
 local function status(kind, rep)
   if ns.Restart and ns.Restart() then return "|cffff6060Legwork updated: quit and restart the game.|r" end
+  local new = ns.NewAddons and ns.NewAddons()
+  if new then return ("|cffffd14d%s is installed: quit and start the game once so it loads.|r"):format(new) end
   local missing = ns.MissingLine and ns.MissingLine()
   if missing then return "|cffff6060" .. missing .. "|r" end
   if C.AddonState("Legwork_Inbox") == "missing" then
@@ -278,6 +280,9 @@ Win.ADDONS = {
   { name = "Polestar", folder = "Polestar", slash = "/polestar", need = "Required", what = "Plays your guides: steps, arrow, route lines" },
   { name = "Questie", folder = "Questie", slash = "/questie", need = "Required", what = "Quest data for every plan (can stay off)" },
   { name = "OneForAll - Forever", folder = "OneForAll", slash = "/ofa", need = "Required", what = "Hand-checked chains for Guide me (can stay off)" },
+  -- Comes with Legwork (the connector installs the authors' own release, with their permission).
+  { name = "Dungeon Maps", folder = "DungeonNav", slash = "/dnav", need = "Included", bundled = true,
+    what = "Dungeon Maps Navigation by Stiven_RS, maps of the new dungeons by Santiago Reyes: every dungeon's map with bosses and loot. Inside a dungeon it opens with M" },
   { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
   { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
   { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
@@ -304,7 +309,7 @@ local FALLBACK_ICON = {
   Polestar = "Interface\\Icons\\INV_Misc_Map02", Questie = "Interface\\Icons\\INV_Misc_Book_09",
   OneForAll = "Interface\\Icons\\INV_Misc_Book_11", Auctionator = "Interface\\Icons\\INV_Misc_Coin_01",
   RXPGuides = "Interface\\Icons\\Ability_Rogue_Sprint", BigWigs = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
-  ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black",
+  ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", DungeonNav = "Interface\\Icons\\INV_Misc_Map_01",
 }
 local DOT = { loaded = "Interface\\COMMON\\Indicator-Green", installed = "Interface\\COMMON\\Indicator-Yellow",
   missing = "Interface\\COMMON\\Indicator-Red" }
@@ -352,6 +357,12 @@ end
 
 function Win.OpenAddon(a)
   local state = C.AddonState(a.folder)
+  if state == "missing" and a.bundled then
+    local waiting = ns.NewAddons and ns.NewAddons()
+    say(waiting and ("%s is installed. Quit and start the game once so it loads."):format(a.name)
+      or ("%s comes with Legwork. Open %s once so it's put in your AddOns folder, then restart the game. (Settings has the switch for this.)"):format(a.name, ns.AppName()))
+    return false
+  end
   if state == "missing" then say(("%s isn't installed. Get it from CurseForge (search \"%s\"), then restart the game."):format(a.name, a.name)); return false end
   if state ~= "loaded" then
     -- Switched off: switch it on for this character and reload, all from this one click.
@@ -490,7 +501,7 @@ function DRAW.home()
       b.dot:SetTexture(DOT[st] or DOT.installed)
       b.label:SetText(a.name:gsub(" %- Forever", ""):gsub(" Guides", ""))
       b.state:SetText(st == "loaded" and "|cff66dd66Open|r" or st == "missing" and "|cffff6060Get it|r" or "|cffffd14dSwitch on|r")
-      local action = st == "loaded" and "Click to open." or st == "missing" and "Not installed: click for where to get it." or "Switched off: click to switch it on (one loading screen)."
+      local action = st == "loaded" and "Click to open." or st == "missing" and (a.bundled and "Comes with Legwork: click for how it gets installed." or "Not installed: click for where to get it.") or "Switched off: click to switch it on (one loading screen)."
       b.tipLines = { a.name, { (a.need and (a.need .. ". ") or "") .. (a.what ~= "" and (a.what .. ". ") or "") .. action, 1, 1, 1 } }
     end
   end
@@ -515,7 +526,77 @@ function DRAW.settings()
   frame.hint:SetText("Scroll for more. /lw check lists the helper addons Legwork found.")
 end
 
+-- ---------- Sets: what's on ----------
+-- One loading screen switches to what was picked. Only ever reached from a click on a line here.
+local function reload(msg)
+  if InCombatLockdown and InCombatLockdown() then say("that's saved. Press Sync after the fight for the loading screen."); Win.Refresh(); return end
+  say(msg); leaveOpen("sets")
+  ns.Sync()
+end
+local SETS_TIP = { 1, 1, 1 }
+function DRAW.sets()
+  local S = ns.Sets
+  frame.head:SetText("Sets: your own combinations of addons")
+  frame.sub:SetText("Click a set to switch to it, or a single addon to turn it on or off. This character only.")
+  local list = {}
+  local all, pending = S.All(), S.Pending()
+  if pending > 0 then
+    list[#list + 1] = { wide = true, b = ("|cffffd14d%d change%s waiting for a loading screen|r"):format(pending, pending == 1 and "" or "s"), c = "|cffffd14dReload now|r",
+      onClick = function() reload("switching your addons: one loading screen.") end,
+      tip = { "Reload now", { "Addons switch on and off at a loading screen. Click when you've picked everything.", 1, 1, 1 } } }
+  end
+  -- Dungeon Maps has the dungeon map to itself.
+  if C.AddonState(S.MAPS) ~= "missing" then
+    local rivals, names = S.MapRivals(), {}
+    for _, a in ipairs(rivals) do names[#names + 1] = a.title end
+    local off = S.Paused()
+    if #rivals > 0 then
+      list[#list + 1] = { wide = true, b = "Let Dungeon Maps take over from " .. table.concat(names, ", "), c = "|cffffd14dPause|r",
+        onClick = function() S.PauseMaps(); reload("pausing your other dungeon map addons: one loading screen.") end,
+        tip = { "Pause other dungeon maps", { "Switches off " .. table.concat(names, ", ") .. " for this character, so Dungeon Maps is the only map inside a dungeon. Nothing is deleted: Resume here switches them back on.", 1, 1, 1 } } }
+    elseif #off > 0 then
+      list[#list + 1] = { wide = true, b = ("Dungeon Maps has the map: %d other map addon%s paused"):format(#off, #off == 1 and "" or "s"), c = "Resume",
+        onClick = function() S.ResumeMaps(); reload("switching your other dungeon map addons back on: one loading screen.") end,
+        tip = { "Resume", { "Switches back on: " .. table.concat(off, ", ") .. ".", 1, 1, 1 } } }
+    end
+  end
+  for _, set in ipairs(S.List()) do
+    local on = S.Count(set)
+    local used = S.InUse(set)
+    list[#list + 1] = { a = "Set", wide = false, b = set.name, c = used and "|cff7fd47fIn use|r" or ("%d on. Click to use"):format(on),
+      onClick = function()
+        if IsShiftKeyDown and IsShiftKeyDown() then S.Delete(set.name); Win.Refresh(); return end
+        if S.Apply(set) == 0 and S.Pending() == 0 then say(("%s is already what's on."):format(set.name)); return end
+        reload(("switching to %s: one loading screen."):format(set.name))
+      end,
+      tip = { set.name, { ("%d addons on. Click to switch to this set (one loading screen). Shift-click deletes the set; your addons stay as they are."):format(on), 1, 1, 1 } } }
+  end
+  if #S.List() == 0 then
+    list[#list + 1] = { wide = true, b = "|cff888888No sets yet. Switch addons below, type a name at the bottom, and press Save set.|r", c = "" }
+  end
+  for _, a in ipairs(all) do
+    local kept = S.Kept(a.folder)
+    local c = kept and "|cff888888Always on|r" or (a.on and "|cff7fd47fOn|r" or "|cff888888Off|r") .. (a.waits and " |cffffd14d(after reload)|r" or "")
+    list[#list + 1] = { wide = true, b = a.title, c = c,
+      onClick = (not kept) and function() S.Switch(a.folder, not a.on); Win.Refresh() end or nil,
+      tip = { a.title, { kept and "Legwork needs this one." or (a.on and "On. Click to switch it off." or "Off. Click to switch it on.") .. " It changes at the next loading screen.", SETS_TIP[1], SETS_TIP[2], SETS_TIP[3] } } }
+  end
+  setRows(list)
+  frame.hint:SetText(status("sets") or "Scroll for all your addons. A set remembers what's on right now.")
+end
+
+function Win.SaveSet()
+  local name = frame.edit.edit:GetText() or ""
+  local set, err = ns.Sets.Save(name)
+  if not set then say(err); return false end
+  frame.edit.edit:SetText(""); frame.edit.edit:ClearFocus()
+  say(("saved the set %s: what's on right now. Click it on the Sets tab to come back to it."):format(set.name))
+  Win.Refresh()
+  return true
+end
+
 function Win.AskTab()
+  if frame.tab == "sets" then return Win.SaveSet() end
   if frame.tab ~= "plans" then return end
   local d = (frame.edit.edit:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if d == "" then print("|cffffd14dLegwork:|r type what you want first, e.g. Onyxia attunement."); return end
@@ -549,8 +630,10 @@ function Win.Refresh()
   local t = frame.tab
   frame.home:SetShown(t == "home"); frame.head:SetShown(t ~= "home"); frame.sub:SetShown(t ~= "home")
   if t == "home" then setRows({}) end
-  frame.ask:SetShown(t == "plans"); frame.nextBtn:SetShown(t == "plans"); frame.edit:SetShown(t == "plans")
-  frame.ask:SetEnabled(not fighting)
+  frame.ask:SetShown(t == "plans" or t == "sets"); frame.nextBtn:SetShown(t == "plans"); frame.edit:SetShown(t == "plans" or t == "sets")
+  frame.ask:SetLabel(t == "sets" and "Save set" or "Guide me")
+  frame.edit.hint:SetText(t == "sets" and "Name what's on now: Raid" or "Onyxia attunement")
+  frame.ask:SetEnabled(t == "sets" or not fighting)
   frame.hint:ClearAllPoints()
   frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 40); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
   DRAW[t]()

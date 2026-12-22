@@ -381,7 +381,7 @@ do
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
-  check("Home, Guides and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "home,plans,settings")
+  check("Home, Guides, Sets and Settings tabs", table.concat(ns.Window.Tabs(), ",") == "home,plans,sets,settings")
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Guide("Onyxia attunement")
@@ -429,6 +429,114 @@ do
   C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.GetAddOnMetadata, C_AddOns.IsAddOnLoaded = oldNum, oldInfo, oldMeta, oldLoaded
   _G.Atlas_OnMenu = nil
   SLASH_POLESTAR1, SlashCmdList.POLESTAR = nil, nil
+  -- Sets: your own combinations of addons, and Dungeon Maps taking over from other dungeon map addons.
+  do
+    local S = ns.Sets
+    local list = { { "Atlas", "Atlas" }, { "AtlasLootClassic", "AtlasLoot Classic" }, { "DungeonNav", "Dungeon Maps Navigation" },
+                   { "Legwork", "Legwork" }, { "Bagnon", "|cff00ff00Bagnon|r" } }
+    local on = { Atlas = true, AtlasLootClassic = true, DungeonNav = true, Legwork = true, Bagnon = false }
+    local o = { C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.EnableAddOn, C_AddOns.DisableAddOn, C_AddOns.GetAddOnEnableState, C_AddOns.IsAddOnLoaded }
+    C_AddOns.GetNumAddOns = function() return #list end
+    C_AddOns.GetAddOnInfo = function(n)
+      for i, a in ipairs(list) do if n == i or n == a[1] then return a[1], a[2], "", true, nil end end
+      return o[2](n)
+    end
+    C_AddOns.GetAddOnEnableState = function(n) return on[n] and 2 or 0 end
+    C_AddOns.EnableAddOn = function(n) on[n] = true end
+    C_AddOns.DisableAddOn = function(n) on[n] = false end
+    C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" or n == "Atlas" then return true end return o[6](n) end
+    S.Remember()
+    check("Atlas and anything called a dungeon map count as dungeon maps", S.IsDungeonMap("Atlas", "Atlas") and S.IsDungeonMap("Atlas_ClassicWoW", "x") and S.IsDungeonMap("Foo", "Classic |cffffffffDungeon Maps|r"))
+    check("AtlasLoot, Dungeon Maps itself and Legwork do not", not S.IsDungeonMap("AtlasLootClassic", "AtlasLoot Classic") and not S.IsDungeonMap("DungeonNav", "Dungeon Maps Navigation") and not S.IsDungeonMap("Legwork", "Legwork dungeon map"))
+    ns.Window.Show("sets")
+    local function find(text) for _, r in ipairs(rows) do if r:IsShown() and (r.b:GetText() or ""):find(text, 1, true) then return r end end end
+    local pause = find("Let Dungeon Maps take over from Atlas")
+    check("Sets offers to pause the other dungeon map addon", pause ~= nil and pause.c:GetText():find("Pause", 1, true) ~= nil)
+    local r1 = RELOADS
+    pause._scripts.OnClick(pause)
+    check("Pause switches Atlas off for this character with one reload", on.Atlas == false and RELOADS == r1 + 1 and on.AtlasLootClassic == true and on.DungeonNav == true)
+    check("and remembers it", LegworkDB.pausedMaps[KEY][1] == "Atlas")
+    C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" then return true end return o[6](n) end
+    S.Remember() -- the loading screen
+    ns.Window.Show("sets")
+    local resume = find("Dungeon Maps has the map: 1 other map addon paused")
+    check("after the reload Sets says Dungeon Maps has the map", resume ~= nil and resume.c:GetText() == "Resume", resume and resume.c:GetText())
+    -- One addon at a time: it waits for a loading screen, no reload by itself.
+    local bag = find("Bagnon")
+    check("addon titles are shown without colour codes", bag ~= nil and bag.b:GetText() == "Bagnon")
+    r1 = RELOADS
+    bag._scripts.OnClick(bag)
+    check("clicking an addon switches it on, waiting for a reload", on.Bagnon == true and RELOADS == r1 and S.Pending() == 1)
+    bag = find("Bagnon")
+    check("the line says so", bag.c:GetText():find("after reload", 1, true) ~= nil, bag.c:GetText())
+    local lw = find("Legwork")
+    check("Legwork itself can't be switched off", lw.c:GetText():find("Always on", 1, true) ~= nil and rawget(lw, "onClick") == nil and S.Switch("Legwork", false) == false and on.Legwork == true)
+    -- Save what's on as a set, from the box at the bottom.
+    LegworkWindowGuide:SetText(" Raid ")
+    ns.Window.AskTab()
+    check("Save set keeps what's on now under the name", #S.List() == 1 and S.List()[1].name == "Raid" and S.List()[1].on.Bagnon and S.List()[1].off.Atlas and S.List()[1].on.Legwork)
+    check("a set with no name is refused", S.Save("  ") == nil and #S.List() == 1)
+    local waiting = find("1 change waiting")
+    r1 = RELOADS
+    waiting._scripts.OnClick(waiting)
+    check("Reload now is one reload from the click", RELOADS == r1 + 1)
+    S.Remember()
+    on.Bagnon = false; on.Atlas = true; S.Remember() -- the player changed things later
+    ns.Window.Show("sets")
+    local raid = find("Raid")
+    check("a set that isn't what's on says how many it switches on", raid.c:GetText():find("Click to use", 1, true) ~= nil and not S.InUse(S.List()[1]), raid.c:GetText())
+    MOCK.combat = true
+    r1 = RELOADS
+    raid._scripts.OnClick(raid)
+    check("in a fight a set is ticked but nothing reloads", RELOADS == r1 and on.Bagnon == true and on.Atlas == false)
+    MOCK.combat = nil
+    on.Bagnon = false; on.Atlas = true; S.Remember()
+    ns.Window.Show("sets")
+    raid = find("Raid")
+    r1 = RELOADS
+    raid._scripts.OnClick(raid)
+    check("clicking a set switches to it with one reload", RELOADS == r1 + 1 and on.Bagnon == true and on.Atlas == false and on.Legwork == true and S.InUse(S.List()[1]))
+    list[#list + 1] = { "NewOne", "New One" }; on.NewOne = true
+    check("an addon installed after the set was saved is left alone", S.Apply(S.List()[1]) == 0 and on.NewOne == true)
+    _G.IsShiftKeyDown = function() return true end
+    ns.Window.Show("sets"); raid = find("Raid")
+    raid._scripts.OnClick(raid)
+    _G.IsShiftKeyDown = nil
+    check("shift-click deletes the set and changes no addon", #S.List() == 0 and on.Bagnon == true)
+    for i = 1, S.MAX do S.Save("Set " .. i) end
+    local extra, why = S.Save("One too many")
+    check("there's a limit on how many sets are kept", extra == nil and why:find("most Legwork keeps", 1, true) ~= nil and #S.List() == S.MAX)
+    LegworkDB.sets = nil
+    C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.EnableAddOn, C_AddOns.DisableAddOn, C_AddOns.GetAddOnEnableState, C_AddOns.IsAddOnLoaded = o[1], o[2], o[3], o[4], o[5], o[6]
+    S.Remember()
+  end
+  -- Dungeon Maps comes with Legwork: the tile, and the restart line once the connector has put it in.
+  do
+    ns.Window.Show("home")
+    local dn
+    for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "DungeonNav" then dn = t end end
+    check("Dungeon Maps has a tile that credits its authors", dn ~= nil and dn.tipLines[2][1]:find("Stiven_RS", 1, true) ~= nil and dn.tipLines[2][1]:find("Santiago Reyes", 1, true) ~= nil)
+    check("not there yet: the tile says it comes with Legwork", dn.tipLines[2][1]:find("Comes with Legwork", 1, true) ~= nil, dn.tipLines[2][1])
+    check("no restart line before the connector installed anything", ns.NewAddons() == nil)
+    local inboxWas = Legwork_Inbox.legwork
+    Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps Navigation" } } }
+    check("installed but not loaded: Legwork says restart once", ns.NewAddons() == "Dungeon Maps Navigation")
+    local n0 = #PRINTED
+    dn._scripts.OnClick(dn)
+    check("and so does a click on the tile", PRINTED[#PRINTED]:find("Quit and start the game once", 1, true) ~= nil and #PRINTED == n0 + 1, PRINTED[#PRINTED])
+    local oldLoaded = C_AddOns.IsAddOnLoaded
+    C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" then return true end return oldLoaded(n) end
+    check("once the game has loaded it the line is gone", ns.NewAddons() == nil)
+    local opened
+    SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = "/dnav", function() opened = true end
+    ns.Window.Show("home")
+    dn._scripts.OnClick(dn)
+    check("and the tile opens it with /dnav", opened == true)
+    SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = nil, nil
+    C_AddOns.IsAddOnLoaded = oldLoaded
+    Legwork_Inbox.legwork = inboxWas
+    check("Settings has the switch for it", ns.Settings.On("companions") == true)
+  end
   ns.Window.Show("settings")
   local logRow
   for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
@@ -959,6 +1067,16 @@ do
   local winAsk = false
   for _, l in ipairs(code("Window.lua")) do if l.text:find("^function Win%.Ask%(") then winAsk = true end end
   check("lint: Win.Ask is the window's only bare Sync", winAsk)
+  -- The other one is reload() on the Sets tab: only the lines of that tab (onClick handlers) may call it.
+  local inSets, strays, calls = false, 0, 0
+  for _, l in ipairs(code("Window.lua")) do
+    if l.text:find("^function DRAW%.sets%(") then inSets = true elseif l.text:find("^end") then inSets = false end
+    if l.text:find("%f[%w_]reload%(") and not l.text:find("^local function reload%(") then
+      calls = calls + 1
+      if not inSets then strays = strays + 1 end
+    end
+  end
+  check("lint: the Sets reload is only called from the Sets tab's click handlers", calls >= 3 and strays == 0, calls .. " calls, " .. strays .. " outside")
   check("lint: no forbidden events, protected calls or timer reloads", #bad == 0, table.concat(bad, "; "))
   -- Sync itself refuses in combat.
   local sync = io.open(dir .. "Core.lua"):read("*a"):match("function ns%.Sync%(%)(.-)\nend")

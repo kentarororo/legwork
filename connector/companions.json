@@ -1,0 +1,13 @@
+{
+  "DungeonNav": {
+    "name": "Dungeon Maps Navigation",
+    "folder": "DungeonNav",
+    "version": "2.9.7",
+    "file": "companions/DungeonNav-2.9.7.zip",
+    "sha256": "06bd00cefe1481b2695fee124064c23ed64ef166f12d65476e7988a2a711a611",
+    "bytes": 30174178,
+    "by": "Stiven_RS, with maps of the new dungeons by Santiago Reyes (Atlas de Azeroth Forever)",
+    "page": "https://www.curseforge.com/wow/addons/dungeon-maps-navigation",
+    "terms": "All rights reserved by its authors. The author's own release, unchanged, included with permission."
+  }
+}

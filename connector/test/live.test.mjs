@@ -232,6 +232,31 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     assert.ok(hand.fixedForYou.filled >= 2);
     assert.equal(hand.fixedForYou.moved, 1);
     assert.ok(hand.warnings.some(w => /now points at Nafien/.test(w)));
+
+    // Steps an AI wrote as plain sentences: each gets its quest's own check, so the guide moves on by
+    // itself like a ready-made one. What still needs a click comes back, with how to fix it.
+    const ai = await call('save_plan', { goal: 'AI wrote this', steps: [
+      { text: 'Accept Deadwood of the North from Nafien' },
+      { text: 'Kill 5 Deadwood Avengers in the north camp' },
+      { text: 'Turn in "Deadwood of the North"' },
+      { text: 'Have a look around the camp' },
+    ] });
+    const made = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'AI wrote this').steps;
+    assert.deepEqual(made.map(x => x.done.t), ['quest_accepted', 'objective', 'quest_done', 'manual']);
+    assert.deepEqual(made.slice(0, 3).map(x => x.done.id), [8461, 8461, 8461]);
+    assert.ok(made[0].wp && made[0].tg?.includes('Nafien'), 'the pick-up gets its NPC and arrow');
+    assert.ok(made[1].wp, 'the objective gets its arrow');
+    assert.equal(ai.tickByThemselves, 3);
+    assert.equal(ai.needsClick.count, 1); assert.equal(ai.needsClick.steps[0].step, 4);
+    assert.match(ai.needsClick.fix, /one action per step/);
+    // Several quests in one sentence become one step each; a name that isn't a quest is left alone.
+    const many = await call('save_plan', { goal: 'Three at once', steps: [
+      { text: 'Accept Deadwood of the North and Speak to Salfa' },
+      { text: 'Accept the mission from the tall elf' },
+    ] });
+    const split = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'Three at once').steps;
+    assert.deepEqual(split.map(x => x.done.t), ['quest_accepted', 'quest_accepted', 'manual']);
+    assert.equal(many.needsClick.count, 1);
   } finally { await client.close(); }
 });
 

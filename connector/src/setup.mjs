@@ -13,6 +13,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { findForeverDir, paths, cleanSetting } from './character.mjs';
+import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { VERSION } from './version.mjs';
 
@@ -136,9 +137,24 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
 }
 
 // `node start.mjs setup [--wow <folder>] [--node <path>]`
-export function runSetup(argv, appDir) {
+export async function runSetup(argv, appDir) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '' });
   process.stdout.write(r.lines.join('\n') + '\n');
+  // Partner addons the player doesn't have yet (Dungeon Maps), with their authors' permission.
+  if (r.game) {
+    const manifest = loadManifest(appDir);
+    if (Object.keys(manifest).length) process.stdout.write('Partner addons: checking...\n');
+    const got = await installCompanions(paths(r.game).addons, { manifest, localDir: path.join(appDir, 'companions') });
+    for (const [k, x] of Object.entries(got)) {
+      const name = manifest[k].name || k;
+      process.stdout.write(x.installed ? `  ${name} ${x.installed}: installed into the game's AddOns folder.\n`
+        : x.present ? `  ${name}: already installed (${x.present}), left as it is.\n`
+        : x.removedByPlayer ? `  ${name}: you removed it before, so it stays removed.\n`
+        : x.off ? `  ${name}: skipped (switched off).\n`
+        : `  ${name}: couldn't install it (${x.error}). Get it from ${manifest[k].page || 'CurseForge'}.\n`);
+    }
+    r.companions = got;
+  }
   return r;
 }

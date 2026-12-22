@@ -152,6 +152,18 @@ function ns.Restart()
   return lw and lw.addonUpdated and lw.addonUpdated == lw.connector and newer(lw.addonUpdated, C.AddonVersion()) or false
 end
 
+-- Partner addons the connector put in the AddOns folder that the game hasn't seen yet (a new folder
+-- only shows up after a full restart). Returns their names, or nil.
+function ns.NewAddons()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  if not (lw and type(lw.installed) == "table") then return nil end
+  local names = {}
+  for _, a in pairs(lw.installed) do
+    if type(a) == "table" and a.folder and C.AddonState(a.folder) == "missing" then names[#names + 1] = a.name or a.folder end
+  end
+  return #names > 0 and table.concat(names, ", ") or nil
+end
+
 function ns.VersionNotes()
   local mine = C.AddonVersion()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
@@ -229,6 +241,9 @@ f:SetScript("OnEvent", function(self, event, ...)
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
     if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating(); ns.Window.BuildGameMenu() end
+    if ns.Sets then ns.Sets.Remember() end
+    local new = ns.NewAddons()
+    if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
       print("|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw.")

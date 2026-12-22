@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import crypto from 'crypto';
+import { execFileSync } from 'child_process';
+import { installCompanions, loadManifest, companionNote } from '../src/companions.mjs';
+import { unzip } from '../src/selfupdate.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+function makeZip(files) {
+  const src = tmp('lw-csrc-');
+  for (const [f, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true }); fs.writeFileSync(path.join(src, f), body); }
+  const out = path.join(tmp('lw-czip-'), 'x.zip');
+  execFileSync('zip', ['-qr', '-X', out, '.'], { cwd: src });
+  return fs.readFileSync(out);
+}
+const addon = v => makeZip({ 'MapAddon/MapAddon.toc': `## Title: Map\n## Version: ${v}\nCore.lua\n`, 'MapAddon/Core.lua': '-- map', 'MapAddon/LICENSE.txt': 'All rights reserved.' });
+const serve = (zip, seen = []) => async url => { seen.push(url); return { ok: true, arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.length) }; };
+const entry = (zip, v) => ({ Map: { name: 'Map Addon', folder: 'MapAddon', version: v, file: `companions/MapAddon-${v}.zip`, sha256: sha(zip), bytes: zip.length } });
+
+test('A companion addon is installed when missing, with its licence, and the player is told to restart', async () => {
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const zip = addon('1.2.0'); const seen = [];
+  const r = await installCompanions(addons, { manifest: entry(zip, '1.2.0'), env, fetchFn: serve(zip, seen), base: 'https://example.test/repo' });
+  assert.equal(r.Map.installed, '1.2.0'); assert.ok(r.Map.restart);
+  assert.deepEqual(seen, ['https://example.test/repo/main/dist/companions/MapAddon-1.2.0.zip']);
+  assert.ok(fs.existsSync(path.join(addons, 'MapAddon', 'Core.lua')));
+  assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'LICENSE.txt'), 'utf8'), /All rights reserved/, 'the author\'s licence file goes in unchanged');
+  assert.match(companionNote(r), /Map Addon 1\.2\.0.*Quit and start the game once/);
+  // Second run: nothing to do, nothing downloaded.
+  const again = await installCompanions(addons, { manifest: entry(zip, '1.2.0'), env, fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.equal(again.Map.present, '1.2.0'); assert.equal(companionNote(again), undefined);
+  // Legwork carries a newer one: its own copy is updated.
+  const z2 = addon('1.3.0');
+  const up = await installCompanions(addons, { manifest: entry(z2, '1.3.0'), env, fetchFn: serve(z2) });
+  assert.equal(up.Map.installed, '1.3.0'); assert.equal(up.Map.from, '1.2.0');
+});
+
+test('A copy the player installed is never touched, a deleted one stays deleted, and the switch turns it off', async () => {
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  fs.mkdirSync(path.join(addons, 'MapAddon'));
+  fs.writeFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), '## Version: 1.0.0\n## X-Curse-Project-ID: 1\n');
+  const z = addon('1.3.0');
+  const mine = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.equal(mine.Map.present, '1.0.0');
+  assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.0\.0/, 'the player\'s own copy is left alone');
+  // A folder of that name that isn't a readable addon is the player's too.
+  const odd = tmp('lw-addons-'); fs.mkdirSync(path.join(odd, 'MapAddon')); fs.writeFileSync(path.join(odd, 'MapAddon', 'notes.txt'), 'mine');
+  const left = await installCompanions(odd, { manifest: entry(z, '1.3.0'), env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.equal(left.Map.present, 'unknown'); assert.deepEqual(fs.readdirSync(path.join(odd, 'MapAddon')), ['notes.txt']);
+  // Installed by Legwork, then deleted by the player: not put back.
+  const a2 = tmp('lw-addons-'); const env2 = { LEGWORK_HOME: tmp('lw-home-') };
+  await installCompanions(a2, { manifest: entry(z, '1.3.0'), env: env2, fetchFn: serve(z) });
+  fs.rmSync(path.join(a2, 'MapAddon'), { recursive: true });
+  const gone = await installCompanions(a2, { manifest: entry(z, '1.3.0'), env: env2, fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.ok(gone.Map.removedByPlayer); assert.ok(!fs.existsSync(path.join(a2, 'MapAddon')));
+  // Switched off in game, or by the environment.
+  const a3 = tmp('lw-addons-');
+  assert.ok((await installCompanions(a3, { manifest: entry(z, '1.3.0'), enabled: false, env: { LEGWORK_HOME: tmp('lw-home-') } })).Map.off);
+  assert.ok((await installCompanions(a3, { manifest: entry(z, '1.3.0'), env: { LEGWORK_HOME: tmp('lw-home-'), LEGWORK_NO_COMPANIONS: '1' } })).Map.off);
+  assert.ok(!fs.existsSync(path.join(a3, 'MapAddon')));
+});
+
+test('A download with the wrong checksum, or with anything but the one addon folder, is refused', async () => {
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const z = addon('1.0.0');
+  const bad = await installCompanions(addons, { manifest: entry(z, '1.0.0'), env, fetchFn: serve(Buffer.from('not the file')) });
+  assert.match(bad.Map.error, /wrong checksum/); assert.ok(!fs.existsSync(path.join(addons, 'MapAddon')));
+  const two = makeZip({ 'MapAddon/MapAddon.toc': '## Version: 1.0.0\n', 'Other/Other.toc': '## Version: 1\n' });
+  const r = await installCompanions(addons, { manifest: entry(two, '1.0.0'), env, fetchFn: serve(two) });
+  assert.match(r.Map.error, /isn't a MapAddon addon/); assert.ok(!fs.existsSync(path.join(addons, 'Other')));
+  assert.deepEqual(loadManifest(tmp('lw-none-')), {}, 'a build with no list installs nothing');
+});
+
+test('The Dungeon Maps release in dist matches the list, and is the author\'s own zip with its licence', () => {
+  const m = loadManifest(path.join(here, '..'));
+  const c = m.DungeonNav;
+  assert.ok(c, 'connector/companions.json lists Dungeon Maps');
+  const f = path.join(here, '..', '..', 'dist', c.file);
+  const buf = fs.readFileSync(f);
+  assert.equal(sha(buf), c.sha256); assert.equal(buf.length, c.bytes);
+  const d = tmp('lw-dnav-'); unzip(buf, d);
+  assert.deepEqual(fs.readdirSync(d), ['DungeonNav']);
+  assert.match(fs.readFileSync(path.join(d, 'DungeonNav', 'DungeonNav.toc'), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
+  assert.match(fs.readFileSync(path.join(d, 'DungeonNav', 'LICENSE.txt'), 'utf8'), /All rights reserved/);
+  fs.rmSync(d, { recursive: true, force: true });
+});

@@ -6,7 +6,7 @@ import { parseAssignments, toLua } from './lua.mjs';
 import { VERSION } from './version.mjs';
 
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
-export const meta = { latest: null, url: null, app: null, addonUpdated: null, ready: null };
+export const meta = { latest: null, url: null, app: null, addonUpdated: null, ready: null, installed: null };
 
 // The inbox addon's .toc. Catalog.lua is listed now (an empty placeholder) so the guide catalogue can
 // arrive later without another game restart: the game only picks up files a .toc listed at startup.
@@ -71,7 +71,8 @@ export function writeInbox(p, inbox) {
   const app = meta.app || inbox.legwork?.app; // the AI app's name, so the game can say "in Claude"
   inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined,
     addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined,
-    ready: meta.ready || undefined }; // a newer connector is downloaded and runs next time the app starts
+    ready: meta.ready || undefined, // a newer connector is downloaded and runs next time the app starts
+    installed: meta.installed || undefined }; // partner addons the connector put in: the game says to restart until they load
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });

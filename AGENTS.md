@@ -21,7 +21,7 @@ Run the installer for the player's system. It needs no MCP tools, only a shell a
   ```
   Game in an unusual folder: set `$env:LEGWORK_WOW_PATH` first.
 
-The same line installs and updates. It downloads `dist/legwork.mcpb`, checks it against the SHA-256 in `dist/latest.json`, unpacks it into Legwork's folder, copies the addon into AddOns, and adds a `legwork` MCP server to Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio if they are installed (each config is backed up first).
+The same line installs and updates. It downloads `dist/legwork.mcpb`, checks it against the SHA-256 in `dist/latest.json`, unpacks it into Legwork's folder, copies the addon into AddOns, installs Dungeon Maps Navigation next to it when the player doesn't have it (the author's own release, included with permission; a copy the player installed is never touched), and adds a `legwork` MCP server to Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio if they are installed (each config is backed up first).
 
 Read its output and pass on anything it asks the player to do. It prints the Command and Argument for apps it can't configure (ChatGPT desktop) and a `claude mcp add` line for Claude Code.
 
@@ -41,3 +41,4 @@ If you have the Legwork tools, `update_legwork` updates in place; then the same 
 
 - Don't edit the player's `WTF` or `SavedVariables` files, or the `Legwork_Inbox` folder: plans live there.
 - Don't copy files from Polestar, Questie, OneForAll or RestedXP into this repository.
+- Don't change, unpack or re-zip `dist/companions/DungeonNav-*.zip`: it is its author's release, carried unchanged with permission (see THIRD_PARTY.md). A newer release goes in only as the author's own zip, with its checksum in `connector/companions.json`.

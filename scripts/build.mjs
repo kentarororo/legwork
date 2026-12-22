@@ -20,6 +20,16 @@ if (bad.length) { console.error(`Version mismatch with ${VERSION}: ${bad.map(([f
 
 fs.mkdirSync(dist, { recursive: true });
 
+// Companion addons (other authors' releases, shipped unchanged with their permission): the list rides in
+// the extension, the zips stay in dist/companions where the connector downloads them from. Each zip must
+// match the checksum in the list.
+const companions = JSON.parse(fs.readFileSync(path.join(root, 'connector', 'companions.json'), 'utf8'));
+for (const [key, c] of Object.entries(companions)) {
+  const f = path.join(dist, c.file);
+  const sum = (await import('crypto')).createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  if (sum !== c.sha256 || fs.statSync(f).size !== c.bytes) { console.error(`Companion ${key}: dist/${c.file} doesn't match connector/companions.json`); process.exit(1); }
+}
+
 // Paste-in instructions for AI apps that don't hand an MCP server's own instructions to the model.
 fs.writeFileSync(path.join(root, 'docs', 'AGENT-INSTRUCTIONS.md'), `# Legwork: instructions for your AI app
 
@@ -44,7 +54,7 @@ run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(roo
 
 // Extension: manifest, server, sources and production dependencies.
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
-for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
+for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json', 'companions.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
 for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, f));
 // The addon rides along: the connector installs or updates it in the game folder by itself.
