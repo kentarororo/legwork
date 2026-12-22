@@ -339,6 +339,30 @@ function P.StepQuest(step)
   if t.t == "quest_ready" or t.t == "quest_accepted" or t.t == "quest_done" then return t.id end
 end
 
+-- Does a step need other players? Returns true and where: a dungeon's name ("Scholomance"), or the
+-- step's leg for a group quest. Dungeon steps carry inst (boss kills, "enter" steps, drops in there).
+function P.StepGroup(step)
+  if type(step) ~= "table" then return false end
+  local d = type(step.done) == "table" and step.done or {}
+  local inst = (type(step.inst) == "string" and step.inst ~= "" and step.inst) or (type(d.inst) == "string" and d.inst ~= "" and d.inst) or nil
+  if inst then return true, inst end
+  if d.t == "boss" or step.kind == "boss" or step.group then return true, type(step.leg) == "string" and step.leg ~= "" and step.leg or nil end
+  return false
+end
+-- The plan's next few open steps: does one of them need a group? (So the button shows on the way there.)
+function P.NeedsGroup(plan, ahead)
+  local n = 0
+  for _, s in ipairs(plan and plan.steps or {}) do
+    if not s._done then
+      local need, where = P.StepGroup(s)
+      if need then return true, where end
+      n = n + 1
+      if n >= (ahead or 3) then break end
+    end
+  end
+  return false
+end
+
 -- Can this step be done now? Earlier steps of its quest are done and its prerequisite quests are finished.
 function P.Unblocked(plan, index)
   local step = plan.steps[index]

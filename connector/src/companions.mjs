@@ -36,13 +36,16 @@ function writeState(home, s) { try { fs.mkdirSync(home, { recursive: true }); fs
 // Installs what's missing. Never throws: returns one result per companion.
 //   addonsDir: the game's Interface/AddOns folder
 //   localDir: a folder that already holds the zips (tests, or a build that carries them)
-export async function installCompanions(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir } = {}) {
+//   skip: folders the player set to Not used in Legwork's Settings (never installed or updated)
+export async function installCompanions(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir, skip = [] } = {}) {
   const out = {};
   if (!enabled || env.LEGWORK_NO_COMPANIONS) { for (const k of Object.keys(manifest)) out[k] = { off: true }; return out; }
   const home = homeDir(env);
   const state = readState(home);
+  const unused = new Set(skip);
   for (const [key, c] of Object.entries(manifest)) {
     try {
+      if (unused.has(c.folder) || unused.has(key)) { out[key] = { off: true, notUsed: true }; continue; }
       const dest = path.join(addonsDir, c.folder);
       const have = tocVersion(dest, c.folder);
       const ours = have != null && fs.existsSync(path.join(dest, MARK));

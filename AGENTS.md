@@ -4,7 +4,7 @@ Legwork is a World of Warcraft: Forever addon plus a local MCP server (the "conn
 
 ## Before you start
 
-The player needs three addons from CurseForge, installed in the game's `_forever_/Interface/AddOns` folder: **Polestar**, **Questie** and **OneForAll - Forever**. If any is missing, tell the player to install it with the CurseForge app (you can't do that for them).
+The player needs three addons from CurseForge, installed in the game's `_forever_/Interface/AddOns` folder: **Polestar**, **Questie** and **OneForAll - Forever**. If any is missing, tell the player to install it with the CurseForge app (you can't do that for them). A player can set Polestar or OneForAll to **Not used** in game (Legwork's Settings tab): then it isn't needed, and you shouldn't ask for it.
 
 ## Install or update
 

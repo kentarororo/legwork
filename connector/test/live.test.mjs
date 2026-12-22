@@ -386,6 +386,30 @@ test('0.14: sell, buy, repair and train steps tick by themselves and point at th
   } finally { await client.close(); }
 });
 
+// The player set Polestar and OneForAll to Not used in game: nothing asks for them, and Guide me builds from Questie.
+test('Not used: no OneForAll or Polestar asked for, guide builds from Questie, the plan plays on Legwork\'s card', { skip, timeout: 120000 }, async () => {
+  const game = sandbox('', { ofa: true });
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  fs.writeFileSync(sv, fs.readFileSync(sv, 'utf8').replace('LegworkDB = {', 'LegworkDB = {\n  ["settings"] = { ["unlinked"] = { ["OneForAll"] = true, ["Polestar"] = true, ["LFGForever"] = true } },'));
+  const { client, call } = await connect(game);
+  try {
+    const doc = await call('doctor');
+    assert.match(doc.oneForAll, /^not used \(the player's choice/);
+    assert.match(doc.polestar, /^not used \(the player's choice.*own step card/);
+    assert.match(doc.notUsed, /^LFGForever, OneForAll, Polestar: the player set these to Not used/);
+    const q = await call('guide', { goal: 'Deadwood of the North' });
+    assert.equal(q.missing, undefined, 'OneForAll is not asked for');
+    assert.match(q.source, /^Questie /, 'the chain comes from Questie alone, even with OneForAll in the folder');
+    const none = await call('guide', { goal: 'zzqx nothing like this' });
+    assert.equal(none.found, false);
+    assert.match(none.oneForAll, /set OneForAll to Not used/);
+    const saved = await call('save_plan', { goal: 'Group test', steps: [{ text: 'Kill Darkmaster Gandling', inst: 'Scholomance', done: { t: 'boss', name: 'Darkmaster Gandling' } }] });
+    assert.match(saved.next, /opens on Legwork's own step card/);
+    const inbox = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua'), 'utf8');
+    assert.match(inbox, /inst = "Scholomance"/, 'a dungeon step keeps its dungeon, for Find a group');
+  } finally { await client.close(); }
+});
+
 // 40 ways players ask for what OneForAll guides. Each must land on the right guide.
 test('guide: 40 everyday phrasings find the right OneForAll guide', { skip: ofaSkip, timeout: 300000 }, async () => {
   const game = sandbox('', { ofa: true });

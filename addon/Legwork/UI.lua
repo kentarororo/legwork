@@ -1,5 +1,6 @@
 -- Legwork: the shared look of the Legwork window, chat notices, and the refresh after game events.
--- Guides play in Polestar (Polestar.lua): Legwork has no tracker card or arrow of its own.
+-- Guides play in Polestar (Polestar.lua). Players who set Polestar to Not used get Legwork's own
+-- step card (Card.lua) and arrow (Arrow.lua) instead.
 local ADDON, ns = ...
 local P = ns.Plan
 local C = ns.C
@@ -81,17 +82,19 @@ end
 -- After game events: work out which steps are done (for the play log and the plan list). When the plan
 -- you asked for is done, the next one you asked for plays in Polestar by itself.
 function UI.Refresh()
-  local plan, done, total = P.Evaluate()
+  local plan, done, total, first = P.Evaluate()
   if plan and total > 0 and done == total then
     local nxt, offer = P.Finished(plan)
     if nxt then
-      UI.Toast(("%s is done. On to %s, in Polestar."):format(plan.goal or "That plan", nxt.goal or "the next plan"))
-      if ns.Polestar then ns.Polestar.Play(nxt, true) end
+      UI.Toast(("%s is done. On to %s%s."):format(plan.goal or "That plan", nxt.goal or "the next plan", ns.OwnGuide and ns.OwnGuide() and "" or ", in Polestar"))
+      if ns.Play then ns.Play(nxt, true) end
+      plan, done, total, first = P.Evaluate()
     elseif offer then
       UI.Toast(("%s is done. Up next: %s, %d steps. Pick it on the Guides tab (/lw) to play it."):format(plan.goal or "That plan",
         (offer.goal or "a suggestion"):gsub("^Up next: ", ""), P.OpenSteps(offer)))
     end
   end
+  if ns.Card then ns.Card.Refresh(plan, done, total, first) end
   if ns.Window and ns.Window.IsShown() then ns.Window.Refresh() end
 end
 

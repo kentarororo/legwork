@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 import { installCompanions, loadManifest, companionNote } from '../src/companions.mjs';
 import { unzip } from '../src/selfupdate.mjs';
+import { notUsed } from '../src/character.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -63,6 +64,27 @@ test('A copy the player installed is never touched, a deleted one stays deleted,
   assert.ok((await installCompanions(a3, { manifest: entry(z, '1.3.0'), enabled: false, env: { LEGWORK_HOME: tmp('lw-home-') } })).Map.off);
   assert.ok((await installCompanions(a3, { manifest: entry(z, '1.3.0'), env: { LEGWORK_HOME: tmp('lw-home-'), LEGWORK_NO_COMPANIONS: '1' } })).Map.off);
   assert.ok(!fs.existsSync(path.join(a3, 'MapAddon')));
+});
+
+test('An addon the player set to Not used in game is neither installed nor updated', async () => {
+  // The game folder, with what the Settings tab saved.
+  const game = tmp('lw-game-');
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables');
+  fs.mkdirSync(sv, { recursive: true }); fs.mkdirSync(path.join(game, 'Interface', 'AddOns'), { recursive: true });
+  fs.writeFileSync(path.join(sv, 'Legwork.lua'), 'LegworkDB = {\n  ["settings"] = { ["unlinked"] = { ["MapAddon"] = true, ["Polestar"] = true, ["bad name/.."] = true, ["Other"] = false } },\n}\n');
+  assert.deepEqual(notUsed(game), ['MapAddon', 'Polestar'], 'only real folder names set to true');
+  assert.deepEqual(notUsed(tmp('lw-empty-')), [], 'nothing saved yet: everything is used');
+  const z = addon('1.3.0');
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const r = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, skip: notUsed(game), fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.ok(r.Map.off && r.Map.notUsed); assert.ok(!fs.existsSync(path.join(addons, 'MapAddon')));
+  assert.equal(companionNote(r), undefined, 'and nothing is said about a restart');
+  // Legwork's own older copy isn't updated either while it's Not used; back in use, it is.
+  await installCompanions(addons, { manifest: entry(addon('1.2.0'), '1.2.0'), env, fetchFn: serve(addon('1.2.0')) });
+  const held = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, skip: ['MapAddon'], fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.ok(held.Map.notUsed); assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.2\.0/);
+  const back = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, fetchFn: serve(z) });
+  assert.equal(back.Map.installed, '1.3.0');
 });
 
 test('A download with the wrong checksum, or with anything but the one addon folder, is refused', async () => {

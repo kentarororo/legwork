@@ -12,7 +12,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { findForeverDir, paths, cleanSetting } from './character.mjs';
+import { findForeverDir, paths, cleanSetting, notUsed } from './character.mjs';
 import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { VERSION } from './version.mjs';
@@ -145,12 +145,13 @@ export async function runSetup(argv, appDir) {
   if (r.game) {
     const manifest = loadManifest(appDir);
     if (Object.keys(manifest).length) process.stdout.write('Partner addons: checking...\n');
-    const got = await installCompanions(paths(r.game).addons, { manifest, localDir: path.join(appDir, 'companions') });
+    const got = await installCompanions(paths(r.game).addons, { manifest, localDir: path.join(appDir, 'companions'), skip: notUsed(r.game) });
     for (const [k, x] of Object.entries(got)) {
       const name = manifest[k].name || k;
       process.stdout.write(x.installed ? `  ${name} ${x.installed}: installed into the game's AddOns folder.\n`
         : x.present ? `  ${name}: already installed (${x.present}), left as it is.\n`
         : x.removedByPlayer ? `  ${name}: you removed it before, so it stays removed.\n`
+        : x.notUsed ? `  ${name}: skipped (you set it to Not used in Legwork's Settings).\n`
         : x.off ? `  ${name}: skipped (switched off).\n`
         : `  ${name}: couldn't install it (${x.error}). Get it from ${manifest[k].page || 'CurseForge'}.\n`);
     }

@@ -108,6 +108,8 @@ Every Legwork guide plays in Polestar, like Polestar's own guides. Legwork has n
 More:
 
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
+- **Not used:** right-click any addon's tile on Home (or click its line at the bottom of Settings) and Legwork stops using it: no tile, no reminders, no install. With Polestar not used, your guide shows on Legwork's own step card with Done, Skip and an arrow. The same Settings line brings an addon back.
+- **Find a group:** shows on your guide when the next steps need a dungeon or a group. It opens LFG Forever and tells you which dungeon to look for.
 - **Sets tab:** every addon you have, on or off with a click (it changes at the next loading screen). Save what's on as a named set and switch sets with one click. If another dungeon map addon is on, **Let Dungeon Maps take over** pauses it.
 - **Settings tab:** switch any feature off (flight steps, loot and recipe recording, the minimap button and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then Sync. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.

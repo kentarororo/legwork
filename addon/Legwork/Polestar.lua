@@ -1,6 +1,7 @@
 -- Legwork: every guide plays in Polestar. Legwork finds the steps (OneForAll, Questie or your AI app)
 -- and hands each plan to Polestar as a guide; Polestar shows the steps, the arrow and the map pins and
--- ticks the steps as you play. Legwork has no card or arrow of its own.
+-- ticks the steps as you play. (A player can set Polestar to Not used in Settings: then nothing here
+-- runs and Legwork's own step card and arrow show the guide.)
 -- Only Polestar's public API v1 is used (docs/API.md in Polestar's repository):
 --   Lookup.RegisterPlanner, Lookup.BuildGuide, RegisterGuide, Engine.SetGuide and On.
 -- Legwork's code here is its own: no Polestar code, data, art or text is copied.
@@ -31,7 +32,7 @@ end
 function B.Problem()
   if B.API() then return nil end
   if C.AddonState("Polestar") == "missing" then
-    return "Legwork needs Polestar to show guides. Install Polestar from CurseForge, then restart the game."
+    return "Legwork needs Polestar to show guides. Install Polestar from CurseForge, then restart the game. (Or set Polestar to Not used on Legwork's Settings tab.)"
   end
   return "Polestar is switched off or too old for Legwork. Turn it on in the AddOns list (or update it), then restart the game."
 end

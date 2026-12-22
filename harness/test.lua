@@ -11,7 +11,7 @@ end
 -- A fresh game for each scenario.
 local function boot(state, inbox, saved)
   MOCK = state
-  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton" }) do _G[k] = nil end
+  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow" }) do _G[k] = nil end
   dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua"); dofile(here .. "/polestar.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
@@ -155,7 +155,8 @@ end
 do
   local ns = boot(char(), nil, nil)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("no tracker card", _G.LegworkBar == nil and _G.LegworkPanel == nil and ns.Arrow == nil and ns.Target == nil)
+  check("no tracker card while Polestar is used", _G.LegworkBar == nil and _G.LegworkPanel == nil and ns.Target == nil
+    and not LegworkCard:IsShown() and not LegworkArrow:IsShown())
   SlashCmdList.LEGWORK("")
   check("/lw opens the Legwork window", LegworkWindow:IsShown())
   for _, c in ipairs({ "", "next", "skip", "goal x", "play x", "lfg", "replan", "sync", "reset", "help" }) do SlashCmdList.LEGWORK(c) end
@@ -1306,6 +1307,123 @@ do
   ns.Window.Show("plans")
   local hint = LegworkWindow.hint:GetText() or ""
   check("Guide tab: red line names the missing addon", hint:find("Legwork needs OneForAll - Forever", 1, true) ~= nil, hint)
+end
+
+-- 45b. "Not used": the player decouples an addon from Legwork (right-click its tile, or Settings).
+do
+  local lines = {}
+  local realPrint = print
+  local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
+  local function has(word) for _, l in ipairs(lines) do if l:find(word, 1, true) then return true end end return false end
+  local function tileFor(ns, folder) for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == folder and t:IsShown() then return t end end end
+  local function rowFor(ns, text) for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and (r.b:GetText() or ""):find(text, 1, true) then return r end end end
+  local steps = {
+    { id = "a", text = "Talk to Nafien", why = "He stands at the tunnel.", done = { t = "manual" }, wp = { m = 1447, x = 0.42, y = 0.31, title = "Nafien" }, leg = "Felwood" },
+    { id = "b", text = "Buy arrows", done = { t = "manual" } },
+    { id = "c", text = "Kill Darkmaster Gandling", kind = "boss", inst = "Scholomance", leg = "Scholomance", done = { t = "boss", name = "Darkmaster Gandling" } },
+    { id = "d", text = "Hand in", done = { t = "manual" } },
+  }
+  local st = char({ now = 10200 })
+  st.addons = { Legwork_Inbox = "loaded", QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", DungeonNav = "loaded", LFGForever = "loaded" }
+  local ns = boot(st, { plans = { [KEY] = { plan("Scholo run", 1000, steps) } } }, {})
+  capture()
+  ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("with Polestar used, the guide is Polestar's and Legwork's card stays away", next(Polestar.guides) ~= nil and not LegworkCard:IsShown() and ns.Arrow.Count() == 0)
+  ns.Window.Show("home")
+  local tile = tileFor(ns, "Polestar")
+  check("Polestar has a tile that says how to stop using it", tile ~= nil and tile.tipLines[3][1]:find("Right-click", 1, true) ~= nil)
+  check("Home says Play in Polestar", LegworkWindow.home.now.play.label == "Play in Polestar")
+  -- Right-click: don't use Polestar.
+  capture(); tile._scripts.OnClick(tile, "RightButton")
+  check("right-click sets Polestar to Not used", ns.Settings.Uses("Polestar") == false and LegworkDB.settings.unlinked.Polestar == true)
+  check("and says what happens now and how to undo it", has("own step card") and has("Settings tab") and has("Sets tab"), table.concat(lines, " | "))
+  check("its tile leaves Home", tileFor(ns, "Polestar") == nil)
+  check("the guide moves to Legwork's own step card", LegworkCard:IsShown() and LegworkCard.step:GetText() == "Talk to Nafien" and LegworkCard.count:GetText() == "0 / 4",
+    tostring(LegworkCard.step:GetText()))
+  check("the card says where", LegworkCard.where:GetText() == "Nafien, Felwood", LegworkCard.where:GetText())
+  check("the arrow has the step's place", ns.Arrow.Count() == 1)
+  check("no Find a group on a solo step", not LegworkCard.group:IsShown())
+  check("but Home shows it: the dungeon is two steps away", LegworkWindow.home.now.group:IsShown())
+  check("Home says Play in Legwork", LegworkWindow.home.now.play.label == "Play in Legwork")
+  -- Guides tab lists the steps; a click ticks one.
+  ns.Window.Show("plans")
+  check("Guides tab lists the steps", rowFor(ns, "STEPS: Scholo run") ~= nil and rowFor(ns, "1. Talk to Nafien") ~= nil)
+  check("and marks the step you're on", rowFor(ns, "1. Talk to Nafien").c:GetText():find("Now", 1, true) ~= nil)
+  check("the hint says where guides play", (LegworkWindow.hint:GetText() or ""):find("Legwork's own step card", 1, true) ~= nil, LegworkWindow.hint:GetText())
+  local r2 = rowFor(ns, "2. Buy arrows"); r2._scripts.OnClick(r2)
+  check("a click on a step ticks it", count(ns) == "1 / 4" and cur(ns).id == "a", count(ns))
+  -- Done and Skip on the card.
+  LegworkCard.done._scripts.OnClick(LegworkCard.done)
+  check("Done ticks the step and moves on to the boss", count(ns) == "2 / 4" and LegworkCard.step:GetText() == "Kill Darkmaster Gandling", LegworkCard.step:GetText())
+  check("the boss step offers Find a group", LegworkCard.group:IsShown())
+  -- Find a group opens LFG Forever through its own addon-menu entry, and names the dungeon.
+  local oldMeta, opened = C_AddOns.GetAddOnMetadata, nil
+  C_AddOns.GetAddOnMetadata = function(n, f) if n == "LFGForever" and f == "AddonCompartmentFunc" then return "LFGForever_OnAddonCompartmentClick" end return oldMeta(n, f) end
+  _G.LFGForever_OnAddonCompartmentClick = function(_, button) opened = button end
+  capture(); LegworkCard.group._scripts.OnClick(LegworkCard.group)
+  check("Find a group opens LFG Forever", opened == "LeftButton" and has("look for Scholomance"), table.concat(lines, " | "))
+  -- Without LFG Forever: a line for the chat box instead.
+  ns.Window.StopUsing(ns.Window.Partner("LFGForever"))
+  local chat; ChatFrame_OpenChat = function(t) chat = t end
+  opened = nil; ns.FindGroup()
+  check("LFG Forever not used: a chat line, and it isn't opened", opened == nil and chat == "LFG Scholomance", tostring(chat))
+  ns.Window.UseAgain(ns.Window.Partner("LFGForever"))
+  _G.LFGForever_OnAddonCompartmentClick = nil; C_AddOns.GetAddOnMetadata = oldMeta
+  capture(); SlashCmdList.LEGWORK("skip")
+  check("/lw skip skips the step on the card", has("skipped: Kill Darkmaster Gandling") and LegworkCard.step:GetText() == "Hand in", LegworkCard.step:GetText())
+  LegworkCard.done._scripts.OnClick(LegworkCard.done)
+  check("all done: the card says so", LegworkCard.step:GetText() == "All 4 steps done." and not LegworkCard.done:IsShown())
+  -- The step card has its own switch.
+  ns.Settings.Toggle("owncard", false)
+  check("the card can be switched off", not LegworkCard:IsShown())
+  ns.Settings.Toggle("owncard", true)
+  check("and on again", LegworkCard:IsShown())
+  -- Polestar missing no longer blocks anything.
+  st.addons.Polestar = nil
+  check("a missing Polestar isn't asked for", ns.MissingLine() == nil and #ns.MissingRequired() == 0, tostring(ns.MissingLine()))
+  capture(); ns.CheckDeps(true)
+  check("/lw check says it's the player's choice", has("Polestar: not used (your choice in Settings)") and not has("Polestar is missing"), table.concat(lines, " | "))
+  st.addons.Polestar = "loaded"
+  -- Settings lists every partner addon; a click brings Polestar back.
+  ns.Window.Show("settings")
+  for _ = 1, 6 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1) end
+  local row = rowFor(ns, "Polestar")
+  check("Settings shows Polestar as Not used", row ~= nil and row.c:GetText():find("Not used", 1, true) ~= nil, row and row.c:GetText())
+  check("Questie can only be hidden", rowFor(ns, "Questie") ~= nil and rowFor(ns, "Questie").c:GetText():find("Shown", 1, true) ~= nil)
+  capture(); row._scripts.OnClick(row)
+  check("a click uses Polestar again", ns.Settings.Uses("Polestar") and LegworkDB.settings.unlinked.Polestar == nil and has("Polestar is used again"))
+  check("and Legwork's card steps aside", not LegworkCard:IsShown() and ns.Arrow.Count() == 0)
+  ns.Window.Show("home")
+  check("its tile is back", tileFor(ns, "Polestar") ~= nil)
+  -- OneForAll not used: not asked for when missing. Questie's data is always needed.
+  st.addons.OneForAll = nil
+  check("a missing OneForAll is asked for", (ns.MissingLine() or ""):find("OneForAll", 1, true) ~= nil)
+  ns.Window.StopUsing(ns.Window.Partner("OneForAll"))
+  check("unless it's set to Not used", ns.MissingLine() == nil)
+  ns.Window.Show("plans")
+  check("then the hint names Questie alone", (LegworkWindow.hint:GetText() or ""):find("Steps come from Questie, and", 1, true) ~= nil, LegworkWindow.hint:GetText())
+  ns.Window.StopUsing(ns.Window.Partner("Questie"))
+  st.addons.QuestieDB = nil
+  check("Questie hidden, but its data is still needed", (ns.MissingLine() or ""):find("Questie", 1, true) ~= nil)
+  st.addons.QuestieDB = "installed"
+  -- Dungeon Maps not used: the Sets tab stops offering to pause other map addons for it.
+  ns.Window.StopUsing(ns.Window.Partner("DungeonNav"))
+  ns.Window.Show("sets")
+  check("Dungeon Maps not used: no take-over line on Sets", rowFor(ns, "Dungeon Maps") == nil or not (rowFor(ns, "Dungeon Maps").b:GetText() or ""):find("take over", 1, true))
+  -- Legwork itself can't be decoupled.
+  check("Legwork can't stop using itself", ns.Window.StopUsing({ name = "Legwork", folder = "Legwork" }) == false and ns.Settings.Uses("Legwork"))
+  print = realPrint
+end
+
+-- 45c. Polestar set to Not used before login: nothing is handed to Polestar, and a new plan plays on the card.
+do
+  local steps = { { id = "a", text = "RXP 54: Fly to Felwood", mode = "fly", done = { t = "manual" } }, { id = "b", text = "Train", done = { t = "manual" } } }
+  local st = char({ now = 10200 })
+  st.addons = { Legwork_Inbox = "loaded", QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded" }
+  local ns = boot(st, { plans = { [KEY] = { plan("Felwood", 10000, steps) } } }, { settings = { unlinked = { Polestar = true } } })
+  ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+  check("Not used at login: no guide is registered with Polestar", next(Polestar.guides) == nil and Polestar.shown == nil)
+  check("the new plan is on Legwork's card", LegworkCard:IsShown() and LegworkCard.goal:GetText() == "Felwood" and LegworkCard.step:GetText() == "Fly to Felwood", tostring(LegworkCard.step:GetText()))
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy

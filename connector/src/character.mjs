@@ -92,6 +92,16 @@ export function readLegworkDB(gameDir) {
   return { db: vars.LegworkDB || {}, file: sv.file, mtime: sv.mtime };
 }
 
+// Addon folders the player set to Not used in Legwork's Settings (LegworkDB.settings.unlinked): Legwork
+// neither installs them, nor builds from them, nor asks for them. Empty when nothing is saved yet.
+export function notUsed(gameDir) {
+  try {
+    const u = readLegworkDB(gameDir)?.db?.settings?.unlinked;
+    if (!u || typeof u !== 'object') return [];
+    return Object.entries(u).filter(([k, v]) => v === true && typeof k === 'string' && /^[\w!.-]{1,64}$/.test(k)).map(([k]) => k).sort();
+  } catch { return []; }
+}
+
 export function loadCharacter(gameDir, who) {
   const r = readLegworkDB(gameDir);
   if (!r || !r.db.chars) throw new Error('No Legwork snapshot yet. Log in with Legwork enabled and press Sync (or type /lw sync) once.');

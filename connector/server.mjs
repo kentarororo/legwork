@@ -10,7 +10,7 @@ import { INSTRUCTIONS } from './src/instructions.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
-import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting } from './src/character.mjs';
+import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
@@ -480,6 +480,7 @@ function cleanStep(s, i) {
   if (s.group) out.group = true;
   if (s.travel) out.travel = String(s.travel).slice(0, 60);
   if (s.kind) out.kind = String(s.kind).slice(0, 12);
+  if (s.inst) out.inst = String(s.inst).slice(0, 60); // the dungeon this step is in: the game offers Find a group
   if (s.mode) out.mode = String(s.mode).slice(0, 12);
   if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 4).map(n => n.slice(0, 60));
   if (typeof s.q === 'number') out.q = s.q;
@@ -521,6 +522,7 @@ const StepSchema = z.object({
     m: z.number().optional(), x: z.number().optional(), y: z.number().optional(), r: z.number().optional(), c: z.number().optional(), inst: z.string().optional(), w: z.string().optional(), npc: z.number().optional(), any: z.boolean().optional(), f: z.enum(['e', 'l']).optional(), ids: z.array(z.number()).optional(), of: z.array(z.any()).optional() }).optional(),
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
+  inst: z.string().optional().describe('The dungeon or raid this step happens in ("Scholomance"). The game then offers a Find a group button on it.'),
   wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional(), f: z.enum(['e', 'l']).optional() }).optional(),
   sp: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
   pts: z.array(z.object({ m: z.number(), x: z.number(), y: z.number(), nm: z.string().optional() })).optional(),
@@ -754,7 +756,7 @@ server.registerTool('save_plan', {
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
     warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list),
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: r.created ? 'Restart the game once, then the plan shows.' : 'Press Sync in the Legwork window (or type /lw sync); the guide opens in Polestar.',
+    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Sync in the Legwork window (or type /lw sync); the guide opens ${unused(s).has('Polestar') ? "on Legwork's own step card" : 'in Polestar'}.`,
   };
 }));
 
@@ -872,7 +874,12 @@ server.registerTool('plan_from_quests', {
 // updating OneForAll while the app runs is picked up (0.14.0 remembered "not installed" forever).
 const OFA_URL = 'https://www.curseforge.com/wow/addons/oneforall-forever';
 const POLESTAR_URL = 'https://www.curseforge.com/wow/addons/polestar';
+// The player can set partner addons to Not used in Legwork's Settings (read fresh: it changes at a Sync).
+const unused = s => new Set(notUsed(s.game));
 function oneForAll(s) {
+  // Not used: Guide me builds from Questie alone, and OneForAll isn't read or asked for.
+  s.ofaOff = unused(s).has('OneForAll');
+  if (s.ofaOff) { s.ofa = null; s.ofaError = undefined; return null; }
   try { s.ofa = loadOneForAll(s.addonsDir); s.ofaError = undefined; } catch (e) { s.ofa = null; s.ofaError = String(e.message || e); }
   return s.ofa;
 }
@@ -958,7 +965,7 @@ server.registerTool('guide', {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
   // OneForAll is required (with Questie): Guide me doesn't run on Questie alone.
-  if (!oneForAll(s)) return {
+  if (!oneForAll(s) && !s.ofaOff) return {
     found: false, missing: 'OneForAll - Forever',
     error: s.ofaError ? `Couldn't read OneForAll: ${s.ofaError}` : 'OneForAll - Forever is not installed. Legwork needs it (with Questie) for Guide me.',
     next: `Tell the player to install "OneForAll - Forever" by Smoergi from CurseForge (${OFA_URL}), restart the game and press Sync, then ask again. Don't build this guide another way.`,
@@ -973,7 +980,7 @@ server.registerTool('guide', {
   const ofa = oneForAll(s);
   return {
     found: false, startingPoint: standing(ch),
-    oneForAll: `OneForAll ${ofa.version} has no guide for "${goal}".`,
+    oneForAll: ofa ? `OneForAll ${ofa.version} has no guide for "${goal}".` : `Questie has no quest chain for "${goal}" (the player set OneForAll to Not used, so its guides aren't read).`,
     next: 'Search the web for the steps (Wowhead or a guide site), then build the plan with plan_from_quests using quest ids from find. Tell the player where the steps came from.',
     oneForAllGuides: guideList(ofa, ch, s.db).slice(0, 40),
   };
@@ -1114,12 +1121,16 @@ server.registerTool('doctor', {
     // The guide sources, each found / loaded / failed.
     const ofa = oneForAll(s);
     r.oneForAll = s.ofaError ? `FAILED to read: ${s.ofaError}`
+      : s.ofaOff ? 'not used (the player\'s choice in Legwork\'s Settings): Guide me builds from Questie\'s quest chains alone. Don\'t ask them to install it.'
       : !ofa ? `MISSING (required): install "OneForAll - Forever" by Smoergi from CurseForge (${OFA_URL}), then restart the game. Guide me won't run without it.`
       : ofa.failed.length ? `loaded ${ofa.version}, but ${ofa.failed.length} file(s) failed: ${ofa.failed.join(', ')}`
       : `loaded ${ofa.version}: ${guideList(ofa, { faction: 'Horde', classFile: '' }, s.db).length}+ guides`;
     r.questie = r.questieData.startsWith('ok') ? `loaded (${r.questieData.slice(4)})` : r.questieData;
     const ps = polestarStatus(s.addonsDir);
-    r.polestar = ps ? `installed ${ps.version}: Legwork's guides play in it (in game, /lw check says whether its API was found)` : `MISSING (required): install Polestar from CurseForge (${POLESTAR_URL}), then restart the game. Legwork's guides play in it.`;
+    const off = [...unused(s)];
+    if (off.length) r.notUsed = `${off.join(', ')}: the player set ${off.length > 1 ? 'these' : 'this'} to Not used in Legwork's Settings (in game). Don't ask them to install or switch on ${off.length > 1 ? 'any of them' : 'it'}.`;
+    r.polestar = off.includes('Polestar') ? 'not used (the player\'s choice in Legwork\'s Settings): guides show on Legwork\'s own step card and arrow, and on its Guides tab.'
+      : ps ? `installed ${ps.version}: Legwork's guides play in it (in game, /lw check says whether its API was found)` : `MISSING (required): install Polestar from CurseForge (${POLESTAR_URL}), then restart the game. Legwork's guides play in it.`;
     try {
       const ch = loadCharacter(s.game);
       const f = pricesFor(s, ch).freshness();
@@ -1138,7 +1149,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
-    if (companions) r.partnerAddons = Object.entries(companions).map(([k, x]) => `${k}: ` + (x.installed ? `installed ${x.installed} just now; restart the game once` : x.present ? `in the AddOns folder (${x.present}, ${x.ours ? 'put there by Legwork' : 'your own copy, left as it is'})` : x.removedByPlayer ? 'you removed it, so Legwork leaves it out' : x.off ? 'not installed (switched off)' : `couldn't install it (${x.error})`));
+    if (companions) r.partnerAddons = Object.entries(companions).map(([k, x]) => `${k}: ` + (x.notUsed ? 'not installed (the player set it to Not used in Legwork\'s Settings)' : x.installed ? `installed ${x.installed} just now; restart the game once` : x.present ? `in the AddOns folder (${x.present}, ${x.ours ? 'put there by Legwork' : 'your own copy, left as it is'})` : x.removedByPlayer ? 'you removed it, so Legwork leaves it out' : x.off ? 'not installed (switched off)' : `couldn't install it (${x.error})`));
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -1249,7 +1260,7 @@ try {
     // Partner addons the player doesn't have yet (Dungeon Maps): in the background, nothing waits for it.
     let wanted = true;
     try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
-    installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions') }).then(r => {
+    installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions'), skip: notUsed(game) }).then(r => {
       companions = r;
       for (const [k, x] of Object.entries(r)) if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
       // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.

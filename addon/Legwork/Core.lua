@@ -31,8 +31,9 @@ function ns.LFG()
   if not plan then print("|cffffd14dLegwork:|r no plan yet."); return end
   local where, n, seen = nil, 0, {}
   for _, s in ipairs(plan.steps or {}) do
-    if s.group and not s._done then
-      where = where or s.leg
+    local need, at = P.StepGroup(s)
+    if need and not s._done then
+      where = where or at or s.leg
       local q = P.StepQuest(s)
       if q and not seen[q] then seen[q] = true; n = n + 1 end
     end
@@ -74,18 +75,25 @@ ns.REQUIRED = {
   { "QuestieDB", "Questie", "Install Questie from CurseForge (QuestieDB comes with it)", "quest, NPC and drop data for every plan" },
   { "OneForAll", "OneForAll - Forever", "Install OneForAll - Forever by Smoergi from CurseForge", "the hand-checked guides Guide me builds from" },
 }
+-- The player can set Polestar or OneForAll to Not used (Settings, "Addons Legwork uses"): then Legwork
+-- neither needs nor mentions it. Questie's data files are always needed (the tile can only be hidden).
+local function needed(r) return r[1] == "QuestieDB" or Set.Uses(r[1]) end
+-- Guides show on Legwork's own step card and arrow instead of in Polestar: the player's choice.
+function ns.OwnGuide() return not Set.Uses("Polestar") end
+-- Where a guide plays, for messages.
+function ns.Player() return ns.OwnGuide() and "Legwork" or "Polestar" end
 -- The required addons that aren't installed, as display names (empty when all are there).
 function ns.MissingRequired()
   local out = {}
   for _, r in ipairs(ns.REQUIRED) do
-    if C.AddonState(r[1]) == "missing" then out[#out + 1] = r[2] end
+    if needed(r) and C.AddonState(r[1]) == "missing" then out[#out + 1] = r[2] end
   end
   return out
 end
 -- One line for the Guide tab and Guide me, or nil when nothing is missing.
 function ns.MissingLine()
   local m = ns.MissingRequired()
-  if #m == 0 then return ns.Polestar and ns.Polestar.Problem() or nil end
+  if #m == 0 then return (not ns.OwnGuide()) and ns.Polestar and ns.Polestar.Problem() or nil end
   local names = #m > 1 and (table.concat(m, ", ", 1, #m - 1) .. " and " .. m[#m]) or m[1]
   return ("Legwork needs %s. Install %s from CurseForge, then restart the game."):format(names, #m > 1 and "them" or "it")
 end
@@ -102,7 +110,12 @@ function ns.CheckDeps(always)
   -- Required: said at every login while missing (the Settings switch can't silence these).
   for _, r in ipairs(ns.REQUIRED) do
     local st = C.AddonState(r[1])
-    if st == "missing" then
+    if not needed(r) then
+      if always then
+        out[#out + 1] = r.live and ("%s: not used (your choice in Settings). Guides show on Legwork's own step card."):format(r[2])
+          or ("%s: not used (your choice in Settings). Guide me builds from Questie's quest chains."):format(r[2])
+      end
+    elseif st == "missing" then
       out[#out + 1] = ("|cffff6060%s is missing.|r Legwork needs it for %s. %s and restart the game.%s"):format(r[2], r[4], r[3],
         r.live and "" or " It can stay switched off in game.")
     elseif r.live and ns.Polestar and ns.Polestar.Problem() then
@@ -117,13 +130,40 @@ function ns.CheckDeps(always)
       local st = C.AddonState(o[1])
       out[#out + 1] = ("%s: %s. Adds %s."):format(o[2], st == "missing" and "not installed (optional)" or "installed", o[3])
     end
-    if ns.Polestar and ns.Polestar.API() then out[#out + 1] = "Polestar: API v1 found. Legwork's guides play in it." end
+    if ns.Polestar and ns.Polestar.API() and not ns.OwnGuide() then out[#out + 1] = "Polestar: API v1 found. Legwork's guides play in it." end
     local fight = false
     for _, n in ipairs(FIGHT) do if C.AddonState(n) ~= "missing" then fight = true end end
     if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
   end
   for _, line in ipairs(out) do print(L .. line) end
   return db
+end
+
+-- Shows a guide: in Polestar, or on Legwork's own step card when the player doesn't use Polestar.
+function ns.Play(plan, quiet)
+  if not plan then return false end
+  if not ns.OwnGuide() then return ns.Polestar ~= nil and ns.Polestar.Play(plan, quiet) or false end
+  P.SetActive(plan.id)
+  if not quiet then
+    print(L .. ("following %s %s."):format(plan.goal or "your guide",
+      Set.On("owncard") and "on Legwork's step card" or "on the Guides tab (the step card is switched off in Settings)"))
+  end
+  return true
+end
+
+-- Find a group for the step you're on: opens LFG Forever (its own window, the same as its minimap
+-- entry) and says which dungeon to pick there. Without LFG Forever, a line for the chat box.
+ns.GROUP_FINDER = { name = "LFG Forever", folder = "LFGForever", slash = "/lfg" }
+function ns.GroupFinder()
+  return Set.Uses(ns.GROUP_FINDER.folder) and C.AddonState(ns.GROUP_FINDER.folder) == "loaded"
+end
+function ns.FindGroup()
+  local plan = P.Active()
+  local _, where = P.NeedsGroup(plan)
+  if not (ns.GroupFinder() and ns.Window and ns.Window.OpenAddon(ns.GROUP_FINDER)) then return ns.LFG() end
+  print(L .. (where and ("LFG Forever is open: look for %s there, or list your own group."):format(where)
+    or "LFG Forever is open: pick your dungeon there, or list your own group."))
+  return true
 end
 
 -- Boss steps tick on ENCOUNTER_END and BOSS_KILL. UNIT_DIED catches bosses with no encounter: it is
@@ -159,7 +199,7 @@ function ns.NewAddons()
   if not (lw and type(lw.installed) == "table") then return nil end
   local names = {}
   for _, a in pairs(lw.installed) do
-    if type(a) == "table" and a.folder and C.AddonState(a.folder) == "missing" then names[#names + 1] = a.name or a.folder end
+    if type(a) == "table" and a.folder and Set.Uses(a.folder) and C.AddonState(a.folder) == "missing" then names[#names + 1] = a.name or a.folder end
   end
   return #names > 0 and table.concat(names, ", ") or nil
 end
@@ -234,7 +274,7 @@ f:SetScript("OnEvent", function(self, event, ...)
   if event == "ADDON_LOADED" then
     -- Every plan becomes a Polestar guide again before Polestar opens its tabs at login (it keeps none
     -- of them across a reload), so the guide you had open comes back with its ticks.
-    if (...) == ADDON and ns.Polestar then ns.Polestar.RegisterAll() end
+    if (...) == ADDON and ns.Polestar and not ns.OwnGuide() then ns.Polestar.RegisterAll() end
   elseif event == "PLAYER_LOGIN" then
     if type(LegworkDB) ~= "table" then LegworkDB = {} end -- missing or broken save: a fresh start
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
@@ -242,6 +282,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     P.Prune()
     if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating(); ns.Window.BuildGameMenu() end
     if ns.Sets then ns.Sets.Remember() end
+    if ns.Arrow then ns.Arrow.Build() end
+    if ns.Card then ns.Card.Build() end
     local new = ns.NewAddons()
     if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
@@ -254,14 +296,15 @@ f:SetScript("OnEvent", function(self, event, ...)
     local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
     local plan, done, total = P.Evaluate()
     if waits then
-      UI.Toast(("%s is saved. Press Play on Legwork's Home (/lw) to play it in Polestar."):format(newest.goal or "A new plan"))
+      UI.Toast(("%s is saved. Press Play on Legwork's Home (/lw) to play it."):format(newest.goal or "A new plan"))
       P.MarkSeen(newest)
     elseif plan and P.IsNew(plan) then
       P.MarkSeen(plan)
       local msg = ("new guide, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done)
       C_Timer.After(1, function()
-        if ns.Polestar and ns.Polestar.Play(plan, true) then
-          UI.Toast(msg .. " Playing it in Polestar (type /polestar to show or hide it).")
+        if ns.Play(plan, true) then
+          UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar (type /polestar to show or hide it)."))
+          if ns.OwnGuide() then UI.Refresh() end
         else
           UI.Toast(msg)
         end
@@ -345,10 +388,13 @@ SlashCmdList.LEGWORK = function(msg)
   cmd = cmd:lower()
   if cmd == "" or cmd == "menu" or cmd == "window" then ns.Window.Toggle()
   elseif cmd == "sync" then ns.Sync()
-  elseif cmd == "skip" then print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there (/polestar).")
+  elseif cmd == "skip" then
+    if ns.OwnGuide() and ns.Card then ns.Card.Skip()
+    else print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there (/polestar).") end
+  elseif cmd == "group" then ns.FindGroup()
   elseif cmd == "goal" or cmd == "play" then
     for _, p in ipairs(P.Plans()) do
-      if (p.goal or ""):lower():find(rest:lower(), 1, true) then ns.Polestar.Play(p); UI.Refresh(); return end
+      if (p.goal or ""):lower():find(rest:lower(), 1, true) then ns.Play(p); UI.Refresh(); return end
     end
     print("|cffffd14dLegwork:|r no plan matching '" .. rest .. "'.")
   elseif cmd == "replan" then print("|cffffd14dLegwork:|r to change a plan, tell " .. ns.AppName() .. " what you want. It sees where you are.")
@@ -364,6 +410,6 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r window, on-screen and minimap button positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw next (what next), /lw (window), /lw sync, /lw play <guide name>, /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw next (what next), /lw (window), /lw sync, /lw play <guide name>, /lw group (find a group), /lw check, /lw note <what went wrong>")
   end
 end

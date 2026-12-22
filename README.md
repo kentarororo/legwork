@@ -100,6 +100,22 @@ Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main
 
 </details>
 
+### Don't want one of them? Set it to Not used
+
+Every addon on Legwork's Home is your choice. **Right-click its tile** (or click its line under **Settings > Addons Legwork uses**) and Legwork stops using it: the tile leaves Home, Legwork stops reminding you about it, and the connector neither installs it nor builds from it. Nothing is deleted, and the addon itself isn't switched off (the Sets tab does that). A click on the same Settings line brings it back.
+
+| Set to Not used | What Legwork does instead |
+| --- | --- |
+| **Polestar** | Your guides show on **Legwork's own step card**: the step you're on, where it is, **Done**, **Skip** and **Find a group**, with Legwork's own arrow next to it. The Guides tab lists every step; click one to tick it. Polestar is no longer asked for. |
+| **OneForAll - Forever** | Guide me builds from Questie's quest chains alone. OneForAll is no longer asked for. |
+| **Dungeon Maps**, **LFG Forever** | Legwork doesn't install or update it. Find a group puts a looking-for-group line in your chat box instead of opening LFG Forever. |
+| **Questie** | Only its tile is hidden. Legwork's plans are built from Questie's quest data files, so it stays installed (it can stay switched off). |
+| Any other addon | Its tile is hidden from Home. |
+
+### Find a group
+
+When the next steps of your guide need other players (a dungeon, a boss, a group quest), a **Find a group** button appears on Home's guide card, and on Legwork's step card if you use it. It opens **LFG Forever** and tells you which dungeon to look for there. `/lw group` does the same.
+
 ## Use it with ChatGPT, Codex, Gemini or any MCP app
 
 Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server. Any AI app that can run a **local (stdio) MCP server** can use it, with the same tools as in Claude. No Claude account or paid plan needed.
@@ -215,7 +231,7 @@ Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear
 
 ### Commands
 
-The Legwork window has four tabs: **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans), **Sets** (which addons are on, and your saved combinations) and **Settings**. Ways to open it: the **Legwork button on top of the Escape menu**, the **Legwork boot button on your screen** (drag it anywhere; right-click syncs; it glows when there's an update), the same logo on the minimap's rim, **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans in Polestar, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar.
+The Legwork window has four tabs: **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans), **Sets** (which addons are on, and your saved combinations) and **Settings**. Ways to open it: the **Legwork button on top of the Escape menu**, the **Legwork boot button on your screen** (drag it anywhere; right-click syncs; it glows when there's an update), the same logo on the minimap's rim, **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans, `/lw group` finds a group for the dungeon your guide is heading to, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar (or, with Polestar set to Not used, on Legwork's step card and with `/lw skip`).
 
 ### Gear upgrades
 
@@ -359,6 +375,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.20.0** (22 Dec 2026): any addon can be set to **Not used** from inside Legwork (right-click its tile on Home, or Settings): its tile goes, Legwork stops asking for it, and the connector neither installs it nor builds from it. With Polestar not used, guides show on Legwork's own step card and arrow, and the Guides tab lists the steps. With OneForAll not used, Guide me builds from Questie alone. New **Find a group** button on guide steps that need a dungeon or a group: it opens LFG Forever and names the dungeon.
 - **0.19.0** (22 Dec 2026): LFG Forever by Artefius, the dungeon and raid group finder, comes with Legwork too (the connector installs the author's own 4.0.0 release if you don't have it, with his permission) and has a tile on Home.
 - **0.18.0** (22 Dec 2026): Dungeon Maps Navigation by Stiven_RS comes with Legwork (the connector installs the authors' own release if you don't have it, with their permission) and has a tile on Home. A new Sets tab: switch any addon on or off, save what's on as a named set, switch sets with one loading screen, and let Dungeon Maps take over from other dungeon map addons with one click. Guides an AI writes as plain sentences ("Accept X", "Kill 8 Y", "Turn in X") now get their quest's own check, NPC and arrow, so they move on step by step by themselves; steps that would still need a click are returned to the AI with how to fix them.
 - **0.17.2** (20 Dec 2026): a big Legwork button on top of the game menu you get with Escape opens Legwork's Home (switch it off in Settings).
