@@ -283,6 +283,8 @@ Win.ADDONS = {
   -- Comes with Legwork (the connector installs the authors' own release, with their permission).
   { name = "Dungeon Maps", folder = "DungeonNav", slash = "/dnav", need = "Included", bundled = true,
     what = "Dungeon Maps Navigation by Stiven_RS, maps of the new dungeons by Santiago Reyes: every dungeon's map with bosses and loot. Inside a dungeon it opens with M" },
+  { name = "LFG Forever", folder = "LFGForever", slash = "/lfg", need = "Included", bundled = true,
+    what = "LFG Forever by Artefius: find a dungeon or raid group, filtered by role, class and level, with a raid manager. Also a tab on the game's Group Finder" },
   { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
   { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
   { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
@@ -310,6 +312,7 @@ local FALLBACK_ICON = {
   OneForAll = "Interface\\Icons\\INV_Misc_Book_11", Auctionator = "Interface\\Icons\\INV_Misc_Coin_01",
   RXPGuides = "Interface\\Icons\\Ability_Rogue_Sprint", BigWigs = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
   ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", DungeonNav = "Interface\\Icons\\INV_Misc_Map_01",
+  LFGForever = "Interface\\Icons\\INV_Misc_GroupLooking",
 }
 local DOT = { loaded = "Interface\\COMMON\\Indicator-Green", installed = "Interface\\COMMON\\Indicator-Yellow",
   missing = "Interface\\COMMON\\Indicator-Red" }

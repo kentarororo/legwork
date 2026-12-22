@@ -9,5 +9,16 @@
     "by": "Stiven_RS, with maps of the new dungeons by Santiago Reyes (Atlas de Azeroth Forever)",
     "page": "https://www.curseforge.com/wow/addons/dungeon-maps-navigation",
     "terms": "All rights reserved by its authors. The author's own release, unchanged, included with permission."
+  },
+  "LFGForever": {
+    "name": "LFG Forever",
+    "folder": "LFGForever",
+    "version": "4.0.0",
+    "file": "companions/LFGForever-4.0.0.zip",
+    "sha256": "2482bb7bc8914f7418a5bbf8416b4f9ba66be34199635e1f2325c22b539208d4",
+    "bytes": 427897,
+    "by": "Artefius",
+    "page": "https://www.curseforge.com/wow/addons/lfg-forever",
+    "terms": "GPL-3.0 (LICENSE inside the zip). The author's own release, unchanged, included with permission."
   }
 }

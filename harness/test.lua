@@ -536,6 +536,23 @@ do
     C_AddOns.IsAddOnLoaded = oldLoaded
     Legwork_Inbox.legwork = inboxWas
     check("Settings has the switch for it", ns.Settings.On("companions") == true)
+    -- LFG Forever comes with Legwork too: its tile opens it through its own addon-menu entry.
+    local lfg
+    for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "LFGForever" then lfg = t end end
+    check("LFG Forever has a tile that credits its author", lfg ~= nil and lfg.tipLines[2][1]:find("Artefius", 1, true) ~= nil and lfg.tipLines[2][1]:find("Comes with Legwork", 1, true) ~= nil)
+    Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps Navigation" }, { folder = "LFGForever", name = "LFG Forever" } } }
+    check("two new addons are named in one restart line", ns.NewAddons() == "Dungeon Maps Navigation, LFG Forever", tostring(ns.NewAddons()))
+    Legwork_Inbox.legwork = inboxWas
+    local oldLoaded2, oldMeta2, lfgOpened = C_AddOns.IsAddOnLoaded, C_AddOns.GetAddOnMetadata, nil
+    C_AddOns.IsAddOnLoaded = function(n) if n == "LFGForever" then return true end return oldLoaded2(n) end
+    C_AddOns.GetAddOnMetadata = function(n, f) if n == "LFGForever" and f == "AddonCompartmentFunc" then return "LFGForever_OnAddonCompartmentClick" end return oldMeta2(n, f) end
+    _G.LFGForever_OnAddonCompartmentClick = function(_, button) lfgOpened = button end
+    ns.Window.Show("home")
+    for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "LFGForever" then lfg = t end end
+    lfg._scripts.OnClick(lfg)
+    check("and the tile opens it", lfgOpened == "LeftButton", tostring(lfgOpened))
+    _G.LFGForever_OnAddonCompartmentClick = nil
+    C_AddOns.IsAddOnLoaded, C_AddOns.GetAddOnMetadata = oldLoaded2, oldMeta2
   end
   ns.Window.Show("settings")
   local logRow

@@ -73,6 +73,7 @@ Something missing? Legwork says so in chat at login, the Legwork window says wha
 | [**Questie**](https://www.curseforge.com/wow/addons/questie) (installs **QuestieDB** with it) | **Required** | Quest, NPC, item and drop data for every plan, read from your AddOns folder. |
 | [**OneForAll - Forever**](https://www.curseforge.com/wow/addons/oneforall-forever) (by Smoergi) | **Required** | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
 | [**Dungeon Maps Navigation**](https://www.curseforge.com/wow/addons/dungeon-maps-navigation) (by Stiven_RS, maps of the new dungeons by Santiago Reyes) | **Comes with Legwork** | A map of every dungeon with its bosses and loot; inside a dungeon it opens with M. If you don't have it, the connector installs the authors' own release for you (see below). |
+| [**LFG Forever**](https://www.curseforge.com/wow/addons/lfg-forever) (by Artefius) | **Comes with Legwork** | Finds dungeon and raid groups: filters by role, class and level on the game's own Group Finder, and a raid manager. `/lfg` opens it. If you don't have it, the connector installs the author's own release for you (see below). |
 | [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) | Optional, needed for gold plans | Your own auction house prices (from its Full Scan) for what to sell, gather, farm and craft. |
 | [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) | Optional | Real flight times for travel steps. Without it, flight times are learned as you fly. |
 | [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) | Recommended | Boss fight warnings. Legwork plans the route through a dungeon, not the fight. |
@@ -80,7 +81,9 @@ Something missing? Legwork says so in chat at login, the Legwork window says wha
 
 Legwork only reads these addons' files from your own install, and hands guides to Polestar through its public API. Nothing of theirs is copied into Legwork's own code.
 
-**Dungeon Maps comes with Legwork.** With its authors' permission, Legwork carries Dungeon Maps Navigation 2.9.7 exactly as Stiven_RS released it, licence file included (`dist/companions/`). When your AI app starts and the addon isn't in your AddOns folder, the connector downloads that zip from this repository, checks it against its checksum, and puts the `DungeonNav` folder next to Legwork; the game then tells you to restart once. A copy you installed yourself (CurseForge or by hand) is never touched, and if you delete Legwork's copy it stays deleted. Switch it off with **Install partner addons for me** in Settings. Dungeon Maps Navigation is its authors' work, all rights reserved by them, and is not under Legwork's GPL licence: thank you to Stiven_RS, and to Santiago Reyes (Atlas de Azeroth Forever) for the maps of the new dungeons. If you like it, follow it on [CurseForge](https://www.curseforge.com/wow/addons/dungeon-maps-navigation), where its updates come out first.
+**Dungeon Maps and LFG Forever come with Legwork.** With their authors' permission, Legwork carries Dungeon Maps Navigation 2.9.7 exactly as Stiven_RS released it and LFG Forever 4.0.0 exactly as Artefius released it, licence files included (`dist/companions/`). When your AI app starts and one of them isn't in your AddOns folder, the connector downloads its zip from this repository, checks it against its checksum, and puts the `DungeonNav` or `LFGForever` folder next to Legwork; the game then tells you to restart once. A copy you installed yourself (CurseForge or by hand) is never touched, and if you delete Legwork's copy it stays deleted. Switch this off with **Install partner addons for me** in Settings.
+
+Both are their authors' work, not Legwork's. Dungeon Maps Navigation is all rights reserved by its authors and is not under Legwork's GPL licence: thank you to Stiven_RS, and to Santiago Reyes (Atlas de Azeroth Forever) for the maps of the new dungeons. LFG Forever is Artefius's, under GPL-3.0: thank you to Artefius. New versions of both come out first on CurseForge ([Dungeon Maps Navigation](https://www.curseforge.com/wow/addons/dungeon-maps-navigation), [LFG Forever](https://www.curseforge.com/wow/addons/lfg-forever)); install them from there if you want updates the day they are released.
 
 ### Sets: your own combinations of addons
 
@@ -276,7 +279,7 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, installing Dungeon Maps and LFG Forever for you, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -316,7 +319,7 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
 | `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
-| `connector/companions.json`, `dist/companions/` | Other authors' addons that come with Legwork, unchanged and with their permission (Dungeon Maps Navigation), and the list with their checksums |
+| `connector/companions.json`, `dist/companions/` | Other authors' addons that come with Legwork, unchanged and with their permission (Dungeon Maps Navigation, LFG Forever), and the list with their checksums |
 | `AGENTS.md` | Install and update steps for AI agents |
 
 ## Build and test
@@ -356,6 +359,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 ## Changelog
 
+- **0.19.0** (22 Dec 2026): LFG Forever by Artefius, the dungeon and raid group finder, comes with Legwork too (the connector installs the author's own 4.0.0 release if you don't have it, with his permission) and has a tile on Home.
 - **0.18.0** (22 Dec 2026): Dungeon Maps Navigation by Stiven_RS comes with Legwork (the connector installs the authors' own release if you don't have it, with their permission) and has a tile on Home. A new Sets tab: switch any addon on or off, save what's on as a named set, switch sets with one loading screen, and let Dungeon Maps take over from other dungeon map addons with one click. Guides an AI writes as plain sentences ("Accept X", "Kill 8 Y", "Turn in X") now get their quest's own check, NPC and arrow, so they move on step by step by themselves; steps that would still need a click are returned to the AI with how to fix them.
 - **0.17.2** (20 Dec 2026): a big Legwork button on top of the game menu you get with Escape opens Legwork's Home (switch it off in Settings).
 - **0.17.1** (20 Dec 2026): the Legwork button, minimap button and addon-menu entry use the Rogue's Kick icon from the game's own files.

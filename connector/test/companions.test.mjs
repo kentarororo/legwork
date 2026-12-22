@@ -76,16 +76,18 @@ test('A download with the wrong checksum, or with anything but the one addon fol
   assert.deepEqual(loadManifest(tmp('lw-none-')), {}, 'a build with no list installs nothing');
 });
 
-test('The Dungeon Maps release in dist matches the list, and is the author\'s own zip with its licence', () => {
+test('Each release in dist matches the list, and is its author\'s own zip with its licence', () => {
   const m = loadManifest(path.join(here, '..'));
-  const c = m.DungeonNav;
-  assert.ok(c, 'connector/companions.json lists Dungeon Maps');
-  const f = path.join(here, '..', '..', 'dist', c.file);
-  const buf = fs.readFileSync(f);
-  assert.equal(sha(buf), c.sha256); assert.equal(buf.length, c.bytes);
-  const d = tmp('lw-dnav-'); unzip(buf, d);
-  assert.deepEqual(fs.readdirSync(d), ['DungeonNav']);
-  assert.match(fs.readFileSync(path.join(d, 'DungeonNav', 'DungeonNav.toc'), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
-  assert.match(fs.readFileSync(path.join(d, 'DungeonNav', 'LICENSE.txt'), 'utf8'), /All rights reserved/);
-  fs.rmSync(d, { recursive: true, force: true });
+  // The licence file each author ships, and a line from it.
+  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/] };
+  assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists Dungeon Maps and LFG Forever, each with a licence check here');
+  for (const [key, c] of Object.entries(m)) {
+    const buf = fs.readFileSync(path.join(here, '..', '..', 'dist', c.file));
+    assert.equal(sha(buf), c.sha256, key); assert.equal(buf.length, c.bytes, key);
+    const d = tmp('lw-comp-'); unzip(buf, d);
+    assert.deepEqual(fs.readdirSync(d), [c.folder]);
+    assert.match(fs.readFileSync(path.join(d, c.folder, `${c.folder}.toc`), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
+    assert.match(fs.readFileSync(path.join(d, c.folder, LICENCE[key][0]), 'utf8'), LICENCE[key][1]);
+    fs.rmSync(d, { recursive: true, force: true });
+  }
 });
