@@ -1,12 +1,13 @@
--- Legwork: the way to your step, drawn by PathLab.
--- PathLab (by JomDarbert) comes with Legwork as its author's own release. Legwork talks to it only
--- through its public API (the PathlabAPI table) and reads, never writes, the options the player set
--- in /pathlab. One arrow and one route at a time:
---   - Polestar plays your guide (the default): Legwork hands PathLab nothing. PathLab follows the step
---     of a Polestar guide by itself (its own option "Follow guides"). Polestar draws route lines too, so
---     the two draw the same way twice until the player turns one off. Neither has a command for that,
---     and Legwork doesn't change another addon's settings, so it says so once and the Sets tab opens
---     each addon's own switch (R.Double).
+-- Legwork: the way to your step, drawn once.
+-- PathLab (by JomDarbert) comes with Legwork as its author's own release. Legwork talks to it through
+-- its public API (the PathlabAPI table) and reads the options the player set in /pathlab. One arrow and
+-- one route at a time:
+--   - Polestar plays your guide (the default): Polestar draws route lines to the step, and PathLab would
+--     follow the same guide and draw its own (its option "Follow guides"). Neither has a command for
+--     that, so by default Legwork switches PathLab's "Follow guides" off, once (R.Sync): Polestar draws
+--     the guide's way, PathLab goes where the player sends it. This is the only option of another addon
+--     that Legwork sets. It has its own switch ("oneroute"), it is never set against a choice the
+--     player made in PathLab, and the Sets tab turns it round in a click.
 --   - Polestar set to Not used: Legwork hands the place its own arrow points at to PathLab (R.Hand),
 --     and takes it back when the step changes. Legwork's arrow hides while PathLab shows its own
 --     free arrow.
@@ -68,11 +69,56 @@ function R.Active() return goal ~= nil and goal.id ~= nil end
 -- PathLab shows its own arrow on screen (its option "Direction arrow" set to the one you can drag).
 function R.OwnArrow() return R.Active() and R.Opt("arrowPlace") == "free" end
 
--- ---------- Polestar plays the guide: the same way, drawn twice ----------
+-- ---------- Polestar plays the guide: one route by default ----------
 local function ui()
   LegworkDB = LegworkDB or {}
   LegworkDB.ui = LegworkDB.ui or {}
   return LegworkDB.ui
+end
+-- PathLab's saved options, once PathLab has made them (Legwork never makes that table itself).
+local function saved()
+  local d = _G.PathlabOptions
+  return type(d) == "table" and d or nil
+end
+function R.PolestarPlays()
+  return not (ns.OwnGuide ~= nil and ns.OwnGuide()) and C.AddonState("Polestar") == "loaded"
+end
+-- Legwork is the reason PathLab doesn't follow guides right now.
+function R.Ours()
+  local d = saved()
+  return d ~= nil and d.guides == false and ui().pathlabGuides == "legwork"
+end
+-- Keeps PathLab's "Follow guides" in step with Legwork's switch. Returns "off" when it switched it
+-- off, "on" when it put it back, nil when it left it alone. It only ever touches an option the
+-- player hasn't set (nil), or one it set itself.
+function R.Sync()
+  local d = saved()
+  if not d or not R.Loaded() then return nil end
+  local u = ui()
+  if Set.On("oneroute") and R.PolestarPlays() then
+    if d.guides == nil then d.guides = false; u.pathlabGuides = "legwork"; return "off" end
+  elseif d.guides == false and u.pathlabGuides == "legwork" then
+    d.guides = nil; u.pathlabGuides = nil
+    return "on"
+  end
+  return nil
+end
+-- From a click on the Sets tab: PathLab stops following guides, whatever it was set to.
+function R.Unfollow()
+  local d = saved()
+  if not d then return false end
+  d.guides = false
+  ui().pathlabGuides = "legwork"
+  return true
+end
+R.ONE = "One route: Polestar draws the way to your guide's step, so PathLab's \"Follow guides\" is switched off"
+-- At login: says so the one time Legwork sets the default.
+function R.Login()
+  if R.Sync() == "off" then
+    print("|cffffd14dLegwork:|r " .. R.ONE .. ". PathLab still goes where you send it (its click keys, or /pathlab). To have PathLab draw it instead, see the Sets tab (/lw).")
+    return true
+  end
+  return false
 end
 -- True while PathLab is set to follow guides and draw, and Polestar plays the guide. Polestar's own
 -- "Route lines" switch can't be read through its API, so the player says when it is sorted (R.Sorted).

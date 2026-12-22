@@ -4,7 +4,8 @@
 --   - its own quiet helpers step aside when another addon already does that job;
 --   - the Sets tab lists every job that two or more addons do, with a click to pause an extra one.
 -- Pausing is the game's own on/off tick for this character (Sets.lua). Nothing is deleted, and Legwork
--- never changes another addon's settings. Off with the Settings switch "yield".
+-- changes no other addon's settings here (the one it does set is PathLab's "Follow guides", Route.lua).
+-- Off with the Settings switch "yield".
 local ADDON, ns = ...
 local C, Set = ns.C, ns.Settings
 local O = {}

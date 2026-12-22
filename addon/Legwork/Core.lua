@@ -149,6 +149,8 @@ function ns.CheckDeps(always)
       elseif ns.OwnGuide() then
         out[#out + 1] = route.API() == nil and "PathLab: its API isn't the one Legwork knows (3 or newer), so Legwork hands it no steps."
           or route.Wanted() and "PathLab draws the way to the step on Legwork's card." or "PathLab: Legwork hands it no steps (Settings)."
+      elseif route.Ours() then out[#out + 1] = route.ONE .. " (Settings: One route with Polestar and PathLab)."
+      elseif route.Opt("guides") == false then out[#out + 1] = "PathLab doesn't follow guides (its own option). Polestar draws the way to your step."
       else out[#out + 1] = "PathLab follows your Polestar guide by itself. Legwork hands it nothing." end
     end
   end
@@ -352,6 +354,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
+    -- Polestar and PathLab: one route by default (before the overlaps are said).
+    C_Timer.After(3, function() if ns.Route then pcall(ns.Route.Login) end end)
     -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
     C_Timer.After(7, function() if ns.Overlap then pcall(ns.Overlap.Announce) end end)
     -- Look up stats for the items your AI asked about (gear upgrades).

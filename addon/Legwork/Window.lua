@@ -309,7 +309,7 @@ Win.ADDONS = {
     what = "LFG Forever by Artefius: find a dungeon or raid group, filtered by role, class and level, with a raid manager. Also a tab on the game's Group Finder" },
   { name = "PathLab", folder = "Pathlab", slash = "/pathlab", need = "Included", bundled = true,
     without = "Legwork won't install or update it, and hands it no steps",
-    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. It follows the step of your Polestar guide by itself; without Polestar, Legwork hands it each step's place" },
+    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. Polestar draws your guide's way, so PathLab leaves that alone unless you say otherwise on the Sets tab; without Polestar, Legwork hands it each step's place" },
   { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
   { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
   { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
@@ -694,21 +694,35 @@ function DRAW.sets()
   end
   -- Polestar and PathLab draw the way to the same step. Each has its own switch for that, and Legwork
   -- changes neither: these lines open the right one.
+  local function open(slash, text, told)
+    local fn = Win.SlashFor(slash)
+    if not fn then say(("%s has no command here. Open its options from its own button."):format(slash)); return end
+    Win.Hide(); pcall(fn, text); say(told)
+  end
+  -- The default: Polestar draws the guide's way and PathLab doesn't follow it. One click turns it round.
+  if ns.Route and ns.Route.Ours() and ns.Route.PolestarPlays() and ns.Route.Loaded() then
+    list[#list + 1] = { wide = true, overlap = "route1", b = "One route: Polestar draws the way to your step. PathLab doesn't follow your guide.", c = "|cffffd14dUse PathLab's|r",
+      onClick = function()
+        Set.Toggle("oneroute", false)
+        open("/polestar", "ask route lines", "PathLab follows your guide again. Polestar's settings are open on \"Route lines\": untick it, or the way is drawn twice.")
+      end,
+      tip = { "Who draws the way", { "Legwork switched PathLab's own option \"Follow guides\" off so the way to your step is drawn once, by Polestar. PathLab still goes where you send it. Click to have PathLab draw it instead: Legwork puts \"Follow guides\" back and opens Polestar's settings on \"Route lines\" for you to untick. Settings > One route with Polestar and PathLab is the same switch.", 1, 1, 1 } } }
+  end
   if ns.Route and ns.Route.Double() and not ns.Route.Sorted() then
-    local function open(slash, text, told)
-      local fn = Win.SlashFor(slash)
-      if not fn then say(("%s has no command here. Open its options from its own button."):format(slash)); return end
-      Win.Hide(); pcall(fn, text); say(told)
-    end
     list[#list + 1] = { wide = true, overlap = "route2", b = "|cffffd14d" .. ns.Route.DOUBLE .. ".|r Keep one:", c = "Hide this",
       onClick = function() ns.Route.SetSorted(true); say("hidden. It comes back if PathLab stops and starts following guides again."); Win.Refresh() end,
-      tip = { "The same way, drawn twice", { "Polestar draws route lines to your step, and PathLab follows your Polestar guide and draws its own. Each has one switch for it, in its own options: the two lines below open them. Legwork doesn't change another addon's settings. Click here when you've done it, or if you like both.", 1, 1, 1 } } }
+      tip = { "The same way, drawn twice", { "Polestar draws route lines to your step, and PathLab follows your Polestar guide and draws its own. The first line below opens Polestar's switch for you to untick; the second switches PathLab's off for you. Click here when you've done it, or if you like both.", 1, 1, 1 } } }
     list[#list + 1] = { wide = true, overlap = "route2a", b = "    Keep PathLab's route: turn off Polestar's \"Route lines\"", c = "|cffffd14dOpen|r",
       onClick = function() open("/polestar", "ask route lines", "Polestar's settings are open on \"Route lines\": untick it. Its arrow and guide stay as they are.") end,
       tip = { "Open Polestar's setting", { "Opens Polestar's own settings search on \"Route lines\" (the same as typing /polestar ask route lines). Untick it there.", 1, 1, 1 } } }
-    list[#list + 1] = { wide = true, overlap = "route2b", b = "    Keep Polestar's lines: turn off PathLab's \"Follow guides\"", c = "|cffffd14dOpen|r",
-      onClick = function() open("/pathlab", "", "PathLab's options are open: untick \"Follow guides\". It still goes where you send it yourself.") end,
-      tip = { "Open PathLab's options", { "Opens PathLab's own options (the same as typing /pathlab). Untick \"Follow guides\" there. This line goes by itself once you have.", 1, 1, 1 } } }
+    list[#list + 1] = { wide = true, overlap = "route2b", b = "    Keep Polestar's lines: switch off PathLab's \"Follow guides\"", c = "|cffffd14dDo it|r",
+      onClick = function()
+        if not ns.Route.Unfollow() then say("PathLab hasn't saved its options yet. Open /pathlab once and try again."); return end
+        Set.Toggle("oneroute", true)
+        say("done: PathLab's \"Follow guides\" is off, so Polestar alone draws the way to your step. PathLab still goes where you send it.")
+        Win.Refresh()
+      end,
+      tip = { "One route, by Polestar", { "Legwork switches PathLab's own option \"Follow guides\" off. PathLab still goes where you send it (its click keys, /pathlab), but no longer follows map pins or other guide addons. The line above this one undoes it.", 1, 1, 1 } } }
   end
   do
     local off = S.Paused()
@@ -936,4 +950,6 @@ Set.OnChange = function(key)
   if key == "gamemenu" then Win.UpdateGameMenu() end
   if key == "floating" then Win.UpdateFloating() end
   if key == "owncard" then UI.Refresh() end
+  -- Polestar used or not, or the one-route switch: PathLab's "Follow guides" follows (Route.lua).
+  if (key == "oneroute" or key == "unlinked") and ns.Route then ns.Route.Sync() end
 end

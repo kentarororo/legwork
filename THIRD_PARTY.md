@@ -27,7 +27,9 @@
   are the author's zip again, and the checksum is checked on the whole. Legwork's GPL-3.0 licence does not apply to
   it and none of its code or data is used in Legwork's own files. Legwork opens it through its `/pathlab` command,
   hands it a place to go through its public API (`PathlabAPI.SetGoal` and `ClearGoal`), and reads the options the
-  player set in it; it never writes them. Don't reuse the zip from here: ask its author.
+  player set in it. It sets one of them: while Polestar plays the player's guide, Legwork switches PathLab's
+  "Follow guides" off, once and only if the player never set it, so the way to a step is drawn once; the player can
+  turn this off in Legwork's Settings. Don't reuse the zip from here: ask its author.
 
 No code from Polestar, RestedXP, OneForAll or Questie is shipped in this version. Where Legwork follows a pattern
 from Polestar (https://github.com/Polestar-Guides/polestar, GPL-3.0), it is written in Legwork's own code.
