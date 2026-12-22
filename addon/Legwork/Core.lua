@@ -142,6 +142,15 @@ function ns.CheckDeps(always)
         if rival then out[#out + 1] = ("Legwork's switch to %s is paused: %s does it."):format(k.label, rival) end
       end
     end
+    -- PathLab: who draws the way to a step.
+    local route = ns.Route
+    if route and route.Loaded() then
+      if route.Double() and not route.Sorted() then out[#out + 1] = route.DOUBLE .. ". The Sets tab opens the switch for either one."
+      elseif ns.OwnGuide() then
+        out[#out + 1] = route.API() == nil and "PathLab: its API isn't the one Legwork knows (3 or newer), so Legwork hands it no steps."
+          or route.Wanted() and "PathLab draws the way to the step on Legwork's card." or "PathLab: Legwork hands it no steps (Settings)."
+      else out[#out + 1] = "PathLab follows your Polestar guide by itself. Legwork hands it nothing." end
+    end
   end
   for _, line in ipairs(out) do print(L .. line) end
   return db

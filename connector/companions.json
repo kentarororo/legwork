@@ -20,5 +20,17 @@
     "by": "Artefius",
     "page": "https://www.curseforge.com/wow/addons/lfg-forever",
     "terms": "GPL-3.0 (LICENSE inside the zip). The author's own release, unchanged, included with permission."
+  },
+  "Pathlab": {
+    "name": "PathLab",
+    "folder": "Pathlab",
+    "version": "2.17.0",
+    "file": "companions/PathLab-2.17.0.zip",
+    "parts": 3,
+    "sha256": "55a216c9448a39cdbd7d512ff590236cdf4bbafa5450e2c1e6a7d385c3f2582e",
+    "bytes": 115016282,
+    "by": "JomDarbert",
+    "page": "https://www.curseforge.com/wow/addons/pathlab",
+    "terms": "All rights reserved by its author. The author's own release, unchanged, included with permission. Kept as three byte ranges of the same file because it is over GitHub's 100 MB file limit."
   }
 }

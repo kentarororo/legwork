@@ -26,8 +26,10 @@ fs.mkdirSync(dist, { recursive: true });
 const companions = JSON.parse(fs.readFileSync(path.join(root, 'connector', 'companions.json'), 'utf8'));
 for (const [key, c] of Object.entries(companions)) {
   const f = path.join(dist, c.file);
-  const sum = (await import('crypto')).createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-  if (sum !== c.sha256 || fs.statSync(f).size !== c.bytes) { console.error(`Companion ${key}: dist/${c.file} doesn't match connector/companions.json`); process.exit(1); }
+  // A zip over GitHub's 100 MB file limit is kept as byte ranges of the same file: joined, it must match.
+  const buf = c.parts ? Buffer.concat(Array.from({ length: c.parts }, (_, i) => fs.readFileSync(`${f}.part${i + 1}`))) : fs.readFileSync(f);
+  const sum = (await import('crypto')).createHash('sha256').update(buf).digest('hex');
+  if (sum !== c.sha256 || buf.length !== c.bytes) { console.error(`Companion ${key}: dist/${c.file} doesn't match connector/companions.json`); process.exit(1); }
 }
 
 // Paste-in instructions for AI apps that don't hand an MCP server's own instructions to the model.

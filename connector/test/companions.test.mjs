@@ -100,18 +100,43 @@ test('A download with the wrong checksum, or with anything but the one addon fol
   assert.deepEqual(loadManifest(tmp('lw-none-')), {}, 'a build with no list installs nothing');
 });
 
+test('A release kept in parts is joined, checked as a whole and installed', async () => {
+  const zip = addon('2.0.0');
+  const cut = [zip.subarray(0, 100), zip.subarray(100, 250), zip.subarray(250)];
+  const seen = [];
+  const fetchFn = async url => { seen.push(url); const b = cut[Number(/part(\d)$/.exec(url)[1]) - 1]; return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+  const manifest = { Map: { ...entry(zip, '2.0.0').Map, parts: 3 } };
+  const addons = tmp('lw-addons-');
+  const r = await installCompanions(addons, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn, base: 'https://example.test/repo' });
+  assert.equal(r.Map.installed, '2.0.0');
+  assert.deepEqual(seen, [1, 2, 3].map(i => `https://example.test/repo/main/dist/companions/MapAddon-2.0.0.zip.part${i}`));
+  assert.equal(fs.readFileSync(path.join(addons, 'MapAddon', 'Core.lua'), 'utf8'), '-- map');
+  // A part that isn't the author's bytes: the whole is refused and nothing is installed.
+  const bad = tmp('lw-addons-');
+  const wrong = async url => { const b = /part2$/.test(url) ? Buffer.alloc(150, 1) : cut[Number(/part(\d)$/.exec(url)[1]) - 1]; return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+  const r2 = await installCompanions(bad, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: wrong });
+  assert.match(r2.Map.error, /wrong checksum/); assert.ok(!fs.existsSync(path.join(bad, 'MapAddon')));
+  // A list with a silly number of parts is not used.
+  const dir = tmp('lw-list-'); fs.writeFileSync(path.join(dir, 'companions.json'), JSON.stringify({ Map: { ...manifest.Map, parts: 99 } }));
+  assert.deepEqual(loadManifest(dir), {});
+});
+
 test('Each release in dist matches the list, and is its author\'s own zip with its licence', () => {
   const m = loadManifest(path.join(here, '..'));
   // The licence file each author ships, and a line from it.
-  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/] };
-  assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists Dungeon Maps and LFG Forever, each with a licence check here');
+  // PathLab's zip has no licence file: its page says All Rights Reserved, and the list says so.
+  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Pathlab: null };
+  assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists Dungeon Maps, LFG Forever and PathLab, each with a licence check here');
+  assert.match(m.Pathlab.terms, /All rights reserved by its author.*unchanged, included with permission/);
   for (const [key, c] of Object.entries(m)) {
-    const buf = fs.readFileSync(path.join(here, '..', '..', 'dist', c.file));
+    const at = path.join(here, '..', '..', 'dist', c.file);
+    const buf = c.parts ? Buffer.concat(Array.from({ length: c.parts }, (_, i) => fs.readFileSync(`${at}.part${i + 1}`))) : fs.readFileSync(at);
+    if (c.parts) for (let i = 1; i <= c.parts; i++) assert.ok(fs.statSync(`${at}.part${i}`).size < 50 * 1024 * 1024, 'each part stays under 50 MB');
     assert.equal(sha(buf), c.sha256, key); assert.equal(buf.length, c.bytes, key);
     const d = tmp('lw-comp-'); unzip(buf, d);
     assert.deepEqual(fs.readdirSync(d), [c.folder]);
     assert.match(fs.readFileSync(path.join(d, c.folder, `${c.folder}.toc`), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
-    assert.match(fs.readFileSync(path.join(d, c.folder, LICENCE[key][0]), 'utf8'), LICENCE[key][1]);
+    if (LICENCE[key]) assert.match(fs.readFileSync(path.join(d, c.folder, LICENCE[key][0]), 'utf8'), LICENCE[key][1]);
     fs.rmSync(d, { recursive: true, force: true });
   }
 });

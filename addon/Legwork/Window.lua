@@ -307,6 +307,9 @@ Win.ADDONS = {
   { name = "LFG Forever", folder = "LFGForever", slash = "/lfg", need = "Included", bundled = true,
     without = "Legwork won't install or update it, and Find a group puts a line in your chat box instead",
     what = "LFG Forever by Artefius: find a dungeon or raid group, filtered by role, class and level, with a raid manager. Also a tab on the game's Group Finder" },
+  { name = "PathLab", folder = "Pathlab", slash = "/pathlab", need = "Included", bundled = true,
+    without = "Legwork won't install or update it, and hands it no steps",
+    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. It follows the step of your Polestar guide by itself; without Polestar, Legwork hands it each step's place" },
   { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
   { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
   { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
@@ -334,7 +337,7 @@ local FALLBACK_ICON = {
   OneForAll = "Interface\\Icons\\INV_Misc_Book_11", Auctionator = "Interface\\Icons\\INV_Misc_Coin_01",
   RXPGuides = "Interface\\Icons\\Ability_Rogue_Sprint", BigWigs = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
   ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", DungeonNav = "Interface\\Icons\\INV_Misc_Map_01",
-  LFGForever = "Interface\\Icons\\INV_Misc_GroupLooking",
+  LFGForever = "Interface\\Icons\\INV_Misc_GroupLooking", Pathlab = "Interface\\Icons\\Ability_Tracking",
 }
 local DOT = { loaded = "Interface\\COMMON\\Indicator-Green", installed = "Interface\\COMMON\\Indicator-Yellow",
   missing = "Interface\\COMMON\\Indicator-Red" }
@@ -688,6 +691,24 @@ function DRAW.sets()
         tip = { "Same job twice", { ("These are big addons where this is one option among many, so Legwork won't switch a whole one off. Open one's own options and turn off its switch to %s.%s"):format(e.kind.label,
           e.legwork and " Or turn Legwork's own switch off in Settings." or ""), 1, 1, 1 } } }
     end
+  end
+  -- Polestar and PathLab draw the way to the same step. Each has its own switch for that, and Legwork
+  -- changes neither: these lines open the right one.
+  if ns.Route and ns.Route.Double() and not ns.Route.Sorted() then
+    local function open(slash, text, told)
+      local fn = Win.SlashFor(slash)
+      if not fn then say(("%s has no command here. Open its options from its own button."):format(slash)); return end
+      Win.Hide(); pcall(fn, text); say(told)
+    end
+    list[#list + 1] = { wide = true, overlap = "route2", b = "|cffffd14d" .. ns.Route.DOUBLE .. ".|r Keep one:", c = "Hide this",
+      onClick = function() ns.Route.SetSorted(true); say("hidden. It comes back if PathLab stops and starts following guides again."); Win.Refresh() end,
+      tip = { "The same way, drawn twice", { "Polestar draws route lines to your step, and PathLab follows your Polestar guide and draws its own. Each has one switch for it, in its own options: the two lines below open them. Legwork doesn't change another addon's settings. Click here when you've done it, or if you like both.", 1, 1, 1 } } }
+    list[#list + 1] = { wide = true, overlap = "route2a", b = "    Keep PathLab's route: turn off Polestar's \"Route lines\"", c = "|cffffd14dOpen|r",
+      onClick = function() open("/polestar", "ask route lines", "Polestar's settings are open on \"Route lines\": untick it. Its arrow and guide stay as they are.") end,
+      tip = { "Open Polestar's setting", { "Opens Polestar's own settings search on \"Route lines\" (the same as typing /polestar ask route lines). Untick it there.", 1, 1, 1 } } }
+    list[#list + 1] = { wide = true, overlap = "route2b", b = "    Keep Polestar's lines: turn off PathLab's \"Follow guides\"", c = "|cffffd14dOpen|r",
+      onClick = function() open("/pathlab", "", "PathLab's options are open: untick \"Follow guides\". It still goes where you send it yourself.") end,
+      tip = { "Open PathLab's options", { "Opens PathLab's own options (the same as typing /pathlab). Untick \"Follow guides\" there. This line goes by itself once you have.", 1, 1, 1 } } }
   end
   do
     local off = S.Paused()

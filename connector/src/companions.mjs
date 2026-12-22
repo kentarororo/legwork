@@ -1,7 +1,9 @@
 // Companion addons: other authors' addons that Legwork installs for the player, with their permission.
 // Each is the author's own release, unchanged, kept as a zip in Legwork's repository (dist/companions)
 // with its SHA-256 in dist/companions.json. The connector puts it into Interface/AddOns when the
-// player doesn't have it. Rules:
+// player doesn't have it. A zip over GitHub's 100 MB file limit is kept as byte ranges of the same
+// file (<file>.part1, .part2, ...): joined in order they are the author's zip again, and the
+// SHA-256 is checked on the whole. Rules:
 //   - A copy the player (or CurseForge) installed is never touched.
 //   - A copy Legwork installed is updated when Legwork carries a newer one.
 //   - If the player deletes a copy Legwork installed, it stays deleted.
@@ -20,7 +22,8 @@ export function loadManifest(dir) {
     const m = JSON.parse(fs.readFileSync(path.join(dir, 'companions.json'), 'utf8'));
     const out = {};
     for (const [key, c] of Object.entries(m || {})) {
-      if (/^[\w-]{1,48}$/.test(c?.folder || '') && /^[a-f0-9]{64}$/.test(c?.sha256 || '') && /^[\w./-]+\.zip$/.test(c?.file || '') && !c.file.includes('..')) out[key] = c;
+      const parts = c?.parts == null || (Number.isInteger(c.parts) && c.parts >= 1 && c.parts <= 8);
+      if (parts && /^[\w-]{1,48}$/.test(c?.folder || '') && /^[a-f0-9]{64}$/.test(c?.sha256 || '') && /^[\w./-]+\.zip$/.test(c?.file || '') && !c.file.includes('..')) out[key] = c;
     }
     return out;
   } catch { return {}; }
@@ -55,12 +58,19 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
       if (have == null && state[key]) { out[key] = { removedByPlayer: true }; continue; }
       let buf = null;
       const local = localDir && path.join(localDir, path.basename(c.file));
+      const get = async file => {
+        const at = localDir && path.join(localDir, path.basename(file));
+        if (at && fs.existsSync(at)) return fs.readFileSync(at);
+        const r = await fetchFn(`${base}/main/dist/${file}`, { signal: AbortSignal.timeout(300000), headers: { 'User-Agent': 'legwork-companions' } });
+        if (!r.ok) throw new Error(`HTTP ${r.status} for ${file}`);
+        return Buffer.from(await r.arrayBuffer());
+      };
       if (local && fs.existsSync(local)) buf = fs.readFileSync(local);
-      else {
-        const r = await fetchFn(`${base}/main/dist/${c.file}`, { signal: AbortSignal.timeout(300000), headers: { 'User-Agent': 'legwork-companions' } });
-        if (!r.ok) throw new Error(`HTTP ${r.status} for ${c.file}`);
-        buf = Buffer.from(await r.arrayBuffer());
-      }
+      else if (c.parts) {
+        const got = [];
+        for (let i = 1; i <= c.parts; i++) got.push(await get(`${c.file}.part${i}`));
+        buf = Buffer.concat(got);
+      } else buf = await get(c.file);
       if (crypto.createHash('sha256').update(buf).digest('hex') !== c.sha256) throw new Error(`${c.file} has the wrong checksum`);
       const tmp = path.join(home, `companion-${key}.tmp-${process.pid}`);
       fs.rmSync(tmp, { recursive: true, force: true });

@@ -47,6 +47,10 @@ O.KINDS = {
   { key = "groups", label = "find groups", keep = "LFGForever",
     folders = { LFGForever = true, LFGBulletinBoard = true, GroupBulletinBoard = true },
     words = { "group finder", "bulletin board", "looking for group" } },
+  -- Polestar draws route lines too, but it is the guide Legwork plays in: that pair is Route.lua's.
+  { key = "route", label = "find the way and draw it on your map", keep = "Pathlab",
+    folders = { Pathlab = true, ShortestPathForever = true, ShortestPath = true },
+    words = { "pathfinding", "pathfinder", "shortest path" }, never = { Polestar = true } },
   { key = "guides", label = "show a step-by-step guide", keep = "Polestar",
     folders = { Polestar = true, RXPGuides = true, Guidelime = true, ZygorGuidesViewer = true } },
   { key = "flightmap", label = "change the flight map", words = { "flight map", { "flight", "paths" } } },
@@ -75,6 +79,7 @@ function O.Reset() cache = nil end
 
 -- Does this addon do this job? Returns true, and "part" when it is one option of a bigger addon.
 local function does(kind, a)
+  if kind.never and kind.never[a.folder] then return false end
   local part = kind.parts and kind.parts[a.folder]
   if part ~= nil then
     if part == true then return true, "part" end
@@ -191,5 +196,8 @@ function O.Announce()
       once("y:" .. k.key, rival or "", chosen and ("%s already does this, so Legwork's own switch to %s is paused (Settings)."):format(rival, k.label) or nil)
     end
   end
+  -- Polestar and PathLab both drawing the way to a step (Route.lua).
+  local double = ns.Route ~= nil and ns.Route.Double() and not ns.Route.Sorted()
+  once("route2", double and "1" or "", double and (ns.Route.DOUBLE .. ". The Sets tab (/lw) opens the switch for either one.") or nil)
   return n
 end

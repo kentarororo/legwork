@@ -19,6 +19,15 @@
   is the author's own release, byte for byte (SHA-256 in `connector/companions.json`), included with the author's
   permission so the connector can install it for players who don't have it. None of its code is used in Legwork's
   own files; Legwork only opens it through its addon-menu entry and its `/lfg` command.
+- PathLab 2.17.0 (addon folder `Pathlab`) by JomDarbert, https://www.curseforge.com/wow/addons/pathlab.
+  All rights reserved by its author (its CurseForge page; the zip has no licence file). It is the author's own release,
+  byte for byte (SHA-256 in `connector/companions.json`), included with the author's permission so the connector can
+  install it for players who don't have it. The zip is 110 MB, over GitHub's 100 MB limit for one file, so it is kept
+  as three byte ranges of the same file (`dist/companions/PathLab-2.17.0.zip.part1` to `.part3`): joined in order they
+  are the author's zip again, and the checksum is checked on the whole. Legwork's GPL-3.0 licence does not apply to
+  it and none of its code or data is used in Legwork's own files. Legwork opens it through its `/pathlab` command,
+  hands it a place to go through its public API (`PathlabAPI.SetGoal` and `ClearGoal`), and reads the options the
+  player set in it; it never writes them. Don't reuse the zip from here: ask its author.
 
 No code from Polestar, RestedXP, OneForAll or Questie is shipped in this version. Where Legwork follows a pattern
 from Polestar (https://github.com/Polestar-Guides/polestar, GPL-3.0), it is written in Legwork's own code.
@@ -30,5 +39,5 @@ from Polestar (https://github.com/Polestar-Guides/polestar, GPL-3.0), it is writ
 - Auctionator: your own price scans, if installed.
 - Polestar: item stats, if installed; later versions hand guides to Polestar through its public API.
 
-Legwork is not made by or endorsed by Polestar, OneForAll, Questie, RestedXP or Auctionator. Dungeon Maps Navigation and
-LFG Forever are made by their own authors, who allowed Legwork to carry them.
+Legwork is not made by or endorsed by Polestar, OneForAll, Questie, RestedXP or Auctionator. Dungeon Maps Navigation,
+LFG Forever and PathLab are made by their own authors, who allowed Legwork to carry them.

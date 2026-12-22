@@ -151,13 +151,14 @@ local function shown()
 end
 
 local acc = 0
-function A.Update()
-  if not frame then return end
+-- Draws the arrow. Returns the place it points at; or nil and "none" when there is nowhere to point,
+-- "wait" when it can't tell just now (no position yet).
+local function update()
   state.yards, state.other = nil, nil
-  if not shown() or not step or #pts == 0 then frame:Hide(); return end
-  if IsInInstance and IsInInstance() then frame:Hide(); return end
+  if not shown() or not step or #pts == 0 then frame:Hide(); return nil, "none" end
+  if IsInInstance and IsInInstance() then frame:Hide(); return nil, "none" end
   local m, x, y = C.Position()
-  if not (m and x) then frame:Hide(); return end
+  if not (m and x) then frame:Hide(); return nil, "wait" end
   local p, d, e, s = A.Choose(m, x, y)
   if not p and d == "other" then
     cur = nil
@@ -166,9 +167,9 @@ function A.Update()
     setRotation(frame.arrow, 0)
     frame.text:SetText(((e and e.title) or "Next place") .. "\n|cffaaaaaaon another continent|r")
     frame:Show()
-    return
+    return e
   end
-  if not p then frame:Hide(); return end
+  if not p then frame:Hide(); return nil, "wait" end
   cur = p
   local radius = #pts > 1 and CAMP_YD or HERE_YD
   if d <= radius then
@@ -177,14 +178,14 @@ function A.Update()
       visited[key(p)] = true
       p, d, e, s = A.Choose(m, x, y)
       cur = p
-      if not p then frame:Hide(); return end
+      if not p then frame:Hide(); return nil, "wait" end
     else
       state.yards, state.title = math.floor(d + 0.5), p.title
       frame.arrow:SetVertexColor(0.5, 1, 0.5)
       setRotation(frame.arrow, 0)
       frame.text:SetText((p.title or "Here") .. "\n|cff7fd47fyou're here|r")
       frame:Show()
-      return
+      return p
     end
   end
   state.yards, state.title = math.floor(d + 0.5), p.title
@@ -197,6 +198,17 @@ function A.Update()
   end
   frame.text:SetText(("%s\n%d yd"):format(p.title or "Next", state.yards))
   frame:Show()
+  return p
+end
+-- With PathLab (Route.lua), the same place goes to it, so its route and this arrow agree; this arrow
+-- hides while PathLab shows its own.
+function A.Update()
+  if not frame then return end
+  local p, why = update()
+  local route = ns.Route
+  if not route then return end
+  if p then route.Hand(p) elseif why ~= "wait" then route.Hand(nil) end
+  if route.OwnArrow() then frame:Hide() end
 end
 
 function A.Build()
