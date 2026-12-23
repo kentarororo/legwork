@@ -1052,7 +1052,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -2004,7 +2004,7 @@ do
   check("out of the box: nobody sells, repairs or takes quests for you until you ask", w["Sell grey items"] == "nobody" and w["Repair at vendors"] == "nobody" and w["Accept and hand in quests"] == "nobody", w["Sell grey items"])
   check("out of the box: no job is done twice", #ns.Overlap.List() == 0 and not ns.Route.Double(), ns.Overlap.List()[1] and ns.Overlap.Line(ns.Overlap.List()[1]))
   capture(); SlashCmdList.LEGWORK("check"); print = say
-  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar (PathLab keeps to its own click keys); Maps inside dungeons: Dungeon Maps Navigation; Find a group: LFG Forever;"), table.concat(lines, " | "))
+  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar (PathLab keeps to its own click keys); Maps inside dungeons: Dungeon Maps Navigation (M opens the map); Find a group: LFG Forever;"), table.concat(lines, " | "))
   ns.Snapshot.Take()
   local su = LegworkDB.chars[KEY].setup
   check("the snapshot carries the setup for the AI app", su ~= nil and su.who[1].job == "Guide steps" and su.who[1].who == "Polestar" and su.addons.Polestar == "loaded" and #su.twice == 0)
@@ -2068,6 +2068,104 @@ do
   capture(); check("the same batch is applied once", ns.Setup.Apply() == nil and not ns.Settings.On("selljunk"))
   print = say
   PathlabAPI, PathlabOptions, OneForAllDB = nil, nil, nil
+end
+
+-- 45i. The first dungeon (0.24.1): Dungeon Maps' overlay map is off until you find its key, so a new
+-- player sees nothing. Legwork asks for it once with the addon's own chat command and names the keys.
+do
+  local lines
+  local function capture() lines = {}; print = function(m) lines[#lines + 1] = tostring(m) end end
+  local function has(t) for _, l in ipairs(lines) do if l:find(t, 1, true) then return true end end return false end
+  local asked
+  local function dnav(db)
+    asked = {}
+    DungeonNavDB = db or {}
+    DungeonNavData = { [329] = { name = "Stratholme" }, [999] = { name = "New place", stub = true } }
+  end
+  local function command() -- Dungeon Maps' own chat command (a login builds the command table anew)
+    SLASH_DUNGEONNAV1 = "/dnav"
+    SlashCmdList.DUNGEONNAV = function(t)
+      asked[#asked + 1] = t
+      if t == "overlay" then
+        DungeonNavDB.overlay = DungeonNavDB.overlay or { on = false }
+        DungeonNavDB.overlay.on = not DungeonNavDB.overlay.on
+      end
+    end
+  end
+  local function play(over, saved)
+    local st = char(over)
+    st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded", DungeonNav = "loaded" }
+    for k, v in pairs((over or {}).addons or {}) do st.addons[k] = v end
+    MOCK = st
+    local ns = boot(st, nil, saved or {})
+    ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    if st.addons.DungeonNav == "loaded" then command() end
+    return ns
+  end
+  local function arrive(ns, e) capture(); ns.fire(e or "PLAYER_ENTERING_WORLD"); RUN_TIMERS(); print = say end
+  C_Navigation = { GetFrame = function() end }
+
+  -- A: out in the world nothing happens.
+  dnav()
+  local ns = play()
+  arrive(ns)
+  check("first dungeon: nothing is asked out in the world", #asked == 0 and LegworkDB.ui.dungeonMap == nil)
+  -- B: walking into Stratholme switches the overlay on, once, and says the keys.
+  MOCK.instance, MOCK.instanceId = "Stratholme", 329
+  arrive(ns)
+  check("first dungeon: Legwork asks Dungeon Maps for its overlay with the addon's own command", #asked == 1 and asked[1] == "overlay" and DungeonNavDB.overlay.on == true)
+  check("first dungeon: one line names the keys", has("switched on Dungeon Maps' overlay map for you. Shift+M hides and shows it, M opens the full map with bosses and loot."), table.concat(lines, " | "))
+  check("first dungeon: /lw check names the keys too", ns.Dungeon.Hint() == "M opens the map, Shift+M the overlay", ns.Dungeon.Hint())
+  -- C: the player hides it (Dungeon Maps saves that). Legwork never brings it back.
+  DungeonNavDB.overlay.on = false
+  arrive(ns, "ZONE_CHANGED_NEW_AREA"); arrive(ns)
+  check("first dungeon: asked once, a hidden overlay stays hidden", #asked == 1 and DungeonNavDB.overlay.on == false and #lines == 0, table.concat(lines, " | "))
+
+  -- D: the player already switched it on, or chose their own keys: nothing is toggled.
+  dnav({ overlay = { on = true }, overlayKey = "CTRL-O", mapKey = false })
+  ns = play({ instance = "Stratholme", instanceId = 329 })
+  arrive(ns)
+  check("first dungeon: an overlay the player switched on is left alone", #asked == 0 and DungeonNavDB.overlay.on == true and LegworkDB.ui.dungeonMap == "theirs" and not has("Dungeon Maps"), table.concat(lines, " | "))
+  check("first dungeon: the player's own keys are the ones named", ns.Dungeon.Hint() == "/dnav opens the map, Ctrl+O the overlay", ns.Dungeon.Hint())
+  -- E: in combat, in a dungeon with no drawn map, with the switch off or with Dungeon Maps not used: not now.
+  dnav()
+  ns = play({ instance = "Stratholme", instanceId = 329, combat = true })
+  arrive(ns)
+  check("first dungeon: not in combat", #asked == 0 and LegworkDB.ui.dungeonMap == nil)
+  MOCK.combat = false; MOCK.instance, MOCK.instanceId = "New place", 999
+  arrive(ns)
+  check("first dungeon: not where Dungeon Maps has no map", #asked == 0 and LegworkDB.ui.dungeonMap == nil)
+  MOCK.instance, MOCK.instanceId = "Stratholme", 329
+  ns.Settings.Toggle("dungeonmap", false)
+  arrive(ns)
+  check("first dungeon: the switch keeps it off", #asked == 0)
+  ns.Settings.Toggle("dungeonmap", true); ns.Settings.Use("DungeonNav", false)
+  arrive(ns)
+  check("first dungeon: Dungeon Maps set to Not used is left alone", #asked == 0)
+  ns.Settings.Use("DungeonNav", true)
+  MOCK.instanceType = "pvp"
+  arrive(ns)
+  check("first dungeon: a battleground is not a dungeon", #asked == 0)
+  MOCK.instanceType = nil
+  arrive(ns)
+  check("first dungeon: and then it comes on at the next way in", #asked == 1 and LegworkDB.ui.dungeonMap == "overlay")
+
+  -- F: a game that gives addons no position inside dungeons: the overlay can't work, so only the map key is said.
+  C_Navigation = nil
+  dnav()
+  ns = play({ instance = "Stratholme", instanceId = 329 })
+  arrive(ns)
+  check("first dungeon: no position, so the overlay isn't asked for", #asked == 0 and LegworkDB.ui.dungeonMap == "map")
+  check("first dungeon: no position, the line names the map key only", has("Dungeon Maps has a map of this dungeon with its bosses and loot: M opens the map."), table.concat(lines, " | "))
+  arrive(ns)
+  check("first dungeon: that line is said once", #lines == 0)
+  -- G: Dungeon Maps isn't there at all.
+  dnav()
+  C_Navigation = { GetFrame = function() end }
+  ns = play({ instance = "Stratholme", instanceId = 329, addons = { DungeonNav = "missing" } })
+  arrive(ns)
+  check("first dungeon: without Dungeon Maps nothing happens", LegworkDB.ui.dungeonMap == nil and not has("Dungeon Maps"), table.concat(lines, " | "))
+  C_Navigation, DungeonNavDB, DungeonNavData, SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = nil, nil, nil, nil, nil
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy

@@ -27,7 +27,7 @@ C_AddOns = {
 }
 function date(fmt) return os.date(fmt, STATE.now or os.time()) end
 function IsInInstance() return STATE.instance ~= nil, STATE.instance and (STATE.instanceType or "party") or "none" end
-function GetInstanceInfo() return STATE.instance end
+function GetInstanceInfo() return STATE.instance, STATE.instance and (STATE.instanceType or "party") or "none", nil, nil, nil, nil, nil, STATE.instanceId end
 C_Map = {
   GetBestMapForUnit = function() return STATE.map or 1454 end,
   GetPlayerMapPosition = function() return { GetXY = function() return STATE.x or 0.45, STATE.y or 0.6 end } end,

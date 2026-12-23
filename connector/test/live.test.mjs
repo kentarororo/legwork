@@ -660,6 +660,7 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     assert.deepEqual([sw('selljunk').on, sw('selljunk').default, sw('minimap').on, sw('minimap').default], [false, 'off', true, 'on']);
     assert.equal(sw('selljunk').label, 'Sell grey items at vendors', 'an entry that runs over two lines is read whole');
     assert.ok(now.switches.length >= 20 && now.switches.every(e => e.label && e.what));
+    assert.deepEqual([sw('dungeonmap').on, sw('dungeonmap').label], [true, 'Show the dungeon map at my first dungeon'], '0.24.1: the first-dungeon overlay is a switch the player can ask to turn off');
     assert.deepEqual(now.addons.map(a => a.folder), ['QuestieDB', 'OneForAll', 'Polestar', 'DungeonNav', 'LFGForever', 'Pathlab']);
     assert.ok(now.addons.every(a => a.used && a.does));
     assert.deepEqual(now.whoDoesWhat, ['Guide steps: Polestar', 'Selling greys: nobody (off)']);

@@ -382,6 +382,8 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(1, function() UI.Refresh() end)
     ns.WatchBosses(self); ns.AutoLog()
+    -- The first dungeon: Dungeon Maps' overlay map, once (after Dungeon Maps has found where you are).
+    C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
     if ns.Helpers then ns.Helpers.On(event) end
@@ -419,7 +421,10 @@ f:SetScript("OnEvent", function(self, event, ...)
     S.TakeHearth(); S.TakeSoon()
   else
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
-    if event == "ZONE_CHANGED_NEW_AREA" then ns.WatchBosses(self); ns.AutoLog() end
+    if event == "ZONE_CHANGED_NEW_AREA" then
+      ns.WatchBosses(self); ns.AutoLog()
+      C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
+    end
     refreshSoon()
   end
 end)

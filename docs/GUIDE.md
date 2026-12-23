@@ -9,7 +9,7 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 > | QuestieDB (the Questie team) | Quest, NPC and drop data for every plan. Data only: nothing shows in game. |
 > | OneForAll - Forever (Smoergi) | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
 > | Polestar | Plays every Legwork guide: its step list, arrow, map pins and ticking. |
-> | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons. |
+> | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons: your map key opens the map, Shift+M its overlay (Legwork switches the overlay on at your first dungeon). |
 > | LFG Forever (Artefius) | Finds groups. |
 > | PathLab (JomDarbert) | Finds the way to any spot you click. |
 >

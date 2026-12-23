@@ -1305,9 +1305,9 @@ function switchList() {
 const KIT_DOES = {
   Polestar: 'shows your guide: the steps, the arrow, the map pins and the route line',
   Pathlab: 'finds the way to any spot you click; draws the way to your step when Polestar is not used',
-  DungeonNav: 'maps inside dungeons, with bosses and loot',
+  DungeonNav: 'maps inside dungeons, with bosses and loot: the map key opens the map, Shift+M its see-through overlay',
   LFGForever: 'finds groups; the Find a group button on a dungeon step opens it',
-  OneForAll: 'hand-checked chains for attunements, keys and class quests (Guide me builds from them), and its own in-game windows',
+  OneForAll: 'hand-checked chains for attunements, keys and class quests (Guide me builds from them), and its own in-game windows, such as the Dungeon tracker that opens inside a dungeon with the bosses and the dungeon\'s quests',
   QuestieDB: 'quest, NPC and drop data for every plan (data only; it shows nothing in game)',
 };
 server.registerTool('settings', {

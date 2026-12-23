@@ -39,7 +39,8 @@ function S.Who()
     if R and R.Double() and not R.Sorted() then add("Route on your map", "Polestar and PathLab", "two lines: the Sets tab sorts it out")
     else add("Route on your map", "Polestar", R and R.Loaded() and R.Opt("guides") == false and "PathLab keeps to its own click keys" or nil) end
   end
-  add("Maps inside dungeons", loaded("DungeonNav") and "Dungeon Maps Navigation" or "nobody")
+  if loaded("DungeonNav") then add("Maps inside dungeons", "Dungeon Maps Navigation", ns.Dungeon and ns.Dungeon.Hint() or nil)
+  else add("Maps inside dungeons", "nobody") end
   add("Find a group", loaded("LFGForever") and "LFG Forever" or "a line in your chat box")
   for _, k in ipairs(O and O.KINDS or {}) do
     if k.helper then

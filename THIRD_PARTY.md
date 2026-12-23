@@ -36,7 +36,7 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   the new dungeons are by Santiago Reyes (Atlas de Azeroth Forever), loot data comes from Wowhead, translations are by
   LuChuJiu, zeachiean, mecazod and Zhang Chen, and game art is Blizzard's. Legwork's GPL-3.0 licence does not apply to
   it, none of its code or art is used in Legwork's own files, and Legwork only opens it through its `/dnav` command and
-  addon-menu entry. Don't reuse the zip from here: ask its author.
+  addon-menu entry (at the player's first dungeon it types `/dnav overlay` for them, once, to show the overlay map). Don't reuse the zip from here: ask its author.
 - LFG Forever 4.0.0 (addon folder `LFGForever`) by Artefius, https://www.curseforge.com/wow/addons/lfg-forever.
   GPL-3.0 (the LICENSE inside the zip; its source is the Lua in the same zip). `dist/companions/LFGForever-4.0.0.zip`
   is the author's own release, byte for byte (SHA-256 in `connector/companions.json`), included with the author's
