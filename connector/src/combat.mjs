@@ -42,7 +42,17 @@ const isGuid = v => /^(Player|Creature|Pet|Vehicle|GameObject|Item)-|^0{16}$/.te
 // "12/18 20:01:02.123  EVENT,..." or "12/18/2026 20:01:02.1230  EVENT,..."
 const LINE = /^(\d+)\/(\d+)(?:\/(\d+))? (\d+):(\d+):(\d+)\.(\d+)(?:[-+]\d+)?\s+(.*)$/;
 
-// ctx remembers the unit-info block size once a line shows it (16 on Classic clients, 17 on newer).
+// How many fields the unit-info block has, from the line itself: it ends with x, y (both with decimals),
+// map, facing, level, and nothing with decimals comes right before x. 16 on Classic clients, 17 on newer
+// ones, 19 on Forever (#4); a size we haven't seen yet is found the same way.
+function blockSize(f, i) {
+  const dot = v => /^-?\d+\.\d+$/.test(v || '');
+  for (let n = 14; n <= 24; n++) if (dot(f[i + n - 5]) && dot(f[i + n - 4]) && !dot(f[i + n - 6]) && !dot(f[i + n - 3])) return n;
+  return null;
+}
+const SIZES = [16, 17, 19];
+
+// ctx remembers the unit-info block size once a line shows it.
 export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
   const m = LINE.exec(line);
   if (!m) return null;
@@ -59,19 +69,17 @@ export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
   else if (/^SWING/.test(ev)) e.spell = 'Melee';
   else if (/^ENVIRONMENTAL/.test(ev)) { e.spell = f[i]; i += 1; }
   const flag = v => v === '1' || v === 'nil';
-  const dot = v => /\./.test(v || '');
   if (/_DAMAGE$|_HEAL$/.test(ev) || ev === 'SPELL_CAST_SUCCESS') {
     // The unit-info block (zeros when advanced logging is off): infoGUID, ownerGUID, hp, max hp,
     // attack power, spell power, armor, [absorb, newer clients only], power type, power, max power,
     // power cost, x, y, map, facing, level. On a cast it describes the caster.
     if (isGuid(f[i])) {
       const b = i;
-      let n;
-      if (ev === 'SPELL_CAST_SUCCESS') n = [16, 17].includes(f.length - i) ? f.length - i : null;
-      else if (/_DAMAGE$/.test(ev)) n = [16, 17].find(k => /^-?\d+$/.test(f[i + k]) && flag(f[i + k + 7]));
-      else if (dot(f[i + 11]) && !dot(f[i + 10])) n = 16;
-      else if (dot(f[i + 12]) && !dot(f[i + 11])) n = 17;
-      n = n || ctx.block || 16;
+      let n = blockSize(f, i);
+      if (!n && ev === 'SPELL_CAST_SUCCESS') n = SIZES.includes(f.length - i) ? f.length - i : null;
+      if (!n) n = ctx.block;
+      if (!n && /_DAMAGE$/.test(ev)) n = SIZES.find(k => /^-?\d+$/.test(f[i + k]) && flag(f[i + k + 7]));
+      n = n || 16;
       ctx.block = n;
       const o = b + 7 + (n - 16);
       const first = v => +(String(v || '0').split(':')[0]) || 0;
@@ -81,7 +89,7 @@ export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
     if (/_DAMAGE$/.test(ev)) {
       // amount, raw amount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing
       e.amount = +f[i] || 0; e.blocked = +f[i + 5] || 0; e.absorbed = +f[i + 6] || 0;
-      e.crit = f[i + 7] === '1'; e.crushing = f[i + 9] === '1';
+      e.crit = f[i + 7] === '1'; e.glancing = f[i + 8] === '1'; e.crushing = f[i + 9] === '1';
     } else if (/_HEAL$/.test(ev)) {
       // amount, [base amount, newer clients], overhealing, absorbed, critical
       const k = f.length - i >= 5 ? 1 : 0;
@@ -120,7 +128,10 @@ const ENERGY_PER_SEC = 10; // Classic energy regeneration; talents and items cha
 // Splits the log into the player's fights and measures each one.
 export function analyse(text, who, { year, role } = {}) {
   const lines = text.split(/\r?\n/);
-  const names = new Set([who.name, `${who.name}-${who.realm}`].filter(Boolean).map(s => s.toLowerCase()));
+  // Forever writes more after the name than the snapshot has ("First-Last-PvP-US"), so a longer name that
+  // starts with yours and a dash is you too. The "mine" and "player" flags keep everyone else out (#4).
+  const names = [who.name, `${who.name}-${who.realm}`].filter(Boolean).map(s => s.toLowerCase());
+  const isMe = n => { const l = n.toLowerCase(); return names.some(x => l === x || l.startsWith(x + '-')); };
   let me = null;
   const evs = [];
   const encounters = [];
@@ -129,7 +140,7 @@ export function analyse(text, who, { year, role } = {}) {
     const e = parseLine(l, year, ctx);
     if (!e) continue;
     if (e.ev === 'ENCOUNTER_START' || e.ev === 'ENCOUNTER_END') { encounters.push(e); continue; }
-    if (!me && e.srcName && names.has(e.srcName.toLowerCase()) && (e.srcFlags & PLAYER) && (e.srcFlags & MINE)) me = e.src;
+    if (!me && e.srcName && isMe(e.srcName) && (e.srcFlags & PLAYER) && (e.srcFlags & MINE)) me = e.src;
     evs.push(e);
   }
   if (!me) return { me: null, fights: [] };
@@ -149,7 +160,22 @@ export function analyse(text, who, { year, role } = {}) {
     if (cur && e.t - cur.last <= GAP) cur.events.push(e);
     if (e.ev === 'UNIT_DIED' && e.dst === me && cur) cur.died = e.t;
   }
-  return { me, fights: fights.filter(f => f.hostile).map(f => measure(f, me, encounters, role)).filter(f => f.duration >= 8 && f.casts >= 3) };
+  const gaps = shortestGaps(evs, me);
+  return { me, fights: fights.filter(f => f.hostile).map(f => measure(f, me, encounters, role, gaps)).filter(f => f.duration >= 8 && f.casts >= 3) };
+}
+
+// The shortest time between two casts of each ability, over the whole log: its cooldown is at most that.
+// With enough casts the second shortest counts, so one reset doesn't set the bar.
+function shortestGaps(evs, me) {
+  const last = new Map(), all = new Map();
+  for (const e of evs) {
+    if (e.src !== me || e.ev !== 'SPELL_CAST_SUCCESS' || AUTO.has(e.spell)) continue;
+    if (last.has(e.spell)) { if (!all.has(e.spell)) all.set(e.spell, []); all.get(e.spell).push(e.t - last.get(e.spell)); }
+    last.set(e.spell, e.t);
+  }
+  const out = new Map();
+  for (const [s, g] of all) { g.sort((a, b) => a - b); if (g.length >= 2) out.set(s, g[g.length >= 5 ? 1 : 0]); }
+  return out;
 }
 
 function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
@@ -158,18 +184,21 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const add = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
 const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
 
-function measure(f, me, encounters, role) {
+function measure(f, me, encounters, role, shortest = new Map()) {
   const ev = f.events.filter(e => e.t <= f.last + 0.5);
   const end = f.last, dur = Math.max(1, end - f.start);
   const mine = e => e.src === me;
   const myPet = e => e.src !== me && (e.srcFlags & MINE) && (e.srcFlags & (PET | GUARDIAN));
   // Damage, and the main target (most of your damage, or the enemy that hit your group hardest).
-  let dmg = 0, pet = 0; const byTarget = new Map(), bySpell = new Map(), enemyHits = new Map();
+  // Your pet has a Pet- id; anything else fighting for you (a summoned hawk, a totem) is listed apart.
+  let dmg = 0, pet = 0, summoned = 0; const summons = new Map(); const byTarget = new Map(), bySpell = new Map(), enemyHits = new Map();
   for (const e of ev) {
     if (!/_DAMAGE$/.test(e.ev)) continue;
     if (e.dstFlags & HOSTILE) {
       if (mine(e)) { dmg += e.amount; add(byTarget, e.dstName, e.amount); add(bySpell, e.spell, e.amount); }
-      else if (myPet(e)) pet += e.amount;
+      else if (myPet(e)) {
+        if (/^(Creature|Vehicle)-/.test(e.src || '')) { summoned += e.amount; add(summons, e.srcName, e.amount); } else pet += e.amount;
+      }
     } else if (e.srcFlags & HOSTILE) add(enemyHits, e.srcName, e.amount);
   }
   const target = top(byTarget, 1)[0]?.[0] || top(enemyHits, 1)[0]?.[0];
@@ -202,14 +231,36 @@ function measure(f, me, encounters, role) {
   const hits = ev.filter(e => e.dst === me && /_DAMAGE$/.test(e.ev) && (e.srcFlags & HOSTILE));
   const taken = new Map(); for (const h of hits) add(taken, `${h.spell} (${h.srcName})`, h.amount);
   const death = f.died ? hits.filter(h => h.t <= f.died && h.t >= f.died - 5).map(h => `${h.spell} from ${h.srcName}: ${h.amount}${h.crit ? ' crit' : ''}`) : undefined;
+  // Your own melee swings: how many landed as glancing blows (weaker hits; many of them on enemies near
+  // your level mean low weapon skill), and what an ordinary one does.
+  const swings = ev.filter(e => mine(e) && /^SWING_(DAMAGE|MISSED)$/.test(e.ev) && (e.dstFlags & HOSTILE));
+  const landed = swings.filter(e => /_DAMAGE$/.test(e.ev));
+  const melee = swings.length >= 5 ? {
+    swings: swings.length, landed: landed.length, averageHit: landed.length ? Math.round(landed.reduce((t, e) => t + e.amount, 0) / landed.length) : undefined,
+    glancing: landed.length ? pct(landed.filter(e => e.glancing).length, landed.length) + '%' : undefined,
+    missed: pct(swings.filter(e => e.miss === 'MISS').length, swings.length) + '%', dodged: pct(swings.filter(e => e.miss === 'DODGE').length, swings.length) + '%',
+  } : undefined;
+  // Abilities pressed far less often than the shortest gap you've shown allows. Not for debuffs: those
+  // are meant to run out first, and debuffUptime covers them.
+  const kept = new Set(debuffs.map(d => d.spell));
+  const room = [];
+  for (const [spell, n] of castCount) {
+    const gap = shortest.get(spell);
+    if (!gap || gap < 4 || gap > 90 || kept.has(spell)) continue;
+    const could = 1 + Math.floor(dur / gap);
+    if (could >= 3 && n / could <= 0.6) room.push({ spell, casts: n, roomFor: could, shortestGapSeen: r1(gap) });
+  }
+  room.sort((x, y) => (y.roomFor - y.casts) - (x.roomFor - x.casts));
   const interrupts = ev.filter(e => mine(e) && e.ev === 'SPELL_INTERRUPT').map(e => e.extra);
   const out = {
     name: enc?.enc || target || 'fight', boss: !!enc, start: f.start, duration: Math.round(dur), casts: casts.length,
-    damage: dmg, dps: Math.round(dmg / dur), petShare: dmg + pet > 0 && pet > 0 ? Math.round((pet / (dmg + pet)) * 100) : undefined,
+    damage: dmg, dps: Math.round(dmg / dur), petShare: pet > 0 ? pct(pet, dmg + pet + summoned) : undefined,
+    summons: summoned ? Object.fromEntries(top(summons, 5).map(([n, v]) => [n, pct(v, dmg + pet + summoned) + '% of all damage'])) : undefined,
     gcdIdle: Math.max(0, Math.round((1 - busy / dur) * 100)), longestPause: r1(longest),
     castsPerMinute: Object.fromEntries(top(castCount, 99).map(([s, n]) => [s, r1((n / dur) * 60)])),
     damageBySpell: dmg ? Object.fromEntries(top(bySpell, 8).map(([s, n]) => [s, pct(n, dmg) + '%'])) : undefined,
     autoAttack: autos.length > 3 ? { swings: autos.length, usualGap: r1(usual), longGaps: long.length, secondsLost: r1(long.reduce((t, g) => t + g - usual, 0)) } : undefined,
+    melee, pressedLessThanPossible: room.length ? room.slice(0, 5) : undefined,
     debuffUptime: debuffs.length ? debuffs : undefined, buffGaps: buffs.length ? buffs.slice(0, 5) : undefined,
     damageTaken: top(taken, 4).map(([k, n]) => `${k}: ${n}`),
     died: f.died ? true : undefined, lastHits: death, interrupts: interrupts.length ? interrupts : undefined,
@@ -253,7 +304,36 @@ function resources(casts, end, dur) {
     idleWithEnough: pct(ready, dur) + '%',
     cappedSeconds: type === 3 || type === 1 ? r1(capped) : undefined,
     lowest: type === 0 ? pct(low, 1) + '%' : undefined,
+    manaBySpell: type === 0 ? manaBySpell(casts) : undefined,
   };
+}
+
+// Mana each ability really took, from how far your mana fell. The cost in the log is before talents
+// ("100" for a cast that took 40), so the drop is the better number; mana you regained in between makes it
+// a little low. The log may show your mana before or after the cast paid: the reading that fits the costs
+// better is used.
+function manaBySpell(casts) {
+  const c = casts.filter(x => x.info && x.info.maxPower > 0 && x.info.powerType === 0);
+  if (c.length < 4) return undefined;
+  const read = after => {
+    const by = new Map(); let miss = 0, n = 0;
+    for (let i = 0; i < c.length; i++) {
+      const [a, b] = after ? [c[i - 1], c[i]] : [c[i], c[i + 1]];
+      if (!a || !b || b.t - a.t > 6 || !(c[i].info.cost > 0)) continue;
+      const drop = a.info.power - b.info.power;
+      miss += Math.abs(drop - c[i].info.cost); n++;
+      if (drop <= 0 || drop > c[i].info.cost * 1.1) continue;
+      if (!by.has(c[i].spell)) by.set(c[i].spell, { drops: [], cost: c[i].info.cost });
+      by.get(c[i].spell).drops.push(drop);
+    }
+    return { by, miss: n ? miss / n : Infinity };
+  };
+  const x = read(true), y = read(false);
+  const { by } = x.miss <= y.miss ? x : y;
+  const out = [];
+  for (const [spell, v] of by) if (v.drops.length >= 2) out.push([spell, Math.round(median(v.drops)), v.cost, c.filter(k => k.spell === spell).length]);
+  out.sort((p, q) => q[1] * q[3] - p[1] * p[3]);
+  return out.length ? Object.fromEntries(out.slice(0, 6).map(([s, each, cost, n]) => [s, `about ${each} each, ${n} casts${Math.abs(cost - each) > cost * 0.1 ? ` (the log's cost, before talents: ${cost})` : ''}`])) : undefined;
 }
 
 // Healing you did: effective and overhealing by spell, shields, who you healed, healing per mana.
@@ -359,6 +439,8 @@ export function review(gameDir, ch, { fight, count = 8 } = {}) {
     limits: [
       'From the combat log only: it shows what you cast and what hit you, not where you stood, what you could see or what your group did for you.',
       pick.resource ? 'Idle GCD counts every second without a cast; the resource line splits that into waiting for ' + pick.resource.type + ' and idle with enough.' : 'Idle GCD counts every second without a cast, so movement and waiting for energy, rage or mana count too. The log had no power numbers (advanced combat logging off), so waiting for resources could not be split out: Legwork turns advanced logging on when it starts the log; otherwise tick System > Network > Advanced Combat Logging.',
+      pick.pressedLessThanPossible ? 'pressedLessThanPossible counts from the shortest gap between two casts in this log, not from the ability\'s listed cooldown, and doesn\'t know when you were out of range or saving it.' : null,
+      pick.melee?.glancing && parseInt(pick.melee.glancing) >= 40 ? 'Many glancing blows: look at the weapon skill for this weapon (get_character lists weapon skills).' : null,
       role === 'tank' ? 'There is no threat in the combat log. Enemies hitting others is the stand-in for lost threat.' : null,
       role === 'healer' ? 'Overheal is healing that landed on full health. Some is normal (heal over time, pre-casting on a tank); what matters is the spells with a lot of it.' : null,
     ].filter(Boolean).join(' '),

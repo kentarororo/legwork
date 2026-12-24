@@ -1,8 +1,9 @@
 -- Legwork: the first dungeon. One install brings Dungeon Maps Navigation, but its overlay map (a
 -- see-through map on your screen) stays off until you find its key, so a new player walks into a
--- dungeon and sees nothing new. The first time you walk into a dungeon it has a map for, Legwork asks
--- Dungeon Maps for that overlay once, with the addon's own chat command, and says the keys in one line.
--- After that Dungeon Maps remembers what you chose, and Legwork never asks again.
+-- dungeon and sees nothing new. The first time you walk into a dungeon it has a map for, Legwork says the
+-- keys in one chat line. With the switch "dungeonmap" on (or the calm screen off) it also asks Dungeon
+-- Maps for that overlay, once, with the addon's own chat command. After that Dungeon Maps remembers what
+-- you chose, and Legwork never asks again.
 --
 -- Nothing of Dungeon Maps is copied or changed here: Legwork reads whether the overlay is on and which
 -- key it has, and types the addon's own "/dnav overlay" for you. It stays out of the way in combat, and
@@ -88,8 +89,15 @@ end
 
 -- Called a few seconds after you arrive somewhere. Returns what it did, for the tests.
 function D.Enter()
-  if not (Set.On("dungeonmap") and D.Loaded() and D.Inside()) then return nil end
-  local u = ui()
+  if not (D.Loaded() and D.Inside()) or (LegworkDB.settings or {}).dungeonmap == false then return nil end
+  local u, want = ui(), Set.On("dungeonmap")
+  -- 0.24.1 switched the overlay on for everyone. On a calm screen it goes back to waiting for its key, once.
+  if u.dungeonMap == "overlay" and not want and D.OverlayOn() and D.OverlayKey() and not (InCombatLockdown and InCombatLockdown()) then
+    if not ask() then return nil end
+    u.dungeonMap = "keys"
+    print(L .. "tucked Dungeon Maps' overlay map away. " .. D.Hint() .. ".")
+    return "tucked"
+  end
   if u.dungeonMap then return nil end -- once: from here on Dungeon Maps remembers by itself
   if not D.HasMap() then return nil end -- no map for this one: the next dungeon
   if InCombatLockdown and InCombatLockdown() then return nil end
@@ -99,6 +107,11 @@ function D.Enter()
     return "map"
   end
   if D.OverlayOn() then u.dungeonMap = "theirs"; return "theirs" end -- you already switched it on yourself
+  if not want then
+    u.dungeonMap = "keys"
+    print(L .. "Dungeon Maps has a map of this dungeon, with its bosses and loot: " .. D.Hint() .. ".")
+    return "keys"
+  end
   if not ask() or not D.OverlayOn() then return nil end
   u.dungeonMap = "overlay"
   local over = D.OverlayKey()

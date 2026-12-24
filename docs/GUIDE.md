@@ -9,9 +9,10 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 > | QuestieDB (the Questie team) | Quest, NPC and drop data for every plan. Data only: nothing shows in game. |
 > | OneForAll - Forever (Smoergi) | Its hand-checked guides (dungeon keys, attunements, class quests, quest chains) are what **Guide me** builds from. |
 > | Polestar | Plays every Legwork guide: its step list, arrow, map pins and ticking. |
-> | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons: your map key opens the map, Shift+M its overlay (Legwork switches the overlay on at your first dungeon). |
+> | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons: your map key opens the map, Shift+M its overlay. |
 > | LFG Forever (Artefius) | Finds groups. |
 > | PathLab (JomDarbert) | Finds the way to any spot you click. |
+> | TacoTip (AcidBomb, after kebabstorm's) | Gear score, item level and talents when you point at a player. |
 >
 > The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
 >
@@ -77,7 +78,7 @@ If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.
 
 **In game (Guide me, no AI).** Keys, attunements, class quests and quest chains:
 
-1. Click the Legwork boot button (or type `/lw`). The window opens on **Home**: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
+1. Click the Legwork boot button on the minimap (or type `/lw`). The window opens on **Home**: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
 2. Type what you want in the Guide me box, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter** (or type `/lw guide Onyxia attunement` in chat). One loading screen.
 3. Wait a few seconds while the connector builds it from OneForAll, then Questie. Press **Sync**. The guide opens in Polestar.
 
@@ -111,7 +112,8 @@ More:
 
 - **Flights:** open any flight map once (talk to a flight master), then Sync. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Not used:** right-click any addon's tile on Home (or click its line at the bottom of Settings) and Legwork stops using it: no tile, no reminders, no install. With Polestar not used, your guide shows on Legwork's own step card with Done, Skip and an arrow. The same Settings line brings an addon back.
-- **Quiet helpers:** at the top of the Settings tab. Sell grey items at vendors, repair at vendors, and accept and hand in your guide's quests are off until you turn them on; hold Shift to skip one once. Two more only say something: how long a flight takes, and when loot is on your Gear upgrades list.
+- **Too much on screen, or too little?** Legwork starts calm: your guide, its arrow and one button by the minimap. `/lw full` shows everything every addon has, `/lw calm` tidies up again. To drop OneForAll's loot feed, dungeon tracker and tooltips too, open the **Sets** tab and click **OneForAll's extras**: its guides keep working.
+- **Quiet helpers:** near the top of the Settings tab. Sell grey items at vendors, repair at vendors, and accept and hand in your guide's quests are off until you turn them on; hold Shift to skip one once. Two more only say something: how long a flight takes, and when loot is on your Gear upgrades list.
 - **Find a group:** shows on your guide when the next steps need a dungeon or a group. It opens LFG Forever and tells you which dungeon to look for.
 - **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, Legwork switches PathLab's "Follow guides" off so the way is drawn once, by Polestar; the Sets tab turns that round in one click (Use PathLab's). Without Polestar, Legwork hands it each step's place.
 - **Sets tab:** every addon you have, on or off with a click (it changes at the next loading screen). Save what's on as a named set and switch sets with one click. If another dungeon map addon is on, **Let Dungeon Maps take over** pauses it. If two or more addons do the same job (three flight timers, two boss mods), Sets says so and offers to pause one; **Resume** brings it back. Legwork's own helpers pause themselves when another addon already does their job (Settings shows **Paused** and who does it; click to run both).
@@ -144,7 +146,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons L
 | Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but no guide in Polestar | Your AI app must be open in the background. Wait a few seconds, then press Sync. |
 | Window says "Legwork updated: quit and restart the game" | Quit WoW fully and start it again; a /reload isn't enough for new addon files. |
-| Can't find the Legwork button | Press Escape: there is a Legwork button on top of the game menu. Or look for the Legwork boot button on your screen (right side by default) or on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
+| Can't find the Legwork button | Press Escape: there is a Legwork button on top of the game menu. Or look for the Legwork boot button on the minimap's rim, or open the game's addon menu under the minimap and click Legwork. `/lw` works too. If none of them do, restart the game fully and tick Legwork in the AddOns list. |
 | Plan doesn't show | Press Sync. If doctor says the inbox folder was just created, restart the game once. |
 | "Versions don't match" | Install the addon and connector from the same release. |
 | Old snapshot | Press Sync. Legwork also saves after hand-ins, level-ups and zone changes, written to disk at your next reload or logout. |

@@ -41,15 +41,48 @@ function C.IsQuestDone(id)
   return false
 end
 
-local function objectives(questID)
+local function plainText(v) if type(v) == "string" and not secret(v) then return v end end
+local function plainNum(v) if type(v) == "number" and not secret(v) then return v end end
+local function objectives(questID, index)
   local out = {}
   if C_QuestLog and C_QuestLog.GetQuestObjectives then
-    for _, o in ipairs(ask(C_QuestLog.GetQuestObjectives, questID) or {}) do
-      out[#out + 1] = { text = o.text, done = o.finished and true or false,
-                        have = o.numFulfilled, need = o.numRequired }
+    local list = ask(C_QuestLog.GetQuestObjectives, questID)
+    for _, o in ipairs(type(list) == "table" and list or {}) do
+      out[#out + 1] = { text = plainText(o.text), done = (not secret(o.finished) and o.finished) and true or false,
+                        have = plainNum(o.numFulfilled), need = plainNum(o.numRequired) }
+    end
+  end
+  -- The older per-line call, by log position, where the by-ID one says nothing.
+  if #out == 0 and index and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
+    for i = 1, tonumber(ask(GetNumQuestLeaderBoards, index)) or 0 do
+      local ok, text, _, finished = pcall(GetQuestLogLeaderBoard, i, index)
+      text = ok and plainText(text)
+      if text then
+        local have, need = text:match("(%d+)%s*/%s*(%d+)")
+        out[#out + 1] = { text = text, done = (not secret(finished) and finished) and true or false, have = tonumber(have), need = tonumber(need) }
+      end
     end
   end
   return out
+end
+local function questLevel(id, level)
+  level = plainNum(level)
+  if level and level > 0 then return level end
+  local v = C_QuestLog and plainNum(ask(C_QuestLog.GetQuestDifficultyLevel, id))
+  return v and v > 0 and v or nil
+end
+
+-- While the game is loading or closing (a /reload and a logout both save the snapshot then) the log still
+-- lists your quests, but their objectives and levels read as empty. What was last read stands in (#5).
+local lastRead = {}
+local function filled(q)
+  local was = lastRead[q.id]
+  if was then
+    if #q.objectives == 0 and #was.objectives > 0 then q.objectives = was.objectives end
+    q.level = q.level or was.level
+  end
+  lastRead[q.id] = { level = q.level, objectives = q.objectives }
+  return q
 end
 
 -- Returns { [questID] = { id, title, level, complete, objectives } }. The modern C_QuestLog first
@@ -61,8 +94,8 @@ function C.QuestLog()
       local info = ask(C_QuestLog.GetInfo, i)
       local id = type(info) == "table" and not secret(info.questID) and info.questID
       if id and not info.isHeader and id > 0 then
-        log[id] = { id = id, title = info.title, level = info.level,
-                    complete = C.QuestReady(id), objectives = objectives(id) }
+        log[id] = filled({ id = id, title = plainText(info.title), level = questLevel(id, info.level),
+                           complete = C.QuestReady(id), objectives = objectives(id, i) })
       end
     end
   elseif GetNumQuestLogEntries and GetQuestLogTitle then
@@ -243,14 +276,25 @@ function C.RepValues()
 end
 
 -- Professions and their ranks. Forever's Classic skill globals return nothing, so the modern
--- GetProfessions comes first. Empty when the game says nothing: skill steps then wait for a click.
+-- GetProfessions comes first, then C_SkillInfo's list (weapon skills and Defense are only there). Empty
+-- when the game says nothing: skill steps then wait for a click.
 function C.Skills()
-  local out = {}
+  local out, seen = {}, {}
   if GetProfessions and GetProfessionInfo then
     for _, idx in ipairs({ GetProfessions() }) do
       if type(idx) == "number" then
         local ok, name, _, rank, maxRank = pcall(GetProfessionInfo, idx)
-        if ok and type(name) == "string" and not secret(rank) then out[#out + 1] = { name = name, rank = rank, max = maxRank } end
+        if ok and type(name) == "string" and not secret(rank) then seen[name] = true; out[#out + 1] = { name = name, rank = rank, max = maxRank } end
+      end
+    end
+  end
+  local SI = C_SkillInfo
+  if SI and SI.GetNumSkillLines and SI.GetSkillLineInfo then
+    for i = 1, tonumber(ask(SI.GetNumSkillLines)) or 0 do
+      local info = ask(SI.GetSkillLineInfo, i)
+      if type(info) == "table" and not secret(info.isHeader) and not info.isHeader then
+        local name, rank, max = plainText(info.name), plainNum(info.rank), plainNum(info.maxRank)
+        if name and rank and (rank > 0 or (max or 0) > 0) and not seen[name] then seen[name] = true; out[#out + 1] = { name = name, rank = rank, max = max } end
       end
     end
   end
@@ -335,12 +379,11 @@ end
 
 -- A point on a map in world yards: instance (0 Eastern Kingdoms, 1 Kalimdor...), x, y.
 -- Maps Forever drew differently from Classic Era: Mulgore, Eastern Plaguelands, Redridge Mountains and
--- Stormwind City. Guide points come from Era data, so on these maps they would land in the wrong place.
--- Until a map is converted, a point there counts as unknown: no distance check (Polestar converts the points it shows).
--- A point marked f = "l" (live frame) is fine.
+-- Stormwind City. Questie's and OneForAll's Forever points are already on the new maps. Only a point marked
+-- f = "e" (a Classic one) counts as unknown there: no distance check (Polestar converts the ones it shows).
 C.MOVED_MAPS = { [1412] = true, [1423] = true, [1433] = true, [1453] = true }
 function C.Unconverted(p)
-  return type(p) == "table" and p.m ~= nil and C.MOVED_MAPS[p.m] == true and p.f ~= "l"
+  return type(p) == "table" and p.m ~= nil and C.MOVED_MAPS[p.m] == true and p.f == "e"
 end
 
 function C.WorldPos(map, x, y)
@@ -427,8 +470,46 @@ function C.Gear()
   return out
 end
 
+-- Forever keeps talents in the modern trait system: the active spec group has a config, the config a tree,
+-- and the tree's display groups are the class's three talent trees, each with the points spent in it.
+local function traitTalents()
+  local S, T = C_SpecializationInfo, C_Traits
+  if not (T and T.GetConfigInfo and T.GetGroupDisplayInfoByTreeID and T.GetGroupCurrencyInfo) then return nil end
+  local config
+  if S and S.GetActiveSpecGroup and S.GetCombatConfigIDForSpecGroup then
+    local group = ask(S.GetActiveSpecGroup)
+    config = group and ask(S.GetCombatConfigIDForSpecGroup, group)
+  end
+  if not plainNum(config) and C_ClassTalents then config = ask(C_ClassTalents.GetActiveConfigID) end
+  if not plainNum(config) then return nil end
+  local info = ask(T.GetConfigInfo, config)
+  local tree = type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
+  local groups = plainNum(tree) and ask(T.GetGroupDisplayInfoByTreeID, tree)
+  if type(groups) ~= "table" then return nil end
+  local list, ids = {}, {}
+  for _, g in ipairs(groups) do
+    if type(g) == "table" and plainNum(g.groupID) and plainText(g.displayName) then
+      list[#list + 1] = { id = g.groupID, name = g.displayName, at = plainNum(g.orderIndex) or 0 }
+    end
+  end
+  table.sort(list, function(a, b) if a.at ~= b.at then return a.at < b.at end return a.id < b.id end)
+  for i, g in ipairs(list) do ids[i] = g.id end
+  if #ids == 0 then return nil end
+  local spent, any = {}, ask(T.GetGroupCurrencyInfo, config, ids)
+  if type(any) ~= "table" then return nil end
+  for _, g in ipairs(any) do
+    local cur = type(g) == "table" and type(g.currencyInfos) == "table" and g.currencyInfos[1]
+    if cur and plainNum(g.traitNodeGroupID) then spent[g.traitNodeGroupID] = plainNum(cur.spent) or plainNum(cur.spentInTree) or 0 end
+  end
+  local out = {}
+  for _, g in ipairs(list) do out[#out + 1] = { name = g.name, n = spent[g.id] or 0 } end
+  return out
+end
+
 -- Talent points per tree: { { name, n } }. Classic returns name, icon, points; newer clients put an id first.
 function C.Talents()
+  local ok, modern = pcall(traitTalents)
+  if ok and modern and #modern > 0 then return modern end
   local out = {}
   if not (GetNumTalentTabs and GetTalentTabInfo) then return out end
   for i = 1, GetNumTalentTabs() or 0 do

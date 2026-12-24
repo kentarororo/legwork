@@ -85,7 +85,19 @@ function S.Take()
   end
   snap.flagged = table.concat(S.Flagged(), ",")
   if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags = old.bags end
-  if #snap.gear == 0 and old.gear and #old.gear > 0 then snap.gear = old.gear end
+  for _, k in ipairs({ "gear", "skills", "talents", "reps" }) do
+    if #(snap[k] or {}) == 0 and type(old[k]) == "table" and #old[k] > 0 then snap[k] = old[k] end
+  end
+  -- Quest objectives and levels are the first to go when the game closes: the last good ones stand in.
+  local was = {}
+  for _, q in ipairs(type(old.log) == "table" and old.log or {}) do if type(q) == "table" and q.id then was[q.id] = q end end
+  for _, q in ipairs(snap.log) do
+    local o = was[q.id]
+    if o then
+      if #(q.objectives or {}) == 0 and type(o.objectives) == "table" and #o.objectives > 0 then q.objectives = o.objectives end
+      if not q.level and (tonumber(o.level) or 0) > 0 then q.level = o.level end
+    end
+  end
   d.chars[key] = snap
   d.lastChar = key
   S.TakeWorld()

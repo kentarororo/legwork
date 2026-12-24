@@ -99,13 +99,23 @@ export const WINGS = {
     ubrs: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
     upper: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
   },
+  // Two halves with a gate each; groups run one side at a time (#5).
+  Stratholme: {
+    living: ['Hearthsinger Forresten', 'The Unforgiven', 'Timmy the Cruel', 'Malor the Zealous', 'Cannon Master Willey', 'Crimson Hammersmith', 'Ezra Grimm', 'Postmaster Malown', 'Skul', 'Jarien and Sothos', 'Archivist Galford', 'Balnazzar'],
+    undead: ['Baroness Anastari', "Nerub'enkan", 'Maleki the Pallid', 'Black Guard Swordsmith', 'Stonespine', 'Magistrate Barthilas', 'Ramstein the Gorger', 'Baron Rivendare'],
+  },
   'Dire Maul': {
     east: ['Zevrim Thornhoof', 'Hydrospawn', 'Lethtendris', 'Pusillin', 'Alzzin the Wildshaper', 'Isalien'], dme: ['Zevrim Thornhoof', 'Hydrospawn', 'Lethtendris', 'Pusillin', 'Alzzin the Wildshaper', 'Isalien'],
     west: ['Tendris Warpwood', 'Illyanna Ravenoak', 'Magister Kalendris', "Immol'thar", 'Prince Tortheldrin', "Tsu'zee", 'Lord Hel\'nurath'], dmw: ['Tendris Warpwood', 'Illyanna Ravenoak', 'Magister Kalendris', "Immol'thar", 'Prince Tortheldrin', "Tsu'zee"],
     north: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'], dmn: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'],
   },
 };
-const WING_CANON = { gy: 'graveyard', lib: 'library', armoury: 'armory', arms: 'armory', cath: 'cathedral', lbrs: 'lower', ubrs: 'upper', dme: 'east', dmw: 'west', dmn: 'north' };
+const WING_CANON = { gy: 'graveyard', lib: 'library', armoury: 'armory', arms: 'armory', cath: 'cathedral', lbrs: 'lower', ubrs: 'upper', dme: 'east', dmw: 'west', dmn: 'north', live: 'living', alive: 'living', scarlet: 'living', ud: 'undead', dead: 'undead', baron: 'undead', service: 'undead' };
+for (const [short, full] of Object.entries(WING_CANON)) if (WINGS.Stratholme[full]) WINGS.Stratholme[short] = WINGS.Stratholme[full];
+// The wings of a dungeon under their full names only: { living: [...], undead: [...] }, or null.
+// Dungeon quests that belong to one side, where no boss says so (game facts).
+export const WING_QUESTS = { Stratholme: { living: ['The Medallion of Faith', 'Houses of the Holy'], undead: ['The Active Agent'] } };
+export const wingsOf = name => (WINGS[name] ? Object.fromEntries(Object.entries(WINGS[name]).filter(([k]) => !WING_CANON[k])) : null);
 // Split a player's words into a dungeon name and a wing: "sm lib" -> Scarlet Monastery, library.
 export function dungeonQuery(q) {
   const r = splitQuery(q);
@@ -113,7 +123,7 @@ export function dungeonQuery(q) {
   return r;
 }
 function splitQuery(q) {
-  let s = norm(q).replace(/\b(wing|dungeon|instance|run|prep)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  let s = norm(q).replace(/\b(wing|side|entrance|gate|dungeon|instance|run|prep)\b/g, ' ').replace(/\s+/g, ' ').trim();
   let wing;
   const tokens = s.split(' ');
   // A whole alias first ("temple of atal hakkar"), then the first word ("sm graveyard").

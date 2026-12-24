@@ -104,13 +104,15 @@ export class Gear {
     const def = CLASS[ch.classFile];
     if (!def) return { ok: true };
     const skills = new Set(list(ch.skills).map(s => String(s.name).toLowerCase()));
+    // A snapshot can hold professions only, or weapon skills but no armour: then nothing says what's missing.
+    const lists = names => Object.values(names).some(n => skills.has(n.toLowerCase()));
     if (cls === 4) {
       if (sub === 0) return { ok: true }; // rings, necks, trinkets, some cloaks
       if (!def.armor.includes(sub)) return { ok: false };
       const need = ARMOR[sub];
       if (sub === 4 && ch.level < (def.plateAt || 99)) return ch.level + 3 >= def.plateAt ? { ok: true, later: `Plate at level ${def.plateAt}` } : { ok: false };
       if (sub === 3 && def.mailAt && ch.level < def.mailAt) return ch.level + 3 >= def.mailAt ? { ok: true, later: `Mail at level ${def.mailAt}` } : { ok: false };
-      if (need && skills.size && [1, 2, 3, 4, 6].includes(sub) && !skills.has(need.toLowerCase())) return { ok: true, train: need };
+      if (need && lists(ARMOR) && [1, 2, 3, 4, 6].includes(sub) && !skills.has(need.toLowerCase())) return { ok: true, train: need };
       return { ok: true };
     }
     if (cls === 2) {
@@ -119,7 +121,7 @@ export class Gear {
       // Off-hand weapons need Dual Wield: rogues from the start, warriors and hunters from level 20.
       if (it.inv === 22 && !(ch.classFile === 'ROGUE' || ((ch.classFile === 'WARRIOR' || ch.classFile === 'HUNTER') && ch.level >= 20))) return { ok: false };
       const need = WEAPON[sub];
-      if (need && skills.size && !skills.has(need.toLowerCase())) return { ok: true, train: need };
+      if (need && lists(WEAPON) && !skills.has(need.toLowerCase())) return { ok: true, train: need };
       return { ok: true };
     }
     return { ok: false };
@@ -139,6 +141,45 @@ export class Gear {
       out[slot] = { id: g.id, name: this.db.name('Item', g.id) || g.name || `item ${g.id}`, group, il: g.il || inf.il, st, score: score(st, w, group) };
     }
     return out;
+  }
+
+  // What an item of this group would take the place of: { score, name, slot, note }. A two-hander takes
+  // the place of both hands, so its gain counts the off-hand you'd put away (#5).
+  replaces(eq, g) {
+    const slots = SLOTS[g] || [];
+    const worn = slots.map(s => eq[s]).filter(Boolean);
+    if ((g === 'onehand' || g === 'mainhand') && eq[16]?.group === 'twohand') return { score: eq[16].score, name: eq[16].name, slot: 16, note: 'replaces your two-hander (pair it with an off-hand)' };
+    if (g === 'offhand' && eq[16]?.group === 'twohand') return { score: eq[16].score, name: eq[16].name, slot: 17, note: 'needs a one-hander: you wear a two-hander now' };
+    if (g === 'twohand') {
+      const mh = eq[16], oh = eq[17];
+      return { score: (mh?.score || 0) + (oh?.score || 0), name: [mh?.name, oh?.name].filter(Boolean).join(' + ') || 'nothing', slot: 16, note: oh ? `a two-hander: you would put away ${oh.name} too, and that is counted` : undefined };
+    }
+    if (!worn.length) return { score: 0, name: 'nothing', slot: slots[0] };
+    if (worn.length < slots.length) return { score: 0, name: 'nothing', slot: slots.find(s => !eq[s]) };
+    const low = worn.reduce((a, b) => (a.score <= b.score ? a : b));
+    return { score: low.score, name: low.name, slot: slots.find(s => eq[s] === low) };
+  }
+
+  // Better pieces the character already has, in bags or bank, by gain (#5). { list, lookup (ids with no stats yet) }
+  owned(ch, eq, w) {
+    const out = [], lookup = [];
+    const wornIds = new Set(Object.values(eq).map(e => e.id));
+    for (const id of new Set([...ch.bags.keys(), ...ch.bank.keys()])) {
+      if (wornIds.has(id)) continue;
+      const it = this.db.item(id);
+      if (it && it.class !== 2 && it.class !== 4) continue;
+      const inf = this.info(id);
+      if (!inf) { if (it) lookup.push(id); continue; }
+      if (!inf.group || (inf.req || it?.requiredLevel || 0) > ch.level) continue;
+      const use = this.canUse(ch, inf, inf.cls ?? it?.class, inf.sub ?? it?.subClass);
+      if (!use.ok || use.later) continue;
+      const cur = this.replaces(eq, inf.group);
+      const gain = score(inf.st, w, inf.group) - cur.score;
+      if (gain <= 0.5) continue;
+      out.push({ id, name: it?.name || this.db.name('Item', id) || `item ${id}`, slot: SLOT_NAMES[cur.slot] || inf.group, where: ch.bags.has(id) ? 'in your bags' : 'in your bank',
+        gain: +gain.toFixed(1), gainPct: cur.score > 0 ? Math.round((gain / cur.score) * 100) : null, replaces: cur.name, train: use.train, note: cur.note });
+    }
+    return { list: out.sort((a, b) => b.gain - a.gain), lookup };
   }
 
   // How the character gets an item: the easiest source they can use, with effort 1 (easy) .. 5 (hard).
@@ -189,20 +230,20 @@ export class Gear {
     const w = weightsFor(ch, r.role);
     const eq = this.equipped(ch, w);
     const out = [];
+    const wornIds = new Set(Object.values(eq).map(e => e.id));
     for (const id of itemIds) {
+      if (wornIds.has(Number(id)) || ch.bags?.has(Number(id)) || ch.bank?.has(Number(id))) continue; // already yours
       const it = this.db.item(id); const inf = this.info(id);
       if (!it || !inf || !inf.group) continue;
       if (!this.canUse(ch, inf, inf.cls ?? it.class, inf.sub ?? it.subClass).ok) continue;
       if ((inf.req || 0) > ch.level + 5) continue;
       const s = score(inf.st, w, inf.group);
-      const slots = SLOTS[inf.group] || [];
-      const worn = slots.map(x => eq[x]).filter(Boolean);
-      const cur = worn.length < slots.length ? 0 : Math.min(...worn.map(x => x.score));
-      const gain = s - cur;
+      const cur = this.replaces(eq, inf.group);
+      const gain = s - cur.score;
       if (gain <= 0.5) continue;
       let rate;
       for (const n of npcIds) { const v = this.pole?.drops.get(Number(id))?.get(Number(n)) ?? this.p.x.drops?.rate(id, n); if (v != null) { rate = v >= 10 ? Math.round(v) : +v.toFixed(1); break; } }
-      out.push({ id, name: it.name, slot: SLOT_NAMES[slots[0]] || inf.group, gain: +gain.toFixed(1), rate });
+      out.push({ id, name: it.name, slot: inf.group === 'twohand' ? 'Two-hand' : SLOT_NAMES[cur.slot] || inf.group, gain: +gain.toFixed(1), rate, note: cur.note });
     }
     return out.sort((a, b) => b.gain - a.gain);
   }
@@ -214,16 +255,8 @@ export class Gear {
     const ahead = opts.ahead ?? 3;
     const eq = this.equipped(ch, w);
     const hasGear = Object.keys(eq).length > 0;
-    const current = g => {
-      const slots = SLOTS[g] || [];
-      const worn = slots.map(s => eq[s]).filter(Boolean);
-      if (g === 'onehand' || g === 'mainhand') { if (eq[16]?.group === 'twohand') return { score: eq[16].score + 0, name: eq[16].name, slot: 16, note: 'replaces your two-hander (pair it with an off-hand)' }; }
-      if (g === 'twohand') { const mh = eq[16], oh = eq[17]; return { score: (mh?.score || 0) + (oh?.score || 0), name: [mh?.name, oh?.name].filter(Boolean).join(' + ') || 'nothing', slot: 16 }; }
-      if (!worn.length) return { score: 0, name: 'nothing', slot: slots[0] };
-      const lowest = worn.length < slots.length ? { score: 0, name: 'nothing', slot: slots.find(s => !eq[s]) } : worn.reduce((a, b) => (a.score <= b.score ? a : b));
-      return { score: lowest.score, name: lowest.name, slot: slots.find(s => eq[s] === lowest) ?? lowest.slot };
-    };
-    const lookup = []; const out = []; let considered = 0;
+    const yours = this.owned(ch, eq, w);
+    const lookup = [...yours.lookup]; const out = []; let considered = 0;
     for (const id of this.db.ids('Item')) {
       const it = this.db.item(id);
       if (!it || (it.class !== 2 && it.class !== 4)) continue;
@@ -242,7 +275,7 @@ export class Gear {
       if ((inf.il || 0) > Math.max(inf.req || 0, req, 1) + 20) continue;
       considered++;
       const s = score(inf.st, w, inf.group);
-      const cur = current(inf.group);
+      const cur = this.replaces(eq, inf.group);
       const gain = s - cur.score;
       if (gain <= 0.5 || (cur.score > 0 && gain / cur.score < 0.04)) continue;
       const how = this.howToGet(ch, id);
@@ -266,6 +299,7 @@ export class Gear {
     return {
       role: `${ROLE_NAMES[r.role]} (${r.why})`, weights: w,
       gearKnown: hasGear ? `${Object.keys(eq).length} equipped items` : 'none: press Sync in game once so Legwork can read your gear',
+      alreadyYours: hasGear && yours.list.length ? yours.list.slice(0, 8) : undefined,
       upgrades: picked.slice(0, opts.limit ?? 15), considered,
       waitingForStats: lookup.length,
       lookup: lookup.slice(0, 400),

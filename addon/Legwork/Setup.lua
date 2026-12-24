@@ -1,10 +1,11 @@
 -- Legwork: the setup. One install brings a whole kit (Polestar, PathLab, Dungeon Maps Navigation,
--- LFG Forever, OneForAll, QuestieDB), so this file answers one question for the player and for their AI
+-- LFG Forever, OneForAll, TacoTip, QuestieDB), so this file answers one question for the player and for their AI
 -- app: who does each job right now? Every job has one owner out of the box:
 --   guide steps and the arrow   Polestar (Legwork's own card and arrow when Polestar is set to Not used)
 --   the route on your map       Polestar (PathLab when Polestar is Not used; PathLab's click keys always work)
 --   maps inside dungeons        Dungeon Maps Navigation
 --   finding a group             LFG Forever
+--   gear score                 TacoTip on tooltips, OneForAll in the character window (the same formula)
 --   flight times, selling greys, repairs, guide quests: whichever addon already does it, else Legwork's
 --   own helper when its switch is on (the ones that act for you start off).
 -- It also applies the changes the player asked their AI app for (the connector's settings tool writes
@@ -42,6 +43,7 @@ function S.Who()
   if loaded("DungeonNav") then add("Maps inside dungeons", "Dungeon Maps Navigation", ns.Dungeon and ns.Dungeon.Hint() or nil)
   else add("Maps inside dungeons", "nobody") end
   add("Find a group", loaded("LFGForever") and "LFG Forever" or "a line in your chat box")
+  add("Gear score", loaded("TacoTip") and "TacoTip" or loaded("OneForAll") and "OneForAll" or "nobody", loaded("TacoTip") and "point at a player" or nil)
   for _, k in ipairs(O and O.KINDS or {}) do
     if k.helper then
       local label = k.label:sub(1, 1):upper() .. k.label:sub(2)
@@ -69,10 +71,10 @@ function S.Snapshot()
   local twice = {}
   if ns.Overlap then for _, e in ipairs(ns.Overlap.List()) do twice[#twice + 1] = ns.Overlap.Line(e) end end
   local addons = {}
-  for _, f in ipairs({ "Polestar", "Pathlab", "DungeonNav", "LFGForever", "OneForAll", "QuestieDB", "Questie", "Auctionator" }) do
+  for _, f in ipairs({ "Polestar", "Pathlab", "DungeonNav", "LFGForever", "OneForAll", "TacoTip", "QuestieDB", "Questie", "Auctionator" }) do
     addons[f] = Set.Uses(f) and C.AddonState(f) or "not used"
   end
-  return { who = who, twice = twice, addons = addons, applied = LegworkDB and LegworkDB.ui and LegworkDB.ui.settingsId or nil }
+  return { who = who, twice = twice, addons = addons, calm = Set.On("calm"), applied = LegworkDB and LegworkDB.ui and LegworkDB.ui.settingsId or nil }
 end
 
 -- ---------- changes asked for through the AI app ----------

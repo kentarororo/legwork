@@ -126,7 +126,7 @@ test('Each release in dist matches the list, and is its author\'s own zip with i
   const m = loadManifest(path.join(here, '..'));
   // The licence file each author ships, and a line from it.
   // PathLab's zip has no licence file: its page says All Rights Reserved, and the list says so.
-  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Pathlab: null,
+  const LICENCE = { DungeonNav: ['LICENSE.txt', /All rights reserved/], LFGForever: ['LICENSE', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Pathlab: null, TacoTip: ['LICENSE', /MIT License/],
     QuestieDB: ['LICENSE.md', /alright with others forking the repository or copying code from it under the GPLv3 terms/],
     OneForAll: ['LICENSE.txt', /GNU GENERAL PUBLIC LICENSE\s+Version 3/], Polestar: ['LICENSE', /GNU General Public License as published by the Free Software\s+Foundation, version 3/] };
   assert.deepEqual(Object.keys(m).sort(), Object.keys(LICENCE).sort(), 'connector/companions.json lists every addon Legwork comes with, each with a licence check here');

@@ -128,6 +128,39 @@ function P.Finished(plan)
   return nil, nxt -- the connector's suggestion: offered, not started
 end
 
+-- Are you at a "near" test's place? By instance (you zoned in), by the place's name (Everlook, Thunder
+-- Bluff), by the same map, or by world yards when the game puts you on another map than the step's: a
+-- town with a map of its own (Thunder Bluff) sits inside its zone's map (Mulgore), and those steps
+-- waited for a click (#5).
+local function plain(s) return ((type(s) == "string" and not (issecretvalue and issecretvalue(s)) and s or ""):lower():gsub("^the ", ""):gsub("[^%w]", "")) end
+function P.Near(t)
+  if t.inst then
+    local a, b = plain(C.InstanceName()), plain(t.inst)
+    if a ~= "" and b ~= "" and (a == b or (#a >= 5 and #b >= 5 and (a:find(b, 1, true) or b:find(a, 1, true)))) then return true end
+  end
+  if t.name then
+    local want = plain(t.name)
+    for _, f in ipairs({ GetSubZoneText or false, GetMinimapZoneText or false, GetRealZoneText or false }) do
+      if f and want ~= "" and plain(f()) == want then return true end
+    end
+  end
+  local m, x, y = C.Position()
+  if not (m and x) then return false end
+  local r = t.r or 0.02
+  if m == t.m then
+    local dx, dy = x - (t.x or 0), y - (t.y or 0)
+    if math.sqrt(dx * dx + dy * dy) <= r then return true end
+  end
+  if m == t.m or C.Unconverted(t) or not (t.m and t.x and t.y) then return false end
+  -- How many yards r is on the step's own map, then the same distance in the world.
+  local c1, x1, y1 = C.WorldPos(t.m, t.x, t.y)
+  local c2, x2, y2 = C.WorldPos(t.m, t.x + (t.x + r <= 1 and r or -r), t.y)
+  local c, px, py = C.PlayerWorld()
+  if not (c1 and c2 and c) or c1 ~= c then return false end
+  local reach = math.max(40, math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2))
+  return math.sqrt((x1 - px) ^ 2 + (y1 - py) ^ 2) <= reach
+end
+
 -- Evaluate one step's completion test against live game state.
 local reps
 -- "Be somewhere" tests: they only count for the step you're on, never for one further down the list.
@@ -186,14 +219,7 @@ function test(t, plan)
     end
     return false
   elseif kind == "continent" then local c = C.PlayerWorld(); return c ~= nil and c == t.c
-  elseif kind == "near" then
-    if t.inst and C.InstanceName() == t.inst then return true end
-    local m, x, y = C.Position()
-    if m and x and m == t.m then
-      local dx, dy = x - (t.x or 0), y - (t.y or 0)
-      return math.sqrt(dx * dx + dy * dy) <= (t.r or 0.02)
-    end
-    return false
+  elseif kind == "near" then return P.Near(t)
   end
   return false -- "manual" and unknown tests wait for a click
 end

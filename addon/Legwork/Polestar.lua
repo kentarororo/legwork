@@ -82,16 +82,16 @@ function B.Valid(g)
   return true
 end
 
--- The step's place, in Polestar's 0-100 coordinates. Questie's and OneForAll's points are on the
--- Classic map frame ("e"); Polestar moves them onto the maps Forever redrew. Points Legwork measured
--- on the live map carry f = "l" and go as they are.
+-- The step's place, in Polestar's 0-100 coordinates. Questie's and OneForAll's Forever points are on the
+-- live maps, also on the four Forever redrew: on all four they match the places in Polestar's own guides.
+-- Sent as Classic points ("e") they were moved a second time and the arrow led to the wrong spot (#5).
+-- Only a point that says it's a Classic one goes as "e".
 -- Forever's new zones (Mount Hyjal and the others) only exist on the live map: there's no Classic frame
 -- to convert from, so their points always go as live ones (#3: Hyjal steps had no arrow).
 B.FOREVER_MAPS = { [2482] = true, [2548] = true, [2652] = true }
 function B.Live(m, f)
-  if f == "l" then return true end
-  if f == "e" then return false end
-  return B.FOREVER_MAPS[m] == true or (num(m) and m >= 2400) or false
+  if B.FOREVER_MAPS[m] or (num(m) and m >= 2400) then return true end
+  return f ~= "e"
 end
 local function place(g, wp)
   if not (type(wp) == "table" and num(wp.m) and num(wp.x) and num(wp.y)) then return g end

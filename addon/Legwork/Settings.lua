@@ -8,6 +8,8 @@ ns.Settings = Set
 
 -- In the order the Settings tab lists them.
 Set.LIST = {
+  { key = "calm", head = "YOUR SCREEN: how much of it Legwork's addons may fill.",
+    label = "Calm screen", help = "Keeps the addons Legwork comes with small: your guide and its arrow, the dungeon tracker, and one Legwork button by the minimap. Polestar goes to its own Lite Mode (guide, arrow, routes, dungeons and attunements stay, its extras rest), PathLab's services panel closes, the other addons' minimap buttons hide, and Dungeon Maps' overlay waits for its key. All of it is still one click away on Home. Each is done once, so what you switch on yourself stays on. Off: every addon shows everything it has. Also /lw calm and /lw full." },
   { key = "selljunk", off = true, head = "QUIET HELPERS: small chores, one chat line each, no windows. Hold Shift to skip one once.",
     label = "Sell grey items at vendors", help = "When you open a vendor, Legwork sells the grey items in your bags and says what you got for them. Only grey items, and only to a vendor: nothing is ever deleted. Hold Shift while you open the vendor to skip it." },
   { key = "repair",   off = true, label = "Repair at vendors",                  help = "When you open a vendor who repairs, Legwork repairs your gear with your own coin (never the guild bank's) and says what it cost. Hold Shift while you open the vendor to skip it." },
@@ -24,12 +26,12 @@ Set.LIST = {
   { key = "journal",  label = "Keep a play log for feedback",       help = "Which steps ticked, were skipped or noted, kept on this computer. Nothing is sent anywhere." },
   { key = "updates",  label = "Tell me when a new Legwork is out",   help = "Once a day the connector asks GitHub for the newest version number and Legwork tells you here when there's a newer one. Nothing about you is sent." },
   { key = "autoupdate", label = "Download updates by itself", help = "When a new Legwork is out, the connector downloads it from GitHub, checks it against its checksum, and runs it the next time your AI app starts; the addon updates after one game restart. If a new version fails to start, the one you had runs again. Off: Legwork only tells you, and you ask your AI app to update." },
-  { key = "companions", label = "Install the addons Legwork comes with", help = "Legwork comes with the addons it works with, each one its author's own release, unchanged: QuestieDB (quest data), OneForAll (hand-checked chains), Polestar (shows your guide), Dungeon Maps Navigation by Stiven_RS (maps of the new dungeons by Santiago Reyes), LFG Forever by Artefius and PathLab by JomDarbert. If you don't have one, the connector puts it in your AddOns folder and Legwork tells you to restart the game once. A copy you installed yourself is never touched, and if you delete one, it stays deleted. Off: nothing but Legwork is installed, and you get QuestieDB, OneForAll and Polestar yourself." },
-  { key = "dungeonmap", label = "Show the dungeon map at my first dungeon", help = "The first time you walk into a dungeon or raid that Dungeon Maps Navigation has a map for, Legwork switches on its overlay map (a see-through map on your screen that follows you) and says the keys in one chat line. It does this once: after that Dungeon Maps remembers how you left it. Needs Dungeon Maps Navigation." },
+  { key = "companions", label = "Install the addons Legwork comes with", help = "Legwork comes with the addons it works with, each one its author's own release, unchanged: QuestieDB (quest data), OneForAll (hand-checked chains), Polestar (shows your guide), Dungeon Maps Navigation by Stiven_RS (maps of the new dungeons by Santiago Reyes), LFG Forever by Artefius, PathLab by JomDarbert and TacoTip by AcidBomb (gear score on tooltips). If you don't have one, the connector puts it in your AddOns folder and Legwork tells you to restart the game once. A copy you installed yourself is never touched, and if you delete one, it stays deleted. Off: nothing but Legwork is installed, and you get QuestieDB, OneForAll and Polestar yourself." },
+  { key = "dungeonmap", calmoff = true, label = "Switch the dungeon overlay on at my first dungeon", help = "The first time you walk into a dungeon or raid that Dungeon Maps Navigation has a map for, Legwork switches on its overlay map (a see-through map on your screen that follows you) and says the keys in one chat line. It does this once: after that Dungeon Maps remembers how you left it. Off (as long as Calm screen is on, unless you switch this on): the line only names the keys, M for the map and Shift+M for the overlay. Needs Dungeon Maps Navigation." },
   { key = "owncard",  label = "Step card and arrow without Polestar", help = "Only when Polestar is set to Not used below: Legwork shows the step you're on in its own small card, with Done, Skip and an arrow to the place. Off: the steps are only listed on the Guides tab." },
   { key = "pathlab",  label = "PathLab draws the way to my step", help = "Only when Polestar is set to Not used below: Legwork hands the place of the step you're on to PathLab, which draws the way there on your map and minimap. How it looks is PathLab's own (/pathlab). Off: PathLab only goes where you send it yourself. When Polestar plays your guide, PathLab follows it by itself and Legwork stays out of it." },
-  { key = "oneroute", label = "One route with Polestar and PathLab", help = "Polestar draws route lines to your guide's step, and PathLab would follow the same guide and draw its own. With this on, Legwork switches PathLab's own option \"Follow guides\" off, once, so the way is drawn once, by Polestar. PathLab still goes where you send it (its click keys, /pathlab), but no longer follows map pins or other guide addons. If you tick \"Follow guides\" in PathLab yourself, Legwork leaves it. Off: Legwork puts that option back. This is the only setting of another addon that Legwork changes." },
-  { key = "floating", label = "Legwork button on screen",           help = "The Legwork boot button on your screen: click opens the Legwork window, right-click syncs, drag it anywhere. It glows when a new Legwork is out." },
+  { key = "oneroute", label = "One route with Polestar and PathLab", help = "Polestar draws route lines to your guide's step, and PathLab would follow the same guide and draw its own. With this on, Legwork switches PathLab's own option \"Follow guides\" off, once, so the way is drawn once, by Polestar. PathLab still goes where you send it (its click keys, /pathlab), but no longer follows map pins or other guide addons. If you tick \"Follow guides\" in PathLab yourself, Legwork leaves it. Off: Legwork puts that option back." },
+  { key = "floating", calmoff = true, label = "Legwork button on screen", help = "The Legwork boot button on your screen (off as long as Calm screen is on, unless you switch it on or have dragged it somewhere): click opens the Legwork window, right-click syncs, drag it anywhere. It glows when a new Legwork is out." },
   { key = "gamemenu", label = "Legwork button in the Escape menu",  help = "A big Legwork button on top of the game menu you get with Escape. Click it to open the Legwork window." },
   { key = "minimap",  label = "Minimap button",                     help = "Left-click opens the Legwork window, right-click syncs. Drag it around the minimap." },
 }
@@ -44,10 +46,16 @@ local function db()
   return LegworkDB.settings
 end
 
-local OFF = {}
-for _, e in ipairs(Set.LIST) do if e.off then OFF[e.key] = true end end
+-- off = true starts off. calmoff = true starts off while the Calm screen switch is on (the boot button a
+-- player has already dragged somewhere stays: they put it there).
+local OFF, CALMOFF = {}, {}
+for _, e in ipairs(Set.LIST) do OFF[e.key] = e.off; CALMOFF[e.key] = e.calmoff end
 function Set.On(key)
   local v = db()[key]
+  if v == nil and CALMOFF[key] then
+    if key == "floating" and LegworkDB.ui and LegworkDB.ui.fbPoint then return true end
+    return not Set.On("calm")
+  end
   if v == nil then return not OFF[key] end
   return v ~= false
 end

@@ -103,6 +103,7 @@ function putReport(s, key, kind, rep, lookup) {
   }
   writeInbox(s.p, inbox);
 }
+const WEAPON_SKILL = /^(Defense|Unarmed|Dual Wield|.*(Swords|Maces|Axes|Daggers|Staves|Polearms|Bows|Guns|Crossbows|Wands|Thrown|Fist Weapons))$/;
 const short = (t, n = 90) => (t && t.length > n ? t.slice(0, n - 1) + '…' : t);
 const ok = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 1) }] });
 const fail = e => ({ isError: true, content: [{ type: 'text', text: String(e?.message || e) }] });
@@ -151,8 +152,9 @@ server.registerTool('get_character', {
     zone: [ch.zone, ch.subzone].filter(Boolean).join(' / '), hearth: ch.hearth,
     gold: +(ch.money / 10000).toFixed(2), snapshot: ago(ch.time),
     questsCompleted: ch.completed.size,
-    questLog: [...ch.log.values()].map(q => ({ id: q.id, name: q.title, level: q.level, ready: q.complete || undefined })),
-    professions: ch.skills.filter(s => s.max >= 75 || /smith|tailor|leather|alchem|enchant|engineer|herb|mining|skinning|cooking|fishing|first aid/i.test(s.name)).map(s => `${s.name} ${s.rank}/${s.max}`),
+    questLog: [...ch.log.values()].map(q => ({ id: q.id, name: q.title, level: q.level || ctx().db.quest(q.id)?.questLevel || undefined, ready: q.complete || undefined })),
+    weaponSkills: ch.skills.some(s => WEAPON_SKILL.test(s.name)) ? ch.skills.filter(s => WEAPON_SKILL.test(s.name)).map(s => `${s.name} ${s.rank}/${s.max}`) : undefined,
+    professions: ch.skills.filter(s => (s.max >= 75 && !WEAPON_SKILL.test(s.name)) || /smith|tailor|leather|alchem|enchant|engineer|herb|mining|skinning|cooking|fishing|first aid/i.test(s.name)).map(s => `${s.name} ${s.rank}/${s.max}`),
     bagItems: ch.bags.size, bankKnown: ch.bankTime ? `bank seen ${ago(ch.bankTime)}` : 'bank not seen yet (open it once in game)',
     otherCharacters: ch.others.filter(k => k !== ch.key),
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
@@ -229,7 +231,7 @@ function resolve(goal, kind, ch) {
   const num = /^\d+$/.test(goal) ? Number(goal) : null;
   if (kind === 'turn_ins' || (kind === 'auto' && TURN_INS.test(goal))) return planner.turnIns(ch);
   if (kind === 'what_next') return planner.whatNext(ch);
-  if (kind === 'dungeon' || (kind === 'auto' && !num && zones.findDungeon(goal.replace(/ prep$/i, '')).some(d => d.name.toLowerCase() === goal.toLowerCase().replace(/ prep$/, '')))) return planner.dungeonBrief(goal.replace(/ prep$/i, ''), ch);
+  if (kind === 'dungeon' || (kind === 'auto' && !num && zones.findDungeon(goal.replace(/ prep$/i, '')).some(d => d.wing || d.name.toLowerCase() === goal.toLowerCase().replace(/ prep$/, '')))) return planner.dungeonBrief(goal.replace(/ prep$/i, ''), ch);
   if (kind === 'item' || (kind === 'auto' && num && !db.quest(num) && db.item(num))) return planner.resolveItem(num ?? db.search('Item', goal, 1)[0]?.id, ch);
   if (num) return planner.resolveQuest(num, ch);
   const qs = db.search('Quest', goal, 5); const its = db.search('Item', goal, 5);
@@ -345,7 +347,7 @@ server.registerTool('item_sources', {
 const ROLES = ['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster'];
 server.registerTool('gear_upgrades', {
   title: 'Gear upgrades',
-  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. Returns a draft_id to save the upgrades as a plan (it plays in Polestar). For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
+  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Better pieces they already own (bags or bank) come first, as alreadyYours. Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. Returns a draft_id to save the upgrades as a plan (it plays in Polestar). For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
   inputSchema: {
     role: z.enum(ROLES).optional().describe('Leave out to use the role set in the Legwork window, else class and talents'),
     ahead: z.number().optional().describe('Include items up to this many levels above the character (default 3)'),
@@ -357,7 +359,9 @@ server.registerTool('gear_upgrades', {
   const ch = loadCharacter(s.game, character);
   const g = gearFor(s, ch);
   const r = g.upgrades(ch, { role: role && role !== 'auto' ? role : undefined, ahead, noDungeons: solo, limit: Math.min(limit || 15, 25) });
-  const rows = r.upgrades.map(u => ({ a: u.slot, b: u.name, c: short(`${u.gainPct != null ? `+${u.gainPct}%` : 'empty slot'}: ${u.how}${u.later ? ` (${u.later})` : ''}`), id: u.id }));
+  // First what they already own: it costs one click (#5).
+  const yours = (r.alreadyYours || []).slice(0, 4).map(u => ({ a: u.slot, b: u.name, c: short(`${u.where[0].toUpperCase()}${u.where.slice(1)}: try it on${u.gainPct != null ? ` (+${u.gainPct}%)` : ''}${u.note ? `, ${u.note}` : ''}`), id: u.id }));
+  const rows = yours.concat(r.upgrades.map(u => ({ a: u.slot, b: u.name, c: short(`${u.gainPct != null ? `+${u.gainPct}%` : 'empty slot'}: ${u.how}${u.later ? ` (${u.later})` : ''}`), id: u.id })));
   putReport(s, ch.key, 'gear', { title: 'Gear upgrades', sub: r.gearKnown, rows }, r.lookup.length ? r.lookup : undefined);
   const steps = r.upgrades.slice(0, 10).map(u => {
     const loc = u.src?.loc;
@@ -372,6 +376,7 @@ server.registerTool('gear_upgrades', {
   const draft = steps.length ? keepDraft({ goal: 'Gear upgrades', steps }, ch, { goal: 'gear upgrades', kind: 'gear' }) : undefined;
   return {
     character: `${ch.key}, level ${ch.level}`, role: r.role, gearKnown: r.gearKnown,
+    alreadyYours: r.alreadyYours, alreadyYoursNote: r.alreadyYours ? 'Better by these weights and already in their bags or bank: tell the player about these first. The weights are rough, so say "try it on", not "this is better".' : undefined,
     upgrades: r.upgrades.map(({ src, ...u }) => u),
     statsFrom: pole(s) ? `the game's item cache and Polestar (${pole(s).size} items)` : "the game's item cache (Polestar not installed)",
     waitingForStats: r.waitingForStats ? `${r.waitingForStats} possible items have no stats yet: they were sent to the game to look up. After the next Sync, ask again for a fuller list.` : undefined,
@@ -434,7 +439,7 @@ server.registerTool('gold_plan', {
 server.registerTool('dungeon_brief', {
   title: 'Dungeon brief and route',
   description: "Everything for a dungeon run from this character's state: level fit, the quests to pick up first (and their chains), the route inside as boss order with the quest objectives slotted in before the boss that needs them, the drops from each boss that are upgrades for this character, hand-ins after, and tips. Inside a dungeon each boss ticks off when it dies. Also shows in the in-game Legwork window (Dungeon tab). Returns a draft_id to save it as a plan.",
-  inputSchema: { dungeon: z.string(), character: z.string().optional() },
+  inputSchema: { dungeon: z.string().describe('A dungeon, with its wing or side when the group runs only that part: "Stratholme undead", "SM library", "Dire Maul north"'), character: z.string().optional() },
 }, wrap(({ dungeon, character }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
@@ -443,7 +448,8 @@ server.registerTool('dungeon_brief', {
   if (r.levelFit) rows.push({ a: 'Level', b: r.levels || '', c: short(r.levelFit) });
   (r.bossOrder || []).forEach((b, i) => {
     const loot = (r.lootForYou || []).filter(l => l.boss === b).slice(0, 2).map(l => l.name).join(', ');
-    rows.push({ a: `Boss ${i + 1}`, b, c: loot ? short(`For you: ${loot}`) : '' });
+    const wing = r.wings && Object.keys(r.wings).find(w => r.wings[w].includes(b));
+    rows.push({ a: `Boss ${i + 1}`, b, c: short([wing && `${wing} side`, loot && `for you: ${loot}`].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase())) });
   });
   for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : ({ ready: 'ready to hand in', in_log: 'in your log', todo: 'pick up first' }[q.status] || '') });
   putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
@@ -453,7 +459,7 @@ server.registerTool('dungeon_brief', {
 
 server.registerTool('combat_review', {
   title: 'Review my rotation',
-  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Role-aware: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and enemies hitting others for tanks; idle time split into waiting for energy/rage/mana versus idle with enough. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
+  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability (summoned creatures and the pet each on their own), misses and glancing blows, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Role-aware: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and enemies hitting others for tanks; idle time split into waiting for energy/rage/mana versus idle with enough. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
   inputSchema: { fight: z.union([z.string(), z.number()]).optional().describe('"last" (default), a number from the fights list, or a boss or mob name'), character: z.string().optional() },
 }, wrap(({ fight, character }) => {
   const s = ctx();
@@ -464,9 +470,10 @@ server.registerTool('combat_review', {
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
-// Which map frame a point is on. Questie's and OneForAll's points are on the Classic map ("e"); Forever's
-// new zones (Mount Hyjal 2482, 2548, 2652 and any later ones) only exist on the live map, so their points
-// are live ("l") whatever the caller said. Polestar finds no Classic frame for them and drew no arrow (#3).
+// Which map frame a point is on. Questie's and OneForAll's Forever points are on the live maps, so no mark
+// means live; "e" is a Classic point (from a Classic guide or web page). Forever's new zones (Mount Hyjal
+// 2482, 2548, 2652 and any later ones) have no Classic map: their points are live whatever the caller
+// said, because Polestar finds no Classic frame for them and drew no arrow (#3).
 const FOREVER_MAPS = new Set([2482, 2548, 2652]);
 function frameOf(m, f) {
   if (FOREVER_MAPS.has(m) || m >= 2400) return 'l';
@@ -813,7 +820,7 @@ server.registerTool('research_brief', {
     knows.reputations = (reps.length ? reps : (ch.reps || []).slice(0, 12)).map(r => `${r.name}: ${standingName(r.value)} (${r.value})`);
     if (!(ch.reps || []).length) knows.reputations = ['The snapshot has no reputations yet: ask the player to press Sync.'];
   }
-  if (k === 'profession') knows.professions = (ch.skills || []).map(x => `${x.name}: ${x.rank || 0}${x.max ? ` of ${x.max}` : ''}`).slice(0, 14);
+  if (k === 'profession') knows.professions = (ch.skills || []).filter(x => !WEAPON_SKILL.test(x.name || '')).map(x => `${x.name}: ${x.rank || 0}${x.max ? ` of ${x.max}` : ''}`).slice(0, 14);
   const id = `brief-${slug(goal).slice(0, 24)}-${++s.n}`;
   s.briefs.set(id, { goal, kind: k, character: ch.key, guide: g ? g.title : null, time: Date.now() });
   if (s.briefs.size > 40) s.briefs.delete(s.briefs.keys().next().value);
@@ -824,7 +831,7 @@ server.registerTool('research_brief', {
       is: `${ch.key}, level ${ch.level} ${ch.race || ''} ${ch.classFile ? ch.classFile.toLowerCase() : ''}, ${ch.faction || 'faction unknown'}`.replace(/ {2,}/g, ' '),
       role: ch.role, gold: Math.floor((ch.money || 0) / 10000), hearthstone: ch.hearth || undefined,
       flightPoints: ch.taxiIds.length || ch.taxi.length || 0, questsDone: ch.completed.size, questLog: ch.log.size,
-      professions: k === 'profession' ? undefined : (ch.skills || []).filter(x => x.max && x.max >= 75 && !/^(Defense|Unarmed|.*(Swords|Maces|Axes|Daggers|Staves|Polearms|Bows|Guns|Crossbows|Wands|Thrown|Fist Weapons))$/.test(x.name || '')).map(x => `${x.name} ${x.rank || 0}`).slice(0, 6),
+      professions: k === 'profession' ? undefined : (ch.skills || []).filter(x => x.max && x.max >= 75 && !WEAPON_SKILL.test(x.name || '')).map(x => `${x.name} ${x.rank || 0}`).slice(0, 6),
     },
     legworkKnows: Object.keys(knows).length ? knows : 'Nothing in Legwork\'s own data matches these words. Try find with the names of the quests or items involved.',
     answerFirst: questions(k),
@@ -1298,7 +1305,7 @@ function switchList() {
   for (const part of (from < 0 ? '' : src.slice(from, to)).split(/\n\s*\{\s*(?=key = ")/).slice(1)) {
     const key = /^key = "(\w+)"/.exec(part); if (!key) continue;
     const label = /\blabel = "((?:[^"\\]|\\.)*)"/.exec(part); const help = /\bhelp = "((?:[^"\\]|\\.)*)"/.exec(part);
-    out.push({ key: key[1], label: un(label?.[1]) || key[1], offByDefault: /\boff = true\b/.test(part), help: un(help?.[1]) });
+    out.push({ key: key[1], label: un(label?.[1]) || key[1], offByDefault: /\boff = true\b/.test(part), calmOff: /\bcalmoff = true\b/.test(part), help: un(help?.[1]) });
   }
   return out;
 }
@@ -1306,13 +1313,14 @@ const KIT_DOES = {
   Polestar: 'shows your guide: the steps, the arrow, the map pins and the route line',
   Pathlab: 'finds the way to any spot you click; draws the way to your step when Polestar is not used',
   DungeonNav: 'maps inside dungeons, with bosses and loot: the map key opens the map, Shift+M its see-through overlay',
+  TacoTip: 'gear score and item level in tooltips when you point at a player; Legwork starts it with the rest of its extras off',
   LFGForever: 'finds groups; the Find a group button on a dungeon step opens it',
   OneForAll: 'hand-checked chains for attunements, keys and class quests (Guide me builds from them), and its own in-game windows, such as the Dungeon tracker that opens inside a dungeon with the bosses and the dungeon\'s quests',
   QuestieDB: 'quest, NPC and drop data for every plan (data only; it shows nothing in game)',
 };
 server.registerTool('settings', {
   title: 'See or change Legwork\'s setup',
-  description: 'How Legwork is set up for this player, and the way to change it when they ask ("stop selling my greys", "I don\'t want Polestar", "hide the minimap button", "repair for me", "I tank"). With no arguments: every switch with its state, the addons Legwork comes with and whether each is used, and who does each job in game right now (guide steps, arrow, route, dungeon maps, groups, flight times, selling, repairs). Pass set, use or role to change things. A change takes effect the next time the player presses Sync, and the game says what changed. Change only what the player asked for, and tell them what you changed.',
+  description: 'How Legwork is set up for this player, and the way to change it when they ask ("stop selling my greys", "I don\'t want Polestar", "hide the minimap button", "too much on my screen", "repair for me", "I tank"). With no arguments: every switch with its state, the addons Legwork comes with and whether each is used, and who does each job in game right now (guide steps, arrow, route, dungeon maps, groups, flight times, selling, repairs). Pass set, use or role to change things. A change takes effect the next time the player presses Sync, and the game says what changed. Change only what the player asked for, and tell them what you changed.',
   inputSchema: {
     character: z.string().optional(),
     set: z.record(z.boolean()).optional().describe('Switches to turn on (true) or off (false), by key: { "selljunk": true, "minimap": false }. Keys come from this tool\'s own list.'),
@@ -1355,10 +1363,12 @@ server.registerTool('settings', {
     appendLog(s.p, { e: 'settings', set: Object.keys(set || {}), use: Object.keys(use || {}), role });
   }
   const want = inbox.settings && inbox.settings.id !== applied ? inbox.settings : null;
-  const state = e => {
-    const v = want?.set && e.key in want.set ? want.set[e.key] : cur[e.key];
-    return v === undefined ? !e.offByDefault : v !== false;
-  };
+  const chosen = k => (want?.set && k in want.set ? want.set[k] : cur[k]);
+  // The calm screen (on unless the player chose the full one) starts a few more switches off; the round
+  // button stays for a player who has placed it (Set.On in Settings.lua says the same).
+  const calm = chosen('calm') !== false;
+  const startsOff = e => e.offByDefault || (calm && e.calmOff && !(e.key === 'floating' && saved.ui?.fbPoint));
+  const state = e => { const v = chosen(e.key); return v === undefined ? !startsOff(e) : v !== false; };
   const un = unused(s);
   const setup = ch && saved.chars?.[ch.key]?.setup;
   const arr = v => (Array.isArray(v) ? v : Object.values(v || {}));
@@ -1371,8 +1381,9 @@ server.registerTool('settings', {
     doneTwice: setup && arr(setup.twice).length ? arr(setup.twice) : undefined,
     addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
     alsoNotUsed: [...un].filter(f => !folders.has(f)),
+    screen: calm ? 'calm: few windows and buttons (Polestar in Lite Mode, dungeon overlay and extra buttons tucked away). Switch calm off, or /lw full in game, shows everything.' : 'full: every addon shows all it has. Switch calm on, or /lw calm in game, for a quieter screen.',
     gearRole: want?.role || cur.roles?.[ch?.key] || 'auto',
-    switches: list.map(e => ({ key: e.key, label: e.label, on: state(e), default: e.offByDefault ? 'off' : 'on', what: short(e.help, 200) })),
+    switches: list.map(e => ({ key: e.key, label: e.label, on: state(e), default: startsOff(e) ? 'off' : 'on', what: short(e.help, 200) })),
     rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where (for example /pathlab, /polestar).',
   };
 }));
@@ -1418,7 +1429,9 @@ server.registerTool('doctor', {
     r.itemStats = pl ? `Polestar item data: ${pl.size} items` : 'from the game only (items are looked up after each Sync)';
     const lw = readLegworkDB(s.game);
     r.snapshots = lw ? Object.fromEntries(Object.entries(lw.db.chars || {}).map(([k, c]) => [k, `level ${c.level}, ${ago(c.time)}, addon ${c.addonVersion || 'before 0.3.0'}`])) : 'none yet: log in and press Sync once';
-    const synced = lw ? Object.values(lw.db.chars || {}).map(c => c.addonVersion).filter(Boolean) : [];
+    // Only the character played last says which addon runs now: an alt keeps the version it was last played with (#5).
+    const played = lw ? (lw.db.chars || {})[lw.db.lastChar] || Object.values(lw.db.chars || {}).sort((a, b) => (b.time || 0) - (a.time || 0))[0] : null;
+    const synced = played?.addonVersion ? [played.addonVersion] : [];
     const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last sync came from addon ${v}`))].filter(Boolean);
     const up = await updateCheck(s);
     r.updates = up.off ? 'update check switched off' : up.error ? up.error : up.text || 'not checked yet';

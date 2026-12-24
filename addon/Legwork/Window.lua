@@ -310,6 +310,9 @@ Win.ADDONS = {
   { name = "PathLab", folder = "Pathlab", slash = "/pathlab", need = "Included", bundled = true,
     without = "Legwork won't install or update it, and hands it no steps",
     what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. Polestar draws your guide's way, so PathLab leaves that alone unless you say otherwise on the Sets tab; without Polestar, Legwork hands it each step's place" },
+  { name = "TacoTip", folder = "TacoTip", slash = "/tacotip", need = "Included", bundled = true,
+    without = "Legwork won't install or update it",
+    what = "TacoTip by AcidBomb, after kebabstorm's: gear score, item level and talents when you point at a player" },
   { name = "Auctionator", folder = "Auctionator", slash = "/auctionator", need = "Optional", what = "Your prices for gold plans" },
   { name = "RestedXP Guides", folder = "RXPGuides", slash = "/rxp", need = "Optional", what = "Real flight times" },
   { name = "BigWigs", folder = "BigWigs", slash = "/bw", need = "Fights", what = "Boss warnings in dungeons" },
@@ -338,6 +341,7 @@ local FALLBACK_ICON = {
   RXPGuides = "Interface\\Icons\\Ability_Rogue_Sprint", BigWigs = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
   ["DBM-Core"] = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", DungeonNav = "Interface\\Icons\\INV_Misc_Map_01",
   LFGForever = "Interface\\Icons\\INV_Misc_GroupLooking", Pathlab = "Interface\\Icons\\Ability_Tracking",
+  TacoTip = "Interface\\Icons\\INV_Misc_Food_09",
 }
 local DOT = { loaded = "Interface\\COMMON\\Indicator-Green", installed = "Interface\\COMMON\\Indicator-Yellow",
   missing = "Interface\\COMMON\\Indicator-Red" }
@@ -672,6 +676,12 @@ function DRAW.sets()
         tip = { "Pause other dungeon maps", { "Switches off " .. table.concat(names, ", ") .. " for this character, so Dungeon Maps is the only map inside a dungeon. Nothing is deleted: Resume here switches them back on.", 1, 1, 1 } } }
     end
   end
+  -- OneForAll puts the most on screen, and Legwork only reads its files: it can sleep in game.
+  if C.AddonState("OneForAll") == "loaded" and S.IsOn("OneForAll") and Set.Uses("OneForAll") then
+    list[#list + 1] = { wide = true, overlap = "ofa", b = "OneForAll's extras (loot feed, dungeon tracker, tooltips): too much?", c = "|cffffd14dSwitch off|r",
+      onClick = function() S.Pause("OneForAll"); reload("switching OneForAll off in game: one loading screen.") end,
+      tip = { "OneForAll in game", { "Legwork builds guides from OneForAll's files, which works with the addon switched off. Click to switch it off for this character: its loot feed, dungeon tracker, map icons and tooltips go. To keep some of them, open OneForAll (/ofa) and pick under Quality of Life instead. Nothing is deleted: Resume on this tab switches it back on.", 1, 1, 1 } } }
+  end
   -- Jobs two or more addons do at once: one line each, with a click to pause an extra one.
   for _, e in ipairs(ns.Overlap and ns.Overlap.List() or {}) do
     local extra = ns.Overlap.Extra(e)
@@ -949,6 +959,7 @@ Set.OnChange = function(key)
   if key == "minimap" then Win.UpdateMinimap() end
   if key == "gamemenu" then Win.UpdateGameMenu() end
   if key == "floating" then Win.UpdateFloating() end
+  if key == "calm" and ns.Screen then ns.Screen.Sync() end
   if key == "owncard" then UI.Refresh() end
   -- Polestar used or not, or the one-route switch: PathLab's "Follow guides" follows (Route.lua).
   if (key == "oneroute" or key == "unlinked") and ns.Route then ns.Route.Sync() end

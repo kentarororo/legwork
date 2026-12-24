@@ -142,7 +142,7 @@ export async function runSetup(argv, appDir) {
   const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '' });
   process.stdout.write(r.lines.join('\n') + '\n');
   // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
-  // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab).
+  // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab, TacoTip).
   if (r.game) {
     const manifest = loadManifest(appDir);
     if (Object.keys(manifest).length) process.stdout.write('Addons Legwork comes with: checking (about 250 MB on a first install)...\n');

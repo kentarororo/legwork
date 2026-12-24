@@ -28,7 +28,8 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   (LICENSE, LICENSE-NODES.txt and the LICENSE-DATA.txt files inside the zip). The zip is 78 MB, so it is kept as two
   byte ranges of the same file (`dist/companions/Polestar-0.5.1.zip.part1` and `.part2`): joined in order they are the
   authors' zip again, and the checksum is checked on the whole. Legwork hands guides to Polestar through its public
-  API and never changes its settings.
+  API and never writes its settings; on a calm screen it asks for Polestar's own Lite Mode with `/polestar lite`, as the
+  player could.
 - Dungeon Maps Navigation 2.9.7 (addon folder `DungeonNav`) by Stiven_RS, https://www.curseforge.com/wow/addons/dungeon-maps-navigation.
   All rights reserved by its author (see the LICENSE.txt inside the zip). `dist/companions/DungeonNav-2.9.7.zip` is the
   author's own release, byte for byte (SHA-256 in `connector/companions.json`), included with the authors' permission so
@@ -36,7 +37,8 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   the new dungeons are by Santiago Reyes (Atlas de Azeroth Forever), loot data comes from Wowhead, translations are by
   LuChuJiu, zeachiean, mecazod and Zhang Chen, and game art is Blizzard's. Legwork's GPL-3.0 licence does not apply to
   it, none of its code or art is used in Legwork's own files, and Legwork only opens it through its `/dnav` command and
-  addon-menu entry (at the player's first dungeon it types `/dnav overlay` for them, once, to show the overlay map). Don't reuse the zip from here: ask its author.
+  addon-menu entry (`/dnav overlay`, once, for a player who switches the first-dungeon overlay on; and once to put away
+  the overlay Legwork 0.24.1 had switched on). Don't reuse the zip from here: ask its author.
 - LFG Forever 4.0.0 (addon folder `LFGForever`) by Artefius, https://www.curseforge.com/wow/addons/lfg-forever.
   GPL-3.0 (the LICENSE inside the zip; its source is the Lua in the same zip). `dist/companions/LFGForever-4.0.0.zip`
   is the author's own release, byte for byte (SHA-256 in `connector/companions.json`), included with the author's
@@ -52,7 +54,14 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   hands it a place to go through its public API (`PathlabAPI.SetGoal` and `ClearGoal`), and reads the options the
   player set in it. It sets one of them: while Polestar plays the player's guide, Legwork switches PathLab's
   "Follow guides" off, once and only if the player never set it, so the way to a step is drawn once; the player can
-  turn this off in Legwork's Settings. Don't reuse the zip from here: ask its author.
+  turn this off in Legwork's Settings. On a calm screen it closes PathLab's services panel with `/pathlab services`.
+  Don't reuse the zip from here: ask its author.
+- TacoTip 1.3.3 (addon folder `TacoTip`) by AcidBomb, based on kebabstorm's TacoTip,
+  https://www.curseforge.com/wow/addons/tacotip-gearscore. MIT (the LICENSE inside the zip, with the notices of the
+  libraries and fonts it carries next to them). `dist/companions/TacoTip-1.3.3.zip` is the author's own release, byte
+  for byte (SHA-256 in `connector/companions.json`). None of its code is used in Legwork's own files. For a player who
+  has never run TacoTip, Legwork gives it starting settings (`TacoTipConfig`): gear score, item level and talents on,
+  its portrait, bars, pop-ups and sounds off. Saved TacoTip settings are never touched.
 
 No code from Polestar, RestedXP, OneForAll, Questie or QuestieDB is in Legwork's own files. Where Legwork follows a
 pattern from Polestar, it is written in Legwork's own code. RestedXP's guides and data are never shipped.
@@ -65,5 +74,5 @@ pattern from Polestar, it is written in Legwork's own code. RestedXP's guides an
 - Auctionator: your own price scans, if installed. Never shipped.
 
 Legwork is not made by or endorsed by the authors of QuestieDB, Questie, OneForAll, Polestar, RestedXP or
-Auctionator. Dungeon Maps Navigation, LFG Forever and PathLab are made by their own authors, who allowed Legwork to
+Auctionator, TacoTip's included. Dungeon Maps Navigation, LFG Forever and PathLab are made by their own authors, who allowed Legwork to
 carry them.

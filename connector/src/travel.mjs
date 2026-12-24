@@ -111,14 +111,15 @@ export function bestWay(from, to, ctx) {
 
 const mins = s => (s < 90 ? 'about a minute' : `about ${Math.round(s / 60)} min`);
 
-function nodeStep(node, world, kind) {
+// live: the point was measured in game (flight map, hearth), so it's on the maps as Forever draws them.
+function nodeStep(node, world, kind, live) {
   const z = toZone(node, world);
   if (!z) return {};
   // ~60 yards around the flight point, in that map's units.
   const r = +Math.max(0.01, Math.min(0.06, 60 / (z.span || 1000))).toFixed(3);
   return kind === 'wp'
-    ? { wp: { m: z.m, x: z.x, y: z.y, title: `${node.n.split(',')[0]} flight master` } }
-    : { done: { t: 'near', m: z.m, x: z.x, y: z.y, r } };
+    ? { wp: { m: z.m, x: z.x, y: z.y, title: `${node.n.split(',')[0]} flight master`, ...(live ? { f: 'l' } : {}) } }
+    : { done: { t: 'near', m: z.m, x: z.x, y: z.y, r, name: node.n.split(',')[0].trim(), ...(live ? { f: 'l' } : {}) } };
 }
 
 // The nearest flight master the player knows (else any on their side) to a map position, for a
@@ -130,7 +131,7 @@ export function nearestFlightPoint(ch, fromWp, fallback = []) {
   if (!from) return null;
   let best = null, bd = Infinity;
   for (const n of knownNodes(ch, fallback)) { const d = dist(from, n); if (d < bd) { bd = d; best = n; } }
-  return best ? nodeStep(best, world, 'wp').wp || null : null;
+  return best ? nodeStep(best, world, 'wp', knownNodes(ch, []).length > 0).wp || null : null;
 }
 
 // Insert travel steps (fly / hearth / cross) into a finished, ordered step list, in place.
@@ -140,8 +141,10 @@ export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {
   if (!world || !ch) return { added: 0, mode: 'none' };
   const recorded = knownNodes(ch, []);
   const nodes = recorded.length ? recorded : fallbackNodes;
+  const live = recorded.length > 0;
   const speed = groundSpeed(ch);
   const learned = ch.flightTimes || {};
+  const hearthLive = ch.hearthPos?.wx != null || live;
   let hearthPos = ch.hearthPos?.wx != null ? { c: Number(ch.hearthPos.c), x: Number(ch.hearthPos.wx), y: Number(ch.hearthPos.wy) } : null;
   if (!hearthPos && ch.hearth) {
     const h = String(ch.hearth).toLowerCase();
@@ -170,7 +173,7 @@ export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {
         const hz = toZone(hearthPos, world);
         ins.push({ kind: 'travel', mode: 'hearth', id: `hs-${i}`, leg, text: `Use your Hearthstone${hearthName ? ` (${hearthName})` : ''}`,
           why: `Quickest way: ${mins(way.t)} instead of ${Number.isFinite(way.ground) ? mins(way.ground) + ' over land' : 'a long trip'}.`,
-          done: hz ? { t: 'near', m: hz.m, x: hz.x, y: hz.y, r: 0.06 } : { t: 'manual' } });
+          done: hz ? { t: 'near', m: hz.m, x: hz.x, y: hz.y, r: 0.06, ...(hearthName ? { name: hearthName } : {}), ...(hearthLive ? { f: 'l' } : {}) } : { t: 'manual' } });
         if (hearth) hearth.readyIn = clock + HEARTH_COOLDOWN;
       }
       if (way.src) {
@@ -178,7 +181,7 @@ export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {
         ins.push({ kind: 'travel', mode: 'fly', id: `fly-${way.src.id}-${way.dst.id}-${i}`, leg,
           text: `Fly from ${way.src.n} to ${way.dst.n}`,
           why: `${cap(flight)}, ${mins(way.t)} door to door instead of ${Number.isFinite(way.ground) ? mins(way.ground) + ' over land' : 'a long trip'}.`,
-          ...nodeStep(way.src, world, 'wp'), ...nodeStep(way.dst, world, 'done') });
+          ...nodeStep(way.src, world, 'wp', live), ...nodeStep(way.dst, world, 'done', live) });
         if (!ins[ins.length - 1].done) ins[ins.length - 1].done = { t: 'manual' };
       }
     }

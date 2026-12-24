@@ -161,6 +161,47 @@ test('Energy: idle while waiting for energy is split from idle with enough', () 
   assert.ok(diff.some(x => /idle with enough energy 0% -> /.test(x)));
 });
 
+// Forever's own layout: a 19-field block and the player's name with more after it (#4). All made up.
+const f19 = (guid, type, power, max, cost) => `${guid},0000000000000000,100,100,0,0,0,0,0,0,${type},${power},${max},${cost},-9213.11,144.31,37,1.7189,60`;
+const long = `${ME},"Hunter-Realm-PvP-US",0x511,0x0`;
+const HAWK = 'Creature-0-1-1-1-9999-0009';
+
+test('Forever logs: 19-field blocks, and names with more after them (#4)', () => {
+  const ctx = {};
+  const d = parseLine(`${ts(0)}  SPELL_DAMAGE,${long},${boss},2973,"Raptor Strike",0x1,${f19(BOSS, 0, 0, 0, 0)},321,340,0,1,0,0,0,1,nil,nil`, 2026, ctx);
+  assert.deepEqual([d.amount, d.crit, ctx.block], [321, true, 19]);
+  const c = parseLine(`${ts(0)}  SPELL_CAST_SUCCESS,${long},${boss},2973,"Raptor Strike",0x1,${f19(ME, 0, 900, 1000, 100)}`, 2026, {});
+  assert.deepEqual([c.info.powerType, c.info.power, c.info.maxPower, c.info.cost], [0, 900, 1000, 100]);
+  const h = parseLine(`${ts(0)}  SPELL_HEAL,${long},${long},136,"Mend Pet",0x8,${f19(ME, 0, 900, 1000, 0)},500,480,200,0,1`, 2026, {});
+  assert.deepEqual([h.amount, h.overheal, h.crit], [500, 200, true]);
+  const g = parseLine(`${ts(0)}  SWING_DAMAGE,${long},${boss},${f19(ME, 0, 0, 0, 0)},11,40,-1,1,0,0,0,nil,1,nil`, 2026, {});
+  assert.deepEqual([g.amount, g.glancing, g.crit], [11, true, false]);
+
+  const L = [];
+  let mana = 2000;
+  for (let s = 0; s < 40; s += 4) {
+    mana -= 40;
+    L.push(`${ts(s)}  SPELL_CAST_SUCCESS,${long},${boss},2973,"Raptor Strike",0x1,${f19(ME, 0, mana, 2000, 100)}`);
+    L.push(`${ts(s + 0.1)}  SPELL_DAMAGE,${long},${boss},2973,"Raptor Strike",0x1,${f19(BOSS, 0, 0, 0, 0)},300,300,-1,1,0,0,0,nil,nil,nil`);
+    L.push(`${ts(s + 0.5)}  SWING_DAMAGE,${long},${boss},${f19(ME, 0, 0, 0, 0)},11,40,-1,1,0,0,0,nil,1,nil`);
+    L.push(`${ts(s + 0.7)}  SWING_DAMAGE,${PET},"Wolf",0x1111,0x0,${boss},${f19(PET, 0, 0, 0, 0)},50,55,-1,1,0,0,0,nil,nil,nil`);
+    L.push(`${ts(s + 0.9)}  SWING_DAMAGE,${HAWK},"Swift Hawk",0x2111,0x0,${boss},${f19(HAWK, 0, 0, 0, 0)},39,39,-1,1,0,0,0,nil,nil,nil`);
+  }
+  // A kick used every 8 s at first, then forgotten.
+  for (const s of [1, 9, 17]) L.push(`${ts(s)}  SPELL_CAST_SUCCESS,${long},${boss},9001,"Strider Kick",0x1,${f19(ME, 0, 0, 0, 0)}`);
+  // Someone else whose name starts the same way isn't you.
+  L.unshift(`${ts(0)}  SPELL_DAMAGE,Player-1-0000FFFF,"Hunter-Realm-PvP-EU",0x512,0x0,${boss},1,"Fire",0x4,${f19(BOSS, 0, 0, 0, 0)},999,999,-1,4,0,0,0,nil,nil,nil`);
+  const { me, fights: [f] } = analyse(sorted(L).join('\n'), { name: 'Hunter', realm: 'Realm' }, { year: 2026 });
+  assert.equal(me, ME);
+  assert.equal(f.damage, 10 * 300 + 10 * 11);
+  assert.equal(f.melee.glancing, '100%'); assert.equal(f.melee.averageHit, 11);
+  assert.equal(f.petShare, 13);
+  assert.deepEqual(f.summons, { 'Swift Hawk': '10% of all damage' });
+  assert.match(f.resource.manaBySpell['Raptor Strike'], /^about 40 each, 10 casts \(the log's cost, before talents: 100\)$/);
+  const kick = f.pressedLessThanPossible.find(x => x.spell === 'Strider Kick');
+  assert.deepEqual([kick.casts, kick.roomFor, kick.shortestGapSeen], [3, 5, 8]);
+});
+
 test('Update check: daily, cached, off switch, never throws', async () => {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-up-'));
   const p = { game };

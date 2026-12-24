@@ -62,7 +62,11 @@ end
 local function refreshSoon()
   if pending then return end
   pending = true
-  C_Timer.After(0.5, function() pending = false; UI.Refresh() end)
+  C_Timer.After(0.5, function()
+    pending = false
+    if not P.Active() then C.QuestLog() end -- a guide reads the log itself; without one, keep it fresh for the snapshot
+    UI.Refresh()
+  end)
 end
 
 -- What Legwork needs from other addons. Three are required: Polestar shows every guide (steps, arrow,
@@ -302,6 +306,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Every plan becomes a Polestar guide again before Polestar opens its tabs at login (it keeps none
     -- of them across a reload), so the guide you had open comes back with its ticks.
     if (...) == ADDON and ns.Setup then ns.Setup.Early() end -- settings the player asked their AI app for
+    if (...) == ADDON and ns.Screen then pcall(ns.Screen.TacoTip) end -- before TacoTip itself loads
     if (...) == ADDON and ns.Polestar and not ns.OwnGuide() then ns.Polestar.RegisterAll() end
   elseif event == "PLAYER_LOGIN" then
     if type(LegworkDB) ~= "table" then LegworkDB = {} end -- missing or broken save: a fresh start
@@ -317,9 +322,11 @@ f:SetScript("OnEvent", function(self, event, ...)
     if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
-      print("|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw.")
+      print(Set.On("floating") and "|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw."
+        or "|cffffd14dLegwork:|r open it from the boot button on the minimap, the Escape menu, the addon menu under the minimap, or /lw.")
     end
-    if not LegworkDB.ui.toldHelpers then -- once: the helpers exist, and the ones that act start off
+    -- Once: the helpers exist, and the ones that act start off. (Not on a calm screen: fewer lines at login.)
+    if not LegworkDB.ui.toldHelpers and not Set.On("calm") then
       LegworkDB.ui.toldHelpers = true
       print("|cffffd14dLegwork:|r new on the Settings tab (/lw settings): quiet helpers that sell grey items, repair, and accept and hand in your guide's quests. They're off until you turn them on.")
     end
@@ -362,6 +369,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
     -- Polestar and PathLab: one route by default (before the overlaps are said).
     C_Timer.After(3, function() if ns.Route then pcall(ns.Route.Login) end end)
+    -- The calm screen (Screen.lua): after the kit has built its buttons and panels, before the overlaps are said.
+    C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end end)
     -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
     C_Timer.After(7, function() if ns.Overlap then pcall(ns.Overlap.Announce) end end)
     -- Look up stats for the items your AI asked about (gear upgrades).
@@ -420,6 +429,7 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "HEARTHSTONE_BOUND" then
     S.TakeHearth(); S.TakeSoon()
   else
+    if event == "PLAYER_REGEN_ENABLED" and ns.Screen and ns.Screen.waiting then pcall(ns.Screen.Login) end
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
     if event == "ZONE_CHANGED_NEW_AREA" then
       ns.WatchBosses(self); ns.AutoLog()
@@ -453,10 +463,11 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "guide" or cmd == "g" then
     ns.Window.Show("plans")
     if rest ~= "" then ns.Window.Guide(rest) end
+  elseif cmd == "calm" or cmd == "full" then ns.Screen.Switch(cmd == "calm")
   elseif cmd == "note" then ns.Note(rest)
   elseif cmd == "reset" then
     LegworkDB.ui = {}; print("|cffffd14dLegwork:|r window, on-screen and minimap button positions reset at the next reload.")
   else
-    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw next (what next), /lw (window), /lw sync, /lw play <guide name>, /lw group (find a group), /lw check, /lw note <what went wrong>")
+    print("|cffffd14dLegwork:|r /lw guide <what you want>, /lw next (what next), /lw (window), /lw sync, /lw play <guide name>, /lw group (find a group), /lw calm or /lw full (how much is on your screen), /lw check, /lw note <what went wrong>")
   end
 end

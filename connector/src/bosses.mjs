@@ -36,6 +36,10 @@ export const BOSSES = {
   "Zul'Gurub": { min: 60, max: 60, raid: true, bosses: ["High Priestess Jeklik","High Priest Venoxis","High Priestess Mar'li","Bloodlord Mandokir","Edge of Madness","High Priest Thekal","Gahz'ranka","High Priestess Arlokk","Jin'do the Hexxer","Hakkar"] },
 };
 
+// Weekly quests Questie doesn't list yet, by what they ask for (item ids; seen in play, #5). Questie knows
+// who drops each item.
+export const QUEST_ITEMS = { 96087: [272023, 272024, 272025] }; // In Demand - Plague Records
+
 const norm = s => String(s || '').toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]/g, '');
 const ALIAS = { templeofatalhakkar: 'Sunken Temple', templeofahnqiraj: "Ahn'Qiraj Temple", stockade: 'Stormwind Stockade', deadmines: 'Deadmines' };
 export function bossesFor(name) {

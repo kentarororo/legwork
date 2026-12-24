@@ -10,7 +10,7 @@ function UnitXP() return 1000 end
 function UnitXPMax() return 5000 end
 function GetMoney() return STATE.money or 1234567 end
 function GetRealZoneText() return STATE.zone end
-function GetSubZoneText() return "" end
+function GetSubZoneText() return STATE.subzone or "" end
 function GetBindLocation() return STATE.bind or "Orgrimmar" end
 function time() return STATE.now or os.time() end
 function GetAddOnMetadata(_, field) if field == "Version" then return STATE.version or "0.4.0" end end

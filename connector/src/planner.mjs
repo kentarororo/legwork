@@ -21,8 +21,8 @@ const TEMPLATE_FACTION = { 414: 576 };
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
 const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
 import { addTravel, toWorld as worldOf } from './travel.mjs';
-import { bossesFor } from './bosses.mjs';
-import { WINGS } from './zones.mjs';
+import { bossesFor, QUEST_ITEMS } from './bosses.mjs';
+import { WINGS, WING_QUESTS, wingsOf } from './zones.mjs';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const NEAR_YARDS = 60;
@@ -453,7 +453,7 @@ export class Planner {
       if (sItem.length) {
         startItem = Number(sItem[0]);
         const src = this.itemSources(startItem, 1); const s = src.sources[0];
-        steps.push({ ...base, kind: 'start', via: 'item', id: `q${q.id}-start`, ...this.at(s), text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}. Right-click it to start the quest.` : `Questie doesn't say where it drops${dz ? `; the quest belongs to ${dz.name}, so it most likely drops from the mobs in there` : ''}. Right-click it to start the quest.`, ...(!s && dz ? { inst: dz.name, zone: this.z.name(dz.entrances[0]?.zone) } : {}), done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name) || (!s && dz?.entrances[0] ? this.wp({ zone: dz.entrances[0].zone, x: dz.entrances[0].x, y: dz.entrances[0].y, name: dz.name }) : undefined), group: s?.instance || (!s && dz) ? true : group, lvl: q.requiredLevel || undefined, pre: this.preOf(q) });
+        steps.push({ ...base, kind: 'start', via: 'item', id: `q${q.id}-start`, ...this.at(s), tg: s?.kind === 'drop' && s.name ? [s.name] : undefined, text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}. Right-click it to start the quest.` : `Questie doesn't say where it drops${dz ? `; the quest belongs to ${dz.name}, so it most likely drops from the mobs in there` : ''}. Right-click it to start the quest.`, ...(!s && dz ? { inst: dz.name, zone: this.z.name(dz.entrances[0]?.zone) } : {}), done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name) || (!s && dz?.entrances[0] ? this.wp({ zone: dz.entrances[0].zone, x: dz.entrances[0].x, y: dz.entrances[0].y, name: dz.name }) : undefined), group: s?.instance || (!s && dz) ? true : group, lvl: q.requiredLevel || undefined, pre: this.preOf(q) });
       } else {
         const giver = sNpc.length ? this.where('npc', sNpc[0]) : sObj.length ? this.where('object', sObj[0]) : null;
         if (!giver) this.cx.gaps.push(`"${q.name}" has no quest giver in Questie's data`);
@@ -497,7 +497,7 @@ export class Planner {
       }
     }
     // 3. Hand in
-    const ender = fNpc.length ? this.where('npc', fNpc[0]) : fObj.length ? this.where('object', fObj[0]) : null;
+    const ender = fNpc.length ? this.where('npc', this.enderOf(q, fNpc)) : fObj.length ? this.where('object', fObj[0]) : null;
     if (!ender) this.cx.gaps.push(`"${q.name}" has no quest ender in Questie's data`);
     steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined, tg: fNpc.length && ender?.name ? [ender.name] : undefined });
     for (const s of steps) s.leg = legName(s);
@@ -518,7 +518,7 @@ export class Planner {
     const sb = q.startedBy || [], fb = q.finishedBy || [];
     const sNpc = list(at(sb, 1)), sObj = list(at(sb, 2)), fNpc = list(at(fb, 1)), fObj = list(at(fb, 2));
     const who = (npcs, objs) => {
-      const l = npcs.length ? this.where('npc', npcs[0]) : objs.length ? this.where('object', objs[0]) : null;
+      const l = npcs.length ? this.where('npc', npcs.length > 1 && npcs === fNpc ? this.enderOf(q, npcs) : npcs[0]) : objs.length ? this.where('object', objs[0]) : null;
       return l ? { name: l.name, wp: this.wp(l, l.name), place: this.placeText(l).trim(), npc: npcs.length > 0 } : null;
     };
     const objectives = [];
@@ -666,6 +666,72 @@ export class Planner {
     return { goal: `What next${ch.zone ? `: ${ch.zone}` : ''}`, handIns: ready.map(s => s.qn), fromLog, pickups: picked, steps: out };
   }
 
+  // Who takes a quest back when Questie lists several: the one next to where the quest itself ends. "In
+  // Dreams" ends by Tirion at the tower in Western Plaguelands, not at the Tirion in his hut (#5).
+  enderOf(q, ids) {
+    if (ids.length < 2) return ids[0];
+    const spots = Object.entries(at(q.triggerEnd, 2) || {}).flatMap(([z, pts]) => list(pts).map(p => ({ z: Number(z), x: p[0], y: p[1] })));
+    const dist = id => {
+      const sp = this.db.npc(id)?.spawns;
+      let best = Infinity;
+      for (const [z, pts] of Object.entries(sp && !Array.isArray(sp) ? sp : {})) for (const p of list(pts)) for (const s of spots) if (s.z === Number(z)) best = Math.min(best, Math.hypot(p[0] - s.x, p[1] - s.y));
+      return best;
+    };
+    const near = ids.map(id => [id, dist(id)]).sort((a, b) => a[1] - b[1])[0];
+    return near && near[1] < 10 ? near[0] : ids[0];
+  }
+
+  // Is an NPC in one of these areas (a dungeon's own area ids)?
+  npcIn(id, areaIds) {
+    const n = this.db.npc(id);
+    if (!n) return false;
+    if (areaIds.has(Number(n.zoneID))) return true;
+    return Object.keys(n.spawns && !Array.isArray(n.spawns) ? n.spawns : {}).some(z => areaIds.has(Number(z)));
+  }
+
+  // Quests in the log that aren't filed under this dungeon but need something from it: the weekly "In
+  // Demand" quests, attunements (#5). One step per item or boss, from Questie's objectives, else from the
+  // quest log's own lines. Returns [{ q: { id, name, level }, steps }].
+  logQuestsInside(d, ch, areaIds, have = new Set()) {
+    const out = [];
+    for (const [id, l] of ch.log) {
+      if (have.has(id) || l.complete || ch.completed.has(id)) continue;
+      const q = this.quest(id);
+      if (q && areaIds.has(Number(q.zoneOrSort))) continue;
+      const name = q?.name || l.title || `quest ${id}`;
+      const lines = list(l.objectives).filter(o => o && typeof o.text === 'string');
+      const items = new Set([...list(at(q?.objectives, 3)).map(o => Number(Array.isArray(o) ? o[0] : o)), ...(QUEST_ITEMS[id] || [])].filter(Boolean));
+      if (!q && !items.size) {
+        for (const o of lines) {
+          if (o.done) continue;
+          const nm = o.text.replace(/^\s*\d+\s*\/\s*\d+\s*/, '').replace(/\s*:\s*\d+\s*\/\s*\d+\s*$/, '').trim();
+          const hit = nm.length > 3 && this.db.search('Item', nm, 3).find(i => i.name.toLowerCase() === nm.toLowerCase());
+          if (hit) items.add(hit.id);
+        }
+      }
+      const steps = [];
+      for (const itemId of items) {
+        const it = this.db.item(itemId);
+        if (!it) continue;
+        const line = lines.find(o => o.text.toLowerCase().includes(it.name.toLowerCase()));
+        const need = Number(line?.need) || 1;
+        if (line?.done || (ch.bags.get(itemId) || 0) + (ch.bank.get(itemId) || 0) >= need) continue;
+        const from = [...new Set(list(it.npcDrops).filter(n => this.npcIn(n, areaIds)).map(n => this.db.name('Npc', n)).filter(Boolean))];
+        if (!from.length) continue;
+        steps.push({ q: id, qn: name, kind: 'do', id: `q${id}-i${itemId}`, inst: d.name, text: `Get ${it.name}${need > 1 ? ` x${need}` : ''} from ${from.slice(0, 2).join(' or ')}`,
+          why: `For "${name}", which is in your log.`, done: { t: 'item', id: itemId, n: need }, tg: from.slice(0, 4), group: true });
+      }
+      const kills = list(at(q?.objectives, 1)).map(o => Number(Array.isArray(o) ? o[0] : o)).filter(Boolean);
+      kills.forEach((n, k) => {
+        if (!this.npcIn(n, areaIds) || lines[k]?.done) return;
+        const nm = this.db.name('Npc', n);
+        if (nm) steps.push({ q: id, qn: name, kind: 'do', id: `q${id}-k${n}`, inst: d.name, text: `Kill ${nm}`, why: `For "${name}", which is in your log.`, done: { t: 'objective', id, n: k + 1 }, tg: [nm], group: true });
+      });
+      if (steps.length) out.push({ q: { id, name, level: q?.questLevel || Number(l.level) || undefined, minLevel: q?.requiredLevel }, steps });
+    }
+    return out;
+  }
+
   // Everything worth doing before and inside a dungeon.
   dungeonBrief(dungeonQuery, ch) {
     const ds = this.z.findDungeon(dungeonQuery);
@@ -693,7 +759,8 @@ export class Planner {
     quests.sort((a, b) => a.pre.length - b.pre.length || (a.q.questLevel || 0) - (b.q.questLevel || 0));
     const quick = quests.filter(x => x.pre.length <= 2).slice(0, 12);
     const longer = quests.filter(x => x.pre.length > 2);
-    const ent = d.entrances[0];
+    // Stratholme's two sides have a gate each: Questie lists the main gate first, the service entrance second.
+    const ent = (d.name === 'Stratholme' && d.wing === 'undead' && d.entrances[1]) || d.entrances[0];
     const entWp = ent ? { m: this.z.uiMap(ent.zone), x: +(ent.x / 100).toFixed(4), y: +(ent.y / 100).toFixed(4), title: d.name } : undefined;
     const seen = new Set();
     const pickups = [], inside = [], after = [];
@@ -716,17 +783,24 @@ export class Planner {
     }
     // One wing ("SM Library"): only the quests for that wing's bosses.
     const wingBosses = d.wing ? WINGS[d.name]?.[d.wing] : null;
+    const other = new Map();
+    let elsewhere = () => false;
     if (wingBosses) {
       const lc = x => String(x).toLowerCase();
       const allB = new Set([...(bossesFor(d.name)?.bosses || []), ...Object.values(WINGS[d.name]).flat()].map(lc));
       const inW = new Set(wingBosses.map(lc));
-      const other = new Map();
-      for (const s of inside) {
-        const t = (s.tg || []).map(lc).filter(x => allB.has(x));
-        if (t.length && !t.some(x => inW.has(x))) other.set(s.q, s.qn);
-      }
+      const notHere = new Set(Object.entries(WING_QUESTS[d.name] || {}).filter(([w]) => w !== d.wing).flatMap(([, n]) => n));
+      elsewhere = s => { if (notHere.has(s.qn)) return true; const t = (s.tg || []).map(lc).filter(x => allB.has(x)); return t.length > 0 && !t.some(x => inW.has(x)); };
+      for (const s of inside) if (elsewhere(s)) other.set(s.q, s.qn);
       for (const arr of [pickups, inside, after]) for (let i = arr.length - 1; i >= 0; i--) if (other.has(arr[i].q)) arr.splice(i, 1);
       if (other.size) notes.push(`Left out, they need another wing: ${[...new Set(other.values())].join(', ')}.`);
+    }
+    // Quests in the log from elsewhere that want something in here. In one wing, only that wing's part.
+    const fromLog = [];
+    for (const x of this.logQuestsInside(d, ch, areaIds, seen)) {
+      const mine = x.steps.filter(s => !elsewhere(s));
+      if (mine.length < x.steps.length) notes.push(`"${x.q.name}" also needs something from another wing: ${x.steps.filter(elsewhere).map(s => s.text).join('; ')}.`);
+      if (mine.length) { inside.push(...mine); fromLog.push(x.q); seen.add(x.q.id); }
     }
     // Finished quests whose hand-in is on the way go into the matching leg.
     const ready = this.readyHandIns(ch, seen);
@@ -776,10 +850,12 @@ export class Planner {
     return {
       goal: `${d.name}${d.wing ? ' ' + d.wing[0].toUpperCase() + d.wing.slice(1) : ''} prep`, dungeon: d.name, wing: d.wing, entrance: ent ? `${this.z.name(ent.zone)} (${ent.x}, ${ent.y})` : undefined,
       levels: route.levels, levelFit: route.fit, bossOrder: route.order, bossOrderSource: route.source,
+      wings: !d.wing && wingsOf(d.name) ? wingsOf(d.name) : undefined,
+      wingNote: !d.wing && wingsOf(d.name) ? `Groups usually run one part of ${d.name} at a time (${Object.keys(wingsOf(d.name)).join(', ')}). Ask the player which one, and call this again with "${d.name} ${Object.keys(wingsOf(d.name))[0]}" for only that part.` : undefined,
       lootForYou: route.loot.length ? route.loot : undefined,
       tips: route.tips,
       repNeeded: this.repNeeded(),
-      quests: quick.map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined })),
+      quests: [...fromLog.map(q => ({ id: q.id, name: q.name, level: q.level, minLevel: q.minLevel, prereqsLeft: 0, status: 'in_log', fromElsewhere: true })), ...quick.filter(({ q }) => !other.has(q.id)).map(({ q, pre, gate }) => ({ id: q.id, name: q.name, level: q.questLevel, minLevel: q.requiredLevel, prereqsLeft: pre.length, status: this.status(q.id, ch), lockedUntil: gate > ch.level ? gate : undefined }))],
       longerChains: longer.length ? longer.map(({ q, pre }) => `${q.name} (${pre.length} quests first; ask for it as its own goal)`) : undefined,
       notes: [...new Set([...notes, ...this.cx.notes])],
       handInsAdded: extra.length ? extra : undefined,
@@ -799,13 +875,7 @@ export class Planner {
       const inList = facts.bosses.filter(b => wing.includes(b));
       facts = { ...facts, bosses: [...inList, ...wing.filter(b => !inList.includes(b))] };
     }
-    const inDungeon = id => {
-      const n = this.db.npc(id);
-      if (!n) return false;
-      if (areaIds.has(Number(n.zoneID))) return true;
-      const sp = n.spawns && !Array.isArray(n.spawns) ? Object.keys(n.spawns).map(Number) : [];
-      return sp.some(z => areaIds.has(z));
-    };
+    const inDungeon = id => this.npcIn(id, areaIds);
     let order = [], source, maybe = [];
     if (facts) {
       source = 'the game client\'s boss order';

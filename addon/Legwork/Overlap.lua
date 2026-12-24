@@ -40,6 +40,23 @@ local function oneforall(key, default)
 end
 local function either(a, b) return function() return a() or b() end end
 
+-- Polestar keeps its settings in PolestarDB.settings, by section; one never touched has its default (on, for
+-- these). In its Lite Mode none of them runs. Read, never written.
+local function polestar(section, key)
+  return function()
+    local d = type(_G.PolestarDB) == "table" and _G.PolestarDB.settings
+    if type(d) ~= "table" or (ns.Screen and ns.Screen.PolestarLite()) then return false end
+    local v
+    if type(d[section]) == "table" then v = d[section][key] end
+    return v ~= false
+  end
+end
+-- OneForAll and TacoTip write the same score; only in the character window do they meet.
+local function twoScores()
+  local cfg = _G.TacoTipConfig
+  return oneforall("gearScore", true)() and type(cfg) == "table" and cfg.show_gs_character ~= false
+end
+
 -- One entry per job. An addon does the job when its folder is listed, when its own description uses one
 -- of the words (a list of words means all of them), or when it is one of the "parts": big addons where the job is one option among many
 -- (true = can't tell whether the option is on, so it counts; a function reads the addon's own setting).
@@ -47,20 +64,23 @@ local function either(a, b) return function() return a() or b() end end
 O.KINDS = {
   { key = "flight", label = "show flight times", helper = "flighttime",
     words = { "flight time", "flight clock", "flight timer", "flighttime", { "flight", "countdown" } },
-    parts = { Leatrix_Plus = leatrix("ShowFlightTimes"), OneForAll = oneforall("flightTimes", true) } },
+    parts = { Leatrix_Plus = leatrix("ShowFlightTimes"), OneForAll = oneforall("flightTimes", true), Polestar = polestar("maps", "flightTimer") } },
   { key = "sell", label = "sell grey items", helper = "selljunk",
     words = { "auto sell", "autosell", { "sell", "junk" }, { "sell", "grey" }, { "sell", "gray" }, { "vendor", "greys" }, { "vendor", "grays" } },
-    parts = { Leatrix_Plus = leatrix("AutoSellJunk"), ForeverForge = true, OneForAll = oneforall("sellJunk", false) } },
+    parts = { Leatrix_Plus = leatrix("AutoSellJunk"), ForeverForge = true, OneForAll = oneforall("sellJunk", false), Polestar = polestar("qol", "sellJunk") } },
   { key = "repair", label = "repair at vendors", helper = "repair",
     words = { "autorepair", { "auto", "repair" }, { "junk", "repair" }, "repairs your gear" },
-    parts = { Leatrix_Plus = leatrix("AutoRepairGear"), ForeverForge = true, OneForAll = oneforall("autoRepair", false) } },
+    parts = { Leatrix_Plus = leatrix("AutoRepairGear"), ForeverForge = true, OneForAll = oneforall("autoRepair", false), Polestar = polestar("qol", "autoRepair") } },
   { key = "quests", label = "accept and hand in quests", helper = "autoquest",
     words = { "autoquest", { "auto", "quest" }, { "quest", "accept", "turn" }, { "quest", "accept", "hand in" } },
-    parts = { Leatrix_Plus = leatrix("AutomateQuests"), ForeverForge = true, OneForAll = either(oneforall("autoAccept", false), oneforall("autoTurnIn", false)) } },
+    parts = { Leatrix_Plus = leatrix("AutomateQuests"), ForeverForge = true, OneForAll = either(oneforall("autoAccept", false), oneforall("autoTurnIn", false)),
+      Polestar = either(polestar("behavior", "autoAccept"), polestar("behavior", "autoTurnin")) } },
   { key = "gear", label = "call out gear upgrades", helper = "wanted", folders = { GearQuestForever = true } },
   { key = "groups", label = "find groups", keep = "LFGForever",
     folders = { LFGForever = true, LFGBulletinBoard = true, GroupBulletinBoard = true },
-    words = { "group finder", "bulletin board", "looking for group" } },
+    words = { "group finder", "bulletin board", "looking for group" }, parts = { Polestar = polestar("groupFinder", "enabled") } },
+  { key = "gearscore", label = "show your gear score in the character window", keep = "TacoTip",
+    folders = { TacoTip = true }, words = { "gearscore", "gear score" }, parts = { OneForAll = twoScores } },
   -- Polestar draws route lines too, but it is the guide Legwork plays in: that pair is Route.lua's.
   { key = "route", label = "find the way and draw it on your map", keep = "Pathlab",
     folders = { Pathlab = true, ShortestPathForever = true, ShortestPath = true },

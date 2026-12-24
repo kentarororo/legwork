@@ -605,7 +605,7 @@ test('0.22.0: the research brief, and the review of plans an AI wrote', { skip: 
     assert.equal(rep.kind, 'reputation');
     assert.deepEqual(rep.legworkKnows.reputations, ['Argent Dawn: Neutral (1200)']);
     const prof = await call('research_brief', { goal: 'level leatherworking to 300' });
-    assert.deepEqual(prof.legworkKnows.professions, ['Leatherworking: 210 of 225', 'Bows: 270 of 270']);
+    assert.deepEqual(prof.legworkKnows.professions, ['Leatherworking: 210 of 225'], 'weapon skills are not professions');
 
     // Legwork's own drafts are not reviewed: they come from the data already.
     const own = await call('resolve_goal', { goal: 'Deadwood of the North' });
@@ -660,8 +660,10 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     assert.deepEqual([sw('selljunk').on, sw('selljunk').default, sw('minimap').on, sw('minimap').default], [false, 'off', true, 'on']);
     assert.equal(sw('selljunk').label, 'Sell grey items at vendors', 'an entry that runs over two lines is read whole');
     assert.ok(now.switches.length >= 20 && now.switches.every(e => e.label && e.what));
-    assert.deepEqual([sw('dungeonmap').on, sw('dungeonmap').label], [true, 'Show the dungeon map at my first dungeon'], '0.24.1: the first-dungeon overlay is a switch the player can ask to turn off');
-    assert.deepEqual(now.addons.map(a => a.folder), ['QuestieDB', 'OneForAll', 'Polestar', 'DungeonNav', 'LFGForever', 'Pathlab']);
+    assert.deepEqual([sw('dungeonmap').on, sw('dungeonmap').label], [false, 'Switch the dungeon overlay on at my first dungeon'], '0.25.0: the calm screen leaves the overlay to its key');
+    assert.deepEqual(now.addons.map(a => a.folder), ['QuestieDB', 'OneForAll', 'Polestar', 'DungeonNav', 'LFGForever', 'Pathlab', 'TacoTip']);
+    assert.deepEqual([sw('calm').on, sw('floating').on], [true, false]);
+    assert.match(now.screen, /^calm/);
     assert.ok(now.addons.every(a => a.used && a.does));
     assert.deepEqual(now.whoDoesWhat, ['Guide steps: Polestar', 'Selling greys: nobody (off)']);
     assert.equal(now.changed, undefined); assert.equal(box().settings, undefined, 'looking changes nothing');
@@ -679,6 +681,12 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     assert.ok(second.id > first.id);
     assert.deepEqual([second.set, second.use, second.role], [{ selljunk: true, minimap: false }, { Polestar: false }, 'tank']);
     assert.match((await call('settings')).waitingForSync, /next Sync/);
+    // The full screen, asked for: the switches that only the calm one keeps off come on by default.
+    const full = await call('settings', { set: { calm: false } });
+    assert.deepEqual(full.changed, ['Calm screen: off']);
+    assert.match(full.screen, /^full/);
+    assert.deepEqual(['dungeonmap', 'floating', 'repair'].map(k => full.switches.find(e => e.key === k).on), [true, true, false]);
+    await call('settings', { set: { calm: true } });
     // A plan saved now is fitted to the setup the player asked for: Legwork's own card.
     const again = await call('save_plan', { draft_id: (await call('resolve_goal', { goal: 'Deadwood of the North' })).draft_id });
     assert.equal(again.fit.playsIn, "Legwork's own step card");
@@ -686,8 +694,49 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     // What can't be asked for.
     await assert.rejects(call('settings', { set: { autoplay: true } }), /No switch called "autoplay"/);
     await assert.rejects(call('settings', { use: { QuestieDB: false } }), /can't be set to Not used/);
-    assert.deepEqual(box().settings.set, { selljunk: true, minimap: false }, 'a refused ask changes nothing');
+    assert.deepEqual(box().settings.set, { selljunk: true, minimap: false, calm: true }, 'a refused ask changes nothing');
     const log = fs.readFileSync(path.join(game, 'WTF', 'Legwork-log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
     assert.ok(log.some(e => e.e === 'fit' && e.tool === 'Polestar') && log.some(e => e.e === 'settings' && e.set.includes('selljunk')));
+  } finally { await client.close(); }
+});
+
+// 0.25.0: what a group running one side of Stratholme gets, and what the character already has.
+test('0.25.0: issue #5: Stratholme by side, the weekly quest\'s items, the right quest ender, an alt from an older addon', { skip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["skills"] = { { ["name"] = "Skinning", ["rank"] = 300, ["max"] = 300 }, { ["name"] = "Bows", ["rank"] = 268, ["max"] = 270 } },`);
+  const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  const now = Math.floor(Date.now() / 1000);
+  fs.writeFileSync(sv, fs.readFileSync(sv, 'utf8')
+    .replace('["level"] = 54', '["level"] = 60')
+    .replace('["log"] = {}', `["log"] = {
+      { ["id"] = 5944, ["title"] = "In Dreams", ["complete"] = true, ["objectives"] = {} },
+      { ["id"] = 96087, ["title"] = "In Demand - Plague Records", ["level"] = 60, ["objectives"] = {
+        { ["text"] = "Headmaster's Records: 0/1", ["done"] = false, ["need"] = 1 }, { ["text"] = "Grain Shipment Records: 0/1", ["done"] = false, ["need"] = 1 },
+        { ["text"] = "Dathrohan's Correspondance: 0/1", ["done"] = false, ["need"] = 1 } } } }`)
+    .replace('["chars"] = {', `["chars"] = { ["Alt-Realm"] = { ["name"] = "Alt", ["realm"] = "Realm", ["level"] = 12, ["class"] = "MAGE", ["classId"] = 8, ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now - 86400 * 9}, ["addonVersion"] = "0.20.0", ["log"] = {}, ["bags"] = {}, ["completed"] = "" },`));
+  const { client, call } = await connect(game);
+  try {
+    const ch = await call('get_character');
+    assert.deepEqual([ch.professions, ch.weaponSkills], [['Skinning 300/300'], ['Bows 268/270']]);
+    assert.ok(ch.questLog.find(q => q.id === 5944).level > 0, 'a level the game did not give comes from Questie');
+    assert.match((await call('doctor')).versions, /^all /, 'an alt last played on an older addon is not a mismatch');
+
+    const all = await call('dungeon_brief', { dungeon: 'Stratholme' });
+    const dead = await call('dungeon_brief', { dungeon: 'strat undead' });
+    const live = await call('dungeon_brief', { dungeon: 'Stratholme living side' });
+    assert.ok(dead.bossOrder.includes('Baron Rivendare') && !dead.bossOrder.includes('Balnazzar'), dead.bossOrder.join());
+    assert.ok(live.bossOrder.some(b => /Balnazzar|Dathrohan/.test(b)) && !live.bossOrder.includes('Baron Rivendare'), live.bossOrder.join());
+    assert.equal(all.bossOrder.length, new Set([...dead.bossOrder, ...live.bossOrder]).size, 'the whole dungeon is both sides');
+    assert.ok(all.quests.some(q => q.id === 96087), 'the weekly quest is in the brief though Questie does not know it');
+    const text = b => b.steps.map(s => s.text).join('\n');
+    assert.match(text(live), /Dathrohan's Correspond/);
+    assert.doesNotMatch(text(dead), /Get Dathrohan's Correspond/, 'an item from the other side is not a step on this one');
+    // resolve_goal reads the same words.
+    assert.deepEqual((await call('resolve_goal', { goal: 'strat undead' })).bossOrder, dead.bossOrder);
+
+    // "In Dreams" ends at the tower, not at the hut where the chain began.
+    const inn = await call('resolve_goal', { goal: 'hand in my finished quests' });
+    const dreams = inn.steps.find(s => /In Dreams/.test(s.text));
+    assert.match(dreams.text, /Lord Tirion Fordring.*Western Plaguelands/);
   } finally { await client.close(); }
 });
