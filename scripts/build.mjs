@@ -21,7 +21,7 @@ if (bad.length) { console.error(`Version mismatch with ${VERSION}: ${bad.map(([f
 fs.mkdirSync(dist, { recursive: true });
 
 // Companion addons (other authors' releases, shipped unchanged with their permission): the list rides in
-// the extension, the zips stay in dist/companions where the connector downloads them from. Each zip must
+// the extension with the small zips, the others stay in dist/companions where the connector downloads them from. Each zip must
 // match the checksum in the list.
 const companions = JSON.parse(fs.readFileSync(path.join(root, 'connector', 'companions.json'), 'utf8'));
 for (const [key, c] of Object.entries(companions)) {
@@ -59,6 +59,10 @@ const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
 for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json', 'companions.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
 for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, f));
+// So do the small companion zips, as they are: those players get without any download.
+const RIDES = 9 * 1024 * 1024;
+fs.mkdirSync(path.join(stage, 'companions'));
+for (const c of Object.values(companions)) if (!c.required && !c.parts && c.bytes < RIDES) fs.copyFileSync(path.join(dist, c.file), path.join(stage, 'companions', path.basename(c.file)));
 // The addon rides along: the connector installs or updates it in the game folder by itself.
 fs.cpSync(path.join(root, 'addon', 'Legwork'), path.join(stage, 'addon', 'Legwork'), { recursive: true, filter: f => !f.endsWith('.DS_Store') });
 run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--silent'], stage);

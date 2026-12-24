@@ -34,9 +34,11 @@ New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
   # 3. Download the newest release and check it against the checksum GitHub lists for it.
   Write-Host 'Downloading Legwork...'
-  $latest = Invoke-RestMethod "$raw/dist/latest.json"
+  # GitHub sometimes answers "too many requests" for a moment: try again before giving up.
+  function Again([scriptblock]$get) { for ($i = 1; ; $i++) { try { return & $get } catch { if ($i -ge 5) { throw }; Start-Sleep -Seconds (3 * $i) } } }
+  $latest = Again { Invoke-RestMethod "$raw/dist/latest.json" }
   $zip = Join-Path $tmp 'legwork.zip'
-  Invoke-WebRequest "$raw/dist/legwork.mcpb" -OutFile $zip -UseBasicParsing
+  Again { Invoke-WebRequest "$raw/dist/legwork.mcpb" -OutFile $zip -UseBasicParsing }
   $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
   if ($got -ne "$($latest.sha256)".ToLower()) { Fail "the download doesn't match its checksum. Try again in a minute (GitHub may still be updating)." }
 

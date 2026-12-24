@@ -36,8 +36,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 # 3. Download the newest release and check it against the checksum GitHub lists for it.
 say "Downloading Legwork..."
-curl -fsSL "$RAW/dist/latest.json" -o "$TMP/latest.json" || fail "couldn't reach GitHub. Check your connection and try again."
-curl -fsSL "$RAW/dist/legwork.mcpb" -o "$TMP/legwork.zip" || fail "couldn't download legwork.mcpb from GitHub."
+curl -fsSL --retry 5 "$RAW/dist/latest.json" -o "$TMP/latest.json" || fail "couldn't reach GitHub. Check your connection and try again."
+curl -fsSL --retry 5 "$RAW/dist/legwork.mcpb" -o "$TMP/legwork.zip" || fail "couldn't download legwork.mcpb from GitHub."
 WANT="$(sed -n 's/.*"sha256": *"\([a-f0-9]\{64\}\)".*/\1/p' "$TMP/latest.json" | head -n 1)"
 if command -v shasum >/dev/null 2>&1; then GOT="$(shasum -a 256 "$TMP/legwork.zip" | cut -d' ' -f1)"
 elif command -v sha256sum >/dev/null 2>&1; then GOT="$(sha256sum "$TMP/legwork.zip" | cut -d' ' -f1)"

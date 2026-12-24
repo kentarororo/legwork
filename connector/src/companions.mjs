@@ -64,6 +64,28 @@ function inOrder(manifest) {
   return [...all.filter(([, c]) => c.required), ...all.filter(([, c]) => !c.required).sort((a, b) => (a[1].bytes || 0) - (b[1].bytes || 0))];
 }
 
+// GitHub limits how much one address may download without signing in, and then answers 429 for a while. So:
+// its file host first, its API (counted separately) right after, then both again with a pause in between.
+// Whichever it comes from, the checksum decides whether it is used.
+const API = 'https://api.github.com/repos/kentarororo/legwork/contents/dist';
+async function download(file, { fetchFn, base, waits }) {
+  const routes = [[`${base}/main/dist/${file}`, {}], [`${API}/${file}?ref=main`, { Accept: 'application/vnd.github.raw' }]];
+  let first = null;
+  for (let i = 0; ; i++) {
+    let after = 0;
+    for (const [url, headers] of routes) {
+      try {
+        const r = await fetchFn(url, { signal: AbortSignal.timeout(300000), headers: { 'User-Agent': 'legwork-companions', ...headers } });
+        if (r.ok) return Buffer.from(await r.arrayBuffer());
+        after = after || Number(r.headers?.get?.('retry-after')) || 0;
+        throw new Error(r.status === 429 ? `GitHub is limiting downloads from this connection right now (HTTP 429 for ${file})` : `HTTP ${r.status} for ${file}`);
+      } catch (e) { first = first || e; }
+    }
+    if (i >= waits.length) throw first;
+    await new Promise(r => setTimeout(r, Math.max(waits[i], Math.min(after, 60)) * 1000));
+  }
+}
+
 // Windows (or a virus scanner) can hold a new folder for a moment: try again before giving up.
 function move(a, b) {
   for (let i = 0; ; i++) {
@@ -98,11 +120,12 @@ function place(from, addonsDir, folder, note) {
 
 // Installs what's missing. Never throws: returns one result per companion.
 //   addonsDir: the game's Interface/AddOns folder
-//   localDir: a folder that already holds the zips (tests, or a build that carries them)
+//   localDir: a folder that already holds some of the zips (the small ones ride in the extension itself)
 //   skip: folders the player set to Not used in Legwork's Settings (never installed or updated)
 //   back: { folder: time } the player asked for by name, in seconds: goes in also when the switch is off
+//   waits: seconds between tries of one download
 //   onEach: called with (key, result) as each one is settled
-export async function installCompanions(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir, skip = [], back = {}, onEach } = {}) {
+export async function installCompanions(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir, skip = [], back = {}, onEach, waits = [3, 10, 30] } = {}) {
   const out = {};
   const settle = (key, r) => { out[key] = r; try { onEach?.(key, r); } catch {} };
   if (env.LEGWORK_NO_COMPANIONS) { for (const k of Object.keys(manifest)) settle(k, { off: true }); return out; }
@@ -129,9 +152,7 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
       const get = async file => {
         const at = localDir && path.join(localDir, path.basename(file));
         if (at && fs.existsSync(at)) return fs.readFileSync(at);
-        const r = await fetchFn(`${base}/main/dist/${file}`, { signal: AbortSignal.timeout(300000), headers: { 'User-Agent': 'legwork-companions' } });
-        if (!r.ok) throw new Error(`HTTP ${r.status} for ${file}`);
-        return Buffer.from(await r.arrayBuffer());
+        return download(file, { fetchFn, base, waits });
       };
       const whole = localDir && path.join(localDir, path.basename(c.file));
       if (c.parts && !(whole && fs.existsSync(whole))) {

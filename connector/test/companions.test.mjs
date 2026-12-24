@@ -115,7 +115,7 @@ test('A release kept in parts is joined, checked as a whole and installed', asyn
   // A part that isn't the author's bytes: the whole is refused and nothing is installed.
   const bad = tmp('lw-addons-');
   const wrong = async url => { const b = /part2$/.test(url) ? Buffer.alloc(150, 1) : cut[Number(/part(\d)$/.exec(url)[1]) - 1]; return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
-  const r2 = await installCompanions(bad, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: wrong });
+  const r2 = await installCompanions(bad, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: wrong, waits: [] });
   assert.match(r2.Map.error, /wrong checksum/); assert.ok(!fs.existsSync(path.join(bad, 'MapAddon')));
   // A list with a silly number of parts is not used.
   const dir = tmp('lw-list-'); fs.writeFileSync(path.join(dir, 'companions.json'), JSON.stringify({ Map: { ...manifest.Map, parts: 99 } }));
@@ -203,7 +203,7 @@ test('One failed download is said, does not stop the others, and goes in at the 
   const k = kitOf(['Need', 80, true], ['Score', 7], ['Maps', 30]);
   const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
   const flaky = async (url, o) => { if (/Score/.test(url)) throw new Error('fetch failed'); return k.fetchFn(url, o); };
-  const r = await installCompanions(addons, { manifest: k.manifest, env, fetchFn: flaky });
+  const r = await installCompanions(addons, { manifest: k.manifest, env, fetchFn: flaky, waits: [] });
   assert.equal(r.Score.error, 'fetch failed'); assert.ok(r.Maps.installed);
   assert.match(missingNote(r), /couldn't install Score .*keeps trying/, 'also for one that is not required');
   assert.deepEqual(kitState(k.manifest, r), { Need: 'ready', Score: 'failed', Maps: 'ready' });
@@ -220,7 +220,7 @@ test('Whatever goes missing goes in again: one addon, all of them, or half a cop
   rm('Score');
   assert.ok((await run()).Score.installed); assert.deepEqual(k.seen, ['Score'], 'only the missing one is downloaded');
   for (const n of ['Need', 'Score', 'Maps']) rm(n);
-  const half = await run({ fetchFn: async (u, o) => { if (!/Need/.test(u)) throw new Error('closed'); return k.fetchFn(u, o); } });
+  const half = await run({ fetchFn: async (u, o) => { if (!/Need/.test(u)) throw new Error('closed'); return k.fetchFn(u, o); }, waits: [] });
   assert.ok(half.Need.installed && half.Score.error && half.Maps.error);
   const rest = await run();
   assert.ok(rest.Need.present && rest.Score.installed && rest.Maps.installed);
@@ -263,4 +263,26 @@ test('What the player asked for in game is read from the save file', () => {
   fs.writeFileSync(path.join(sv, 'Legwork.lua'), 'LegworkDB = {\n ["kitWant"] = { ["TacoTip"] = 1790000000, ["../bad"] = 5, ["Zero"] = 0 },\n}\n');
   assert.deepEqual(askedBack(game), { TacoTip: 1790000000 });
   assert.deepEqual(askedBack(tmp('lw-none-')), {});
+});
+
+test('GitHub says "too many requests": the other route, then again after a pause, and the plain reason if nothing helps', async () => {
+  const k = kitOf(['Score', 7]); const env = () => ({ LEGWORK_HOME: tmp('lw-home-') });
+  const no = (status, after) => ({ ok: false, status, headers: { get: h => (h === 'retry-after' ? after : null) } });
+  let urls = [];
+  const viaApi = async (u, o) => { urls.push(u); if (/raw\.github/.test(u)) return no(429); assert.equal(o.headers.Accept, 'application/vnd.github.raw'); return k.fetchFn(u.replace('?ref=main', '')); };
+  assert.ok((await installCompanions(tmp('lw-addons-'), { manifest: k.manifest, env: env(), fetchFn: viaApi })).Score.installed);
+  assert.deepEqual(urls.map(u => new URL(u).host), ['raw.githubusercontent.com', 'api.github.com']);
+  let n = 0; const later = async u => (++n <= 2 ? no(429) : k.fetchFn(u));
+  assert.ok((await installCompanions(tmp('lw-addons-'), { manifest: k.manifest, env: env(), fetchFn: later, waits: [0.01] })).Score.installed);
+  const never = await installCompanions(tmp('lw-addons-'), { manifest: k.manifest, env: env(), fetchFn: async () => no(429), waits: [] });
+  assert.match(never.Score.error, /limiting downloads/);
+});
+
+test('The small addons ride inside the extension: TacoTip and LFG Forever need no download', async () => {
+  const x = tmp('lw-mcpb-'); unzip(fs.readFileSync(path.join(here, '..', '..', 'dist', 'legwork.mcpb')), x);
+  const m = loadManifest(x); const addons = tmp('lw-addons-');
+  const r = await installCompanions(addons, { manifest: { TacoTip: m.TacoTip, LFGForever: m.LFGForever }, env: { LEGWORK_HOME: tmp('lw-home-') }, localDir: path.join(x, 'companions'), fetchFn: none });
+  assert.ok(r.TacoTip.installed && r.LFGForever.installed, JSON.stringify(r));
+  assert.deepEqual(fs.readdirSync(path.join(x, 'companions')).length, 2);
+  fs.rmSync(x, { recursive: true, force: true });
 });
