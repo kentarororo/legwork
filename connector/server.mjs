@@ -20,6 +20,7 @@ import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote } from './src/companions.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
+import { checkAccess, askText, allowTools, appOf, savedFolder, saveFolder, greeted, markGreeted, NO_SCREEN } from './src/access.mjs';
 import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
 import { Gear, SLOT_NAMES } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
@@ -34,7 +35,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 
 
-const cfgPath = cleanSetting(process.env.LEGWORK_WOW_PATH || process.env.WOW_PATH || '');
+const SETTING = cleanSetting(process.env.LEGWORK_WOW_PATH || process.env.WOW_PATH || '');
+let cfgPath = savedFolder(SETTING) || SETTING; // a folder the player named in chat, else the app's setting
+// Can Legwork reach the game folder? Tested at startup, then again on every call until it can.
+let access = checkAccess(cfgPath);
+let clientApp = ''; // the AI app, from the name it gives when it connects
+let told = false; // this app has had its first-time note
 let state = null;
 function ctx() {
   if (state) return state;
@@ -123,12 +129,40 @@ const wrap = fn => async args => {
 const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'plan';
 
-const server = new McpServer({ name: 'legwork', version: VERSION }, { instructions: INSTRUCTIONS });
+// Apps show a new server's instructions to the AI before anything else, so a missing yes goes on top.
+const server = new McpServer({ name: 'legwork', version: VERSION }, {
+  instructions: access.ok ? INSTRUCTIONS : `SETUP ISN'T FINISHED: Legwork can't reach the game folder yet. In your first reply about WoW, call connect_game and pass on what it says before anything else.\n\n${INSTRUCTIONS}`,
+});
+// What each tool does to the player's things, so AI apps ask only where it matters. A tool not named
+// here writes Legwork's own files in the game folder (plans, reports) and removes nothing.
+const READS = new Set(['get_character', 'from_here', 'find', 'resolve_goal', 'quests_available', 'item_sources', 'combat_review', 'research_brief', 'list_plans']);
+const hints = name => ({ readOnlyHint: READS.has(name), destructiveHint: name === 'archive_plan', openWorldHint: name === 'update_legwork' });
+
 // Every tool is also kept here, so the connector can run the guide tool itself for Guide me in game.
 const TOOLS = new Map();
 {
   const reg = server.registerTool.bind(server);
-  server.registerTool = (name, cfg, handler) => { TOOLS.set(name, { cfg, handler }); return reg(name, cfg, handler); };
+  server.registerTool = (name, cfg, handler) => {
+    TOOLS.set(name, { cfg, handler });
+    return reg(name, { ...cfg, annotations: { title: cfg.title, ...hints(name) } }, async args => withAsk(name, await handler(args)));
+  };
+}
+// Every answer to the AI app goes through here. While the game folder is out of reach, what to switch on
+// comes first; the first answer in a new app also says how to stop it asking before every step.
+function withAsk(name, r) {
+  if (name === 'connect_game') return r;
+  if (!access.ok || r?.isError) recheck();
+  if (!access.ok) return { ...r, content: [{ type: 'text', text: `TELL THE PLAYER THIS FIRST, before anything else:\n${askText(access, clientApp)}\nWhen they say it's done, call connect_game (with the folder if they gave one).` }, ...(r?.content || [])] };
+  const app = clientApp || 'other';
+  if (r?.isError || told || greeted(app)) return r;
+  told = true; markGreeted(app);
+  return { ...r, content: [...(r?.content || []), { type: 'text', text: `First time in ${clientApp || 'this app'}: add this to your reply, once: "${allowTools(clientApp)}"` }] };
+}
+// Looks again; the moment the folder opens up, everything that waited for it goes in.
+function recheck() {
+  access = checkAccess(cfgPath);
+  if (access.ok) bringIn();
+  return access;
 }
 async function callTool(name, args) {
   const r = await TOOLS.get(name).handler(args || {});
@@ -136,6 +170,34 @@ async function callTool(name, args) {
   if (r?.isError) throw new Error(text);
   return text;
 }
+
+server.registerTool('connect_game', {
+  title: 'Connect to the game',
+  description: 'Checks that Legwork can reach the World of Warcraft folder and save into it, and says exactly what the player must switch on if it can\'t, for their AI app and their computer. Call it the first time a player uses Legwork, when a tool says setup isn\'t finished, and when the player says they have allowed something. Pass folder when they tell you where the game is.',
+  inputSchema: { folder: z.string().max(1000).optional().describe('The player\'s World of Warcraft folder, as they gave it, e.g. "D:\\\\Games\\\\World of Warcraft"') },
+}, async ({ folder } = {}) => {
+  try {
+    const named = String(folder || '').trim().replace(/^["']|["']$/g, '');
+    if (named) {
+      const was = access.ok && access.game;
+      const a = checkAccess(named, { defaults: [] });
+      if (!a.game) return ok({ ready: access.ok, tellThePlayer: a.why === 'blocked' ? askText(a, clientApp) : `${named} ${a.why === 'noforever' ? 'is a World of Warcraft folder, but WoW Forever isn\'t in it.' : 'isn\'t a WoW Forever folder, or it isn\'t there.'} Legwork needs the World of Warcraft folder that has "_forever_" in it.` });
+      cfgPath = named; saveFolder(named, SETTING);
+      if (was && was !== a.game) return ok({ ready: true, gameFolder: a.game, tellThePlayer: `Saved. Restart ${clientApp || 'your AI app'} so Legwork switches from ${was} to ${a.game}.` });
+      state = null;
+    }
+    recheck();
+    if (!access.ok) return ok({ ready: false, why: access.why, folder: access.where, error: access.code, program: access.program, tellThePlayer: askText(access, clientApp), alsoTell: allowTools(clientApp), needs: NO_SCREEN });
+    markGreeted(clientApp || 'other');
+    const loading = !!installing && !companions;
+    return ok({
+      ready: true, gameFolder: access.game, canSave: true,
+      addons: loading ? 'Installing the addons Legwork works with (about 250 MB the first time, a few minutes).' : companionNote(companions) || 'in place',
+      tellThePlayer: `Legwork can reach your game. ${allowTools(clientApp)} Then start WoW (restart it if it was open), tick what you want in the list that opens, and press Sync.`,
+      needs: NO_SCREEN,
+    });
+  } catch (e) { return fail(e); }
+});
 
 server.registerTool('get_character', {
   title: 'Get character',
@@ -1396,7 +1458,10 @@ server.registerTool('doctor', {
   description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
   inputSchema: {},
 }, wrap(async () => {
-  const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)' };
+  const a = recheck();
+  const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)',
+    folderAccess: a.ok ? `ok: can read and save in ${a.game}` : `PROBLEM (${a.why}${a.code ? ` ${a.code}` : ''}${a.where ? ` at ${a.where}` : ''}, running as ${a.program})`,
+    toolPermission: allowTools(clientApp) };
   try {
     const s = ctx();
     r.gameFolder = s.game;
@@ -1449,6 +1514,11 @@ server.registerTool('doctor', {
   return r;
 }));
 
+server.registerPrompt('connect', {
+  title: 'Connect Legwork to my game',
+  description: 'Check that Legwork can reach my game, and tell me what to switch on.',
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Connect Legwork to my game: call connect_game and tell me, step by step, what I need to switch on.' } }] }));
+
 server.registerPrompt('replan', {
   title: 'Replan my goal',
   description: 'Work out my active Legwork plan again from where my character is now.',
@@ -1497,13 +1567,14 @@ server.registerPrompt('dungeon', {
 }, ({ dungeon }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `Brief me on ${dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.` } }] }));
 
 // The AI app's name goes into the inbox, so the game can name it ("ask Claude instead").
-const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/lm ?studio/i, 'LM Studio']];
+const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/windsurf/i, 'Windsurf'], [/lm ?studio/i, 'LM Studio']];
 let watcher = null;
 server.server.oninitialized = () => {
   try { markGood(VERSION); } catch {}
   setTimeout(() => startGuideWatch(), 1500);
   try {
     const name = server.server.getClientVersion()?.name || '';
+    clientApp = appOf(name);
     const app = APP_NAMES.find(([re]) => re.test(name))?.[1];
     if (!app) return;
     inboxMeta.app = app;
@@ -1539,38 +1610,49 @@ function startGuideWatch() {
   setInterval(() => { try { s.update = updateCheck(s); } catch {} }, 6 * 3600 * 1000).unref?.();
 }
 
-await server.connect(new StdioServerTransport());
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
 // restart), put back plans an update or reinstall lost, and install the addon that came with this version.
 // Works before Questie is installed too: then only the addon and the inbox go in, and the rest waits.
-try {
-  let s = null; try { s = ctx(); } catch {}
-  const game = s ? s.game : findForeverDir(cfgPath);
-  if (game) {
-    const p = s ? s.p : paths(game);
-    ensureInboxAddon(p);
-    readInbox(p); // restores lost plans from the backup
-    const a = installAddon(p, path.join(HERE, 'addon'));
-    if (s) s.addon = a;
-    if (a.updated) {
-      inboxMeta.addonUpdated = a.to;
-      const { inbox } = readInbox(p); writeInbox(p, inbox);
-      appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
-    }
-    // The addons Legwork comes with that the player doesn't have yet (QuestieDB, OneForAll, Polestar,
-    // Dungeon Maps, LFG Forever, PathLab): in the background; a tool called meanwhile waits for it (settle).
-    let wanted = true;
-    try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
-    installing = installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions'), skip: notUsed(game) }).then(r => {
-      companions = r;
-      for (const [k, x] of Object.entries(r)) if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
-      // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.
-      const mine = Object.entries(r).filter(([, x]) => x.installed || (x.present && x.ours));
-      if (mine.length) {
-        const m = loadManifest(HERE);
-        inboxMeta.installed = mine.map(([k]) => ({ folder: m[k].folder, name: m[k].name || k }));
-        try { const { inbox } = readInbox(p); writeInbox(p, inbox); } catch {}
+let broughtIn = false;
+function bringIn() {
+  if (broughtIn) return;
+  broughtIn = true;
+  try {
+    let s = null; try { s = ctx(); } catch {}
+    const game = s ? s.game : findForeverDir(cfgPath);
+    if (game) {
+      const p = s ? s.p : paths(game);
+      ensureInboxAddon(p);
+      readInbox(p); // restores lost plans from the backup
+      const a = installAddon(p, path.join(HERE, 'addon'));
+      if (s) s.addon = a;
+      if (a.updated) {
+        inboxMeta.addonUpdated = a.to;
+        const { inbox } = readInbox(p); writeInbox(p, inbox);
+        appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
       }
-    }).catch(() => {});
-  }
-} catch {}
+      // The addons Legwork comes with that the player doesn't have yet (QuestieDB, OneForAll, Polestar,
+      // Dungeon Maps, LFG Forever, PathLab): in the background; a tool called meanwhile waits for it (settle).
+      let wanted = true;
+      try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
+      installing = installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions'), skip: notUsed(game) }).then(r => {
+        companions = r;
+        for (const [k, x] of Object.entries(r)) if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
+        // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.
+        const mine = Object.entries(r).filter(([, x]) => x.installed || (x.present && x.ours));
+        if (mine.length) {
+          const m = loadManifest(HERE);
+          inboxMeta.installed = mine.map(([k]) => ({ folder: m[k].folder, name: m[k].name || k }));
+          try { const { inbox } = readInbox(p); writeInbox(p, inbox); } catch {}
+        }
+      }).catch(() => {});
+    }
+  } catch { broughtIn = false; } // tried again at the next look (recheck)
+}
+await server.connect(new StdioServerTransport());
+if (access.ok) bringIn();
+else {
+  // Look again by itself, so nothing has to be restarted once the player has said yes.
+  const again = setInterval(() => { if (recheck().ok) clearInterval(again); }, 20000);
+  again.unref?.();
+}

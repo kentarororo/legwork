@@ -43,7 +43,7 @@ Works the same on Mac and Windows.
 
 1. Open Claude desktop, go to **Settings > Extensions**. If there's no Extensions row, go to **Settings > Desktop app** and select **Manage** next to **Extensions**.
 2. **Drag `legwork.mcpb` onto that page**, then select **Install** and confirm. (Or **Advanced settings > Install Extension…** and pick the file.) Double-clicking the file works on some computers but often not on Windows, so drag it instead.
-3. That's it. It finds the game in the usual install folder. Only fill in the **World of Warcraft folder** setting if you installed the game somewhere else.
+3. Claude asks for **your World of Warcraft folder**: pick it. Then ask Claude **"Connect Legwork to my game"** and choose **Always allow** when it asks about Legwork's tools.
 
 ### Any other app (ChatGPT desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf, LM Studio...)
 
@@ -130,6 +130,10 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons L
 
 | Problem | Fix |
 | --- | --- |
+| Your AI says Legwork can't save into the game folder | Do the steps it gives you, then say "done". On Windows it is usually **Controlled folder access**: Windows Security > Virus & threat protection > Manage ransomware protection > Allow an app through Controlled folder access > Add an allowed app > Recently blocked apps. On a Mac: System Settings > Privacy & Security > Files & Folders, or the folder's Sharing & Permissions in Finder (Command-I). Leave the protection itself on. |
+| Your AI says it can't find the game | Tell it the folder in chat: *"my game is in E:\Games\World of Warcraft"*. It remembers. |
+| The app asks before every Legwork step | Pick **Always allow**, not Allow once. In Claude, all at once: **Customize > Connectors > Legwork**. Codex, ChatGPT desktop and Gemini CLI: run the install line again and answer yes. |
+| The app offers to control your screen for Legwork | Say no. Legwork works through files and never needs screen control. |
 | Double-clicking `legwork.mcpb` does nothing, or Windows asks which app to open it with | Drag it onto Claude's **Extensions** page instead (step 3). If your browser saved it as `legwork.zip` or `legwork.mcpb.zip`, rename it back to `legwork.mcpb` first. |
 | The installer says "Legwork needs Node.js" | Install the LTS version from [nodejs.org](https://nodejs.org), then run the line again. |
 | The installer skipped a config "it couldn't read" | That file has comments in it. Add the `legwork` block from `legwork-mcp.json` by hand. |

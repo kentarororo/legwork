@@ -48,8 +48,9 @@ test('a wrong setting never picks up another install sitting next to it', () => 
 
 test('the Mac default is /Applications/World of Warcraft', async () => {
   const { defaultWowPaths } = await import('../src/character.mjs');
-  assert.deepEqual(defaultWowPaths('darwin'), ['/Applications/World of Warcraft']);
-  assert.ok(defaultWowPaths('win32').some(p => p.includes('Program Files (x86)')));
+  assert.equal(defaultWowPaths('darwin')[0], '/Applications/World of Warcraft');
+  assert.equal(defaultWowPaths('win32')[0], 'C:\\Program Files (x86)\\World of Warcraft');
+  assert.ok(defaultWowPaths('win32').includes('E:\\Games\\World of Warcraft'));
 });
 
 test('saving creates the inbox addon if missing and writes a backup', () => {

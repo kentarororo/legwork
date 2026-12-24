@@ -1,5 +1,6 @@
 // Finds the WoW Forever install and reads the Legwork snapshot (SavedVariables) for a character.
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { parseAssignments } from './lua.mjs';
 
@@ -7,8 +8,12 @@ const TOC = path.join('Interface', 'AddOns', 'QuestieDB', 'QuestieDB_Forever.toc
 
 // Where World of Warcraft usually lives, per platform.
 export function defaultWowPaths(platform = process.platform) {
-  if (platform === 'darwin') return ['/Applications/World of Warcraft'];
-  if (platform === 'win32') return ['C:\\Program Files (x86)\\World of Warcraft', 'C:\\Program Files\\World of Warcraft', 'D:\\World of Warcraft', 'D:\\Games\\World of Warcraft'];
+  if (platform === 'darwin') return ['/Applications/World of Warcraft', path.join(os.homedir(), 'Applications', 'World of Warcraft'), '/Applications/Games/World of Warcraft'];
+  if (platform === 'win32') {
+    const out = [];
+    for (const d of 'CDEFG') for (const f of ['Program Files (x86)\\', 'Program Files\\', '', 'Games\\', 'Battle.net\\', 'Blizzard\\']) out.push(`${d}:\\${f}World of Warcraft`);
+    return out;
+  }
   return [];
 }
 
@@ -40,7 +45,7 @@ export function findGameDir(wowPath, { platform = process.platform, defaults } =
     const hit = searchFrom(c);
     if (hit) return hit;
   }
-  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.join('; ') || 'nothing set'}). Legwork installs QuestieDB by itself when it can find the game: set your World of Warcraft folder in the Legwork extension settings if the game isn't in the usual place, then restart your AI app.`);
+  throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.length > 4 ? `${tried.slice(0, 3).join('; ')} and ${tried.length - 3} other usual places` : tried.join('; ') || 'nothing set'}). Legwork installs QuestieDB by itself when it can find the game: set your World of Warcraft folder in the Legwork extension settings if the game isn't in the usual place, then restart your AI app.`);
 }
 
 // The Forever folder even before Questie is installed, so a first install can put the Legwork addon in

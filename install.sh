@@ -56,5 +56,15 @@ if [ -d "$HOME_DIR/app" ]; then mv "$HOME_DIR/app" "$HOME_DIR/app.old"; fi
 mv "$HOME_DIR/app.new" "$HOME_DIR/app"
 rm -rf "$HOME_DIR/app.old"
 
-# 5. Put the addon into the game and add Legwork to the AI apps found on this computer.
+# 5. Ask now whether Legwork's tools may run without a question each time, for the apps that have a
+#    setting for it. Only a person at the keyboard can say yes (--allow-tools says the same).
+if [ ! -f "$HOME_DIR/tools-allowed" ] && [ -z "${CI:-}" ] && [ -t 1 ] && { [ -d "$HOME/.codex" ] || [ -d "$HOME/.gemini" ]; } && (: </dev/tty) 2>/dev/null; then
+  say ""
+  say "Codex, ChatGPT desktop and Gemini CLI ask before each step a tool takes."
+  printf '%s' "Let Legwork's own tools run without asking each time? They read your character and save plans in the game folder. [y/N] "
+  ANSWER=""; read -r ANSWER </dev/tty || true
+  case "$ANSWER" in [Yy]*) set -- "$@" --allow-tools; : > "$HOME_DIR/tools-allowed" ;; esac
+fi
+
+# 6. Put the addon into the game and add Legwork to the AI apps found on this computer.
 "$NODE" "$HOME_DIR/app/start.mjs" setup --node "$NODE" "$@"

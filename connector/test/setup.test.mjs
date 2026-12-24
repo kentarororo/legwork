@@ -60,3 +60,39 @@ test('setup: only apps that are installed, the addon into the game, and lines fo
   assert.match(text, /claude mcp add --scope user legwork -- \/usr\/bin\/node/);
   assert.ok(fs.existsSync(path.join(home, 'Legwork', 'legwork-mcp.json')));
 });
+
+test('what the player chose for Legwork in an app survives an update; a yes to the installer is written down', () => {
+  const d = tmp(); const f = path.join(d, 'config.toml');
+  fs.writeFileSync(f, '[mcp_servers.legwork]\ncommand = "old"\nargs = [\n  "a",\n  "b"\n]\nenv = { LEGWORK_WOW_PATH = "/games/wow" }\ntool_timeout_sec = 300\n\n[mcp_servers.legwork.tools.guide]\napproval_mode = "approve"\n\n[mcp_servers.other]\ncommand = "x"\ndefault_tools_approval_mode = "prompt"\n');
+  addToCodex(f, entry);
+  let text = fs.readFileSync(f, 'utf8');
+  assert.match(text, /\[mcp_servers\.legwork\]\ncommand = "\/usr\/local\/bin\/node"\nargs = \["[^\n]+"\]\nenv = \{ LEGWORK_WOW_PATH = "\/games\/wow" \}\ntool_timeout_sec = 300\n\n\[mcp_servers\.legwork\.tools\.guide\]\napproval_mode = "approve"\n$/);
+  assert.match(text, /\[mcp_servers\.other\]\ncommand = "x"\ndefault_tools_approval_mode = "prompt"\n/);
+  assert.doesNotMatch(text, /"old"|"b"/);
+  assert.deepEqual(addToCodex(f, entry), { same: true });
+  addToCodex(f, entry, { allow: true });
+  text = fs.readFileSync(f, 'utf8');
+  assert.equal((text.match(/default_tools_approval_mode = "approve"/g) || []).length, 1);
+  assert.match(text, /default_tools_approval_mode = "prompt"/, "another server's setting is not touched");
+  addToCodex(f, entry); // a later update without the question
+  assert.equal(fs.readFileSync(f, 'utf8').match(/default_tools_approval_mode = "approve"/g).length, 1);
+
+  const j = path.join(d, 'gemini.json');
+  fs.writeFileSync(j, JSON.stringify({ mcpServers: { legwork: { command: 'old', args: [], env: { LEGWORK_WOW_PATH: '/w' }, timeout: 9 } } }));
+  addToJson(j, 'mcpServers', entry);
+  assert.deepEqual(JSON.parse(fs.readFileSync(j, 'utf8')).mcpServers.legwork, { ...entry, env: { LEGWORK_WOW_PATH: '/w' }, timeout: 9 });
+});
+
+test('setup asks for the yes in each app, and only writes "always allow" after one', () => {
+  const run = allowTools => {
+    const home = tmp(); fs.mkdirSync(path.join(home, '.codex')); fs.mkdirSync(path.join(home, '.gemini'));
+    fs.mkdirSync(path.join(home, 'World of Warcraft', '_forever_', 'Interface', 'AddOns'), { recursive: true });
+    const appDir = path.join(home, 'Legwork', 'app'); fs.mkdirSync(appDir, { recursive: true });
+    const r = setup({ appDir, wowPath: path.join(home, 'World of Warcraft'), home, platform: 'linux', env: {}, allowTools });
+    return { text: r.lines.join('\n'), codex: fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8'), gemini: fs.readFileSync(path.join(home, '.gemini', 'settings.json'), 'utf8') };
+  };
+  const no = run(false), yes = run(true);
+  assert.match(no.text, /When Codex asks to run a Legwork tool/);
+  assert.doesNotMatch(no.codex + no.gemini, /approve|trust/);
+  assert.match(yes.codex, /default_tools_approval_mode = "approve"/); assert.match(yes.gemini, /"trust": true/);
+});

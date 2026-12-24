@@ -1,6 +1,6 @@
 {
   "name": "legwork-connector",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "Legwork connector: turns your AI into a smart assistant for WoW Forever, from your character and the game's own data",
   "main": "server.mjs",
   "scripts": {

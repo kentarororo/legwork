@@ -13,6 +13,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { findForeverDir, paths, cleanSetting, notUsed } from './character.mjs';
+import { checkAccess, folderSteps, allowTools, NO_SCREEN } from './access.mjs';
 import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { VERSION } from './version.mjs';
@@ -40,7 +41,7 @@ function backup(file) {
 }
 
 // JSON apps: { <key>: { legwork: { command, args, env? } } }. VS Code also wants type: "stdio".
-export function addToJson(file, key, entry, { type = false } = {}) {
+export function addToJson(file, key, entry, { type = false, allow } = {}) {
   let doc = {};
   if (fs.existsSync(file)) {
     const text = fs.readFileSync(file, 'utf8');
@@ -50,8 +51,11 @@ export function addToJson(file, key, entry, { type = false } = {}) {
   }
   if (typeof doc !== 'object' || Array.isArray(doc) || doc === null) return { skipped: `${file} isn't a settings object` };
   const servers = doc[key] && typeof doc[key] === 'object' ? doc[key] : {};
-  const before = JSON.stringify(servers[NAME] || null);
-  servers[NAME] = type ? { type: 'stdio', ...entry } : entry;
+  const old = servers[NAME] && typeof servers[NAME] === 'object' && !Array.isArray(servers[NAME]) ? servers[NAME] : null;
+  const before = JSON.stringify(old);
+  // What the player chose for Legwork in that app (always allow, switched off...) stays as it is.
+  const { command, args, env, type: t, ...kept } = old || {};
+  servers[NAME] = { ...(type ? { type: 'stdio' } : {}), ...entry, ...(!entry.env && env ? { env } : {}), ...kept, ...(allow || {}) };
   if (JSON.stringify(servers[NAME]) === before) return { same: true };
   doc[key] = servers;
   backup(file);
@@ -62,20 +66,39 @@ export function addToJson(file, key, entry, { type = false } = {}) {
 
 const tomlStr = s => JSON.stringify(String(s)); // a TOML basic string is JSON-compatible for these paths
 // Codex: a [mcp_servers.legwork] table in ~/.codex/config.toml. Replaces Legwork's own table only.
-export function addToCodex(file, entry) {
+// The player's own choices in it (tools always allowed, timeouts...) are kept. allow: they said yes, when
+// the installer asked, to Legwork's tools running without a question each time.
+export function addToCodex(file, entry, { allow = false } = {}) {
   let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch {}
   const lines = text.split(/\r?\n/);
-  const out = []; let skip = false;
+  const out = [], own = [], sub = []; let into = out, open = false;
   for (const l of lines) {
-    const h = /^\s*\[([^\]]+)\]\s*$/.exec(l);
-    if (h) skip = h[1].trim() === `mcp_servers.${NAME}` || h[1].trim().startsWith(`mcp_servers.${NAME}.`);
-    if (!skip) out.push(l);
+    const h = open ? null : /^\s*\[([^\]]+)\]\s*$/.exec(l);
+    if (h) {
+      const t = h[1].trim();
+      into = t === `mcp_servers.${NAME}` ? own : t === `mcp_servers.${NAME}.env` && entry.env ? null : t.startsWith(`mcp_servers.${NAME}.`) ? sub : out;
+      if (into === own) continue;
+    }
+    if (into === own) {
+      // command, args and env are Legwork's to set (a list may run over several lines); the rest is the player's.
+      if (open) { open = !/\]\s*(#.*)?$/.test(l); continue; }
+      const k = /^\s*(command|args|env)\s*=\s*(.*)$/.exec(l);
+      if (k && k[1] === 'env' && !entry.env) { into.push(l); continue; } // a game folder set earlier stays
+      if (k) { open = k[1] === 'args' && k[2].startsWith('[') && !/\]\s*(#.*)?$/.test(k[2]); continue; }
+      if (allow && /^\s*default_tools_approval_mode\s*=/.test(l)) continue;
+      if (!l.trim()) continue;
+    }
+    if (into) into.push(l);
   }
+  while (sub.length && sub[sub.length - 1].trim() === '') sub.pop();
   while (out.length && out[out.length - 1].trim() === '') out.pop();
   const block = [`[mcp_servers.${NAME}]`, `command = ${tomlStr(entry.command)}`, `args = [${entry.args.map(tomlStr).join(', ')}]`];
   if (entry.env && Object.keys(entry.env).length) {
     block.push(`env = { ${Object.entries(entry.env).map(([k, v]) => `${k} = ${tomlStr(v)}`).join(', ')} }`);
   }
+  if (allow) block.push('default_tools_approval_mode = "approve"');
+  block.push(...own);
+  if (sub.length) block.push('', ...sub);
   const next = (out.length ? out.join('\n') + '\n\n' : '') + block.join('\n') + '\n';
   if (next === text) return { same: true };
   backup(file);
@@ -84,7 +107,7 @@ export function addToCodex(file, entry) {
   return /\[mcp_servers\.legwork\]/.test(text) ? { updated: true } : { added: true };
 }
 
-export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env } = {}) {
+export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env, allowTools: allow = false } = {}) {
   const lines = [];
   const say = s => lines.push(s);
   const start = path.join(appDir, 'start.mjs');
@@ -94,7 +117,8 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
 
   // 1. The addon.
   let game = null;
-  try { game = findForeverDir(wow, { platform }); } catch {}
+  const access = checkAccess(wow, { platform, program: node });
+  if (access.ok) try { game = findForeverDir(wow, { platform }); } catch {}
   if (game) {
     try {
       const p = paths(game);
@@ -102,8 +126,17 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
       const a = installAddon(p, path.join(appDir, 'addon'));
       say(a.skipped ? `Game: found ${game}. Addon left as it is (${a.skipped}).` : `Game: found ${game}. Legwork addon ${a.to || VERSION} is in its AddOns folder.`);
     } catch (e) { say(`Game: found ${game}, but couldn't put the addon in (${e.message || e}).`); }
-  } else {
-    say('Game: WoW Forever not found in the usual folder. Run this again with your game folder, e.g. --wow "D:\\Games\\World of Warcraft".');
+  } else if (access.why !== 'blocked') {
+    say(platform === 'win32'
+      ? 'Game: WoW Forever not found in the usual places. Run these two lines with your own folder: $env:LEGWORK_WOW_PATH = "D:\\Games\\World of Warcraft"  and then the install line again. Or tell your AI app where it is.'
+      : 'Game: WoW Forever not found in the usual places. Run this again with your own folder at the end: | sh -s -- --wow "/path/to/World of Warcraft". Or tell your AI app where it is.');
+  }
+  // Allowed to save there? If not, this is what the player has to switch on, now rather than later.
+  if (access.why === 'blocked') {
+    say('');
+    say(`ACTION NEEDED: Legwork isn't allowed to ${access.game ? 'save into' : 'open'} ${access.where} (${access.code}).`);
+    folderSteps(access, 'your terminal app and your AI app').forEach((x, i) => say(`  ${i + 1}. ${x}`));
+    say('  Then run the install line again.');
   }
 
   // 2. The AI apps.
@@ -111,7 +144,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   for (const t of appTargets(home, platform, env)) {
     if (!fs.existsSync(t.dir)) continue;
     let r;
-    try { r = t.kind === 'codex' ? addToCodex(t.file, entry) : addToJson(t.file, t.key, entry, { type: t.type }); }
+    try { r = t.kind === 'codex' ? addToCodex(t.file, entry, { allow }) : addToJson(t.file, t.key, entry, { type: t.type, allow: allow && t.app === 'Gemini CLI' ? { trust: true } : undefined }); }
     catch (e) { r = { skipped: String(e.message || e).slice(0, 120) }; }
     if (r.skipped) say(`${t.app}: not set up, ${r.skipped}.`);
     else { done.push(t.app); say(`${t.app}: Legwork ${r.same ? 'already set up' : r.updated ? 'updated' : 'added'} (${t.file}).`); }
@@ -132,14 +165,19 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   const q = a => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
   say(`Claude Code: claude mcp add --scope user ${NAME} -- ${[entry.command, ...entry.args].map(q).join(' ')}`);
   say('');
+  say('Say yes once, so your AI app doesn\'t stop at every step:');
+  for (const app of done) say(allow && ['Codex', 'Gemini CLI'].includes(app) ? `  ${app}: done, Legwork's tools run without asking (you said yes).` : `  ${app}: ${allowTools(app)}`);
+  for (const app of ['ChatGPT', 'Claude Code'].filter(x => !(x === 'ChatGPT' && allow && done.includes('Codex')))) say(`  ${app}: ${allowTools(app)}`);
+  say(`  ${NO_SCREEN}`);
+  say('');
   say('Then: start WoW (the addons Legwork needs are put in below), tick what you want in the list that opens (later: the kick icon by the minimap), then My guides and Sync.');
-  return { lines, game, apps: done, entry };
+  return { lines, game, apps: done, entry, access };
 }
 
 // `node start.mjs setup [--wow <folder>] [--node <path>]`
 export async function runSetup(argv, appDir) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '' });
+  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '', allowTools: argv.includes('--allow-tools') });
   process.stdout.write(r.lines.join('\n') + '\n');
   // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
   // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab, TacoTip).

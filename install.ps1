@@ -52,9 +52,22 @@ try {
   } catch { Fail 'an AI app is still using Legwork. Close your AI apps, then run this line again.' }
   if (Test-Path $old) { Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue }
 
-  # 5. Put the addon into the game and add Legwork to the AI apps found on this computer.
+  # 5. Ask now whether Legwork's tools may run without a question each time, for the apps that have a
+  #    setting for it. Only a person at the keyboard can say yes.
+  $allow = $env:LEGWORK_ALLOW_TOOLS -eq '1' # an AI agent sets this only after the player said yes
+  $said = Join-Path $home_ 'tools-allowed'
+  $apps = (Test-Path (Join-Path $env:USERPROFILE '.codex')) -or (Test-Path (Join-Path $env:USERPROFILE '.gemini'))
+  if (-not $allow -and $apps -and -not (Test-Path $said) -and -not $env:CI -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+    Write-Host ''
+    Write-Host 'Codex, ChatGPT desktop and Gemini CLI ask before each step a tool takes.'
+    $answer = Read-Host "Let Legwork's own tools run without asking each time? They read your character and save plans in the game folder. [y/N]"
+    if ($answer -match '^[Yy]') { $allow = $true; New-Item -ItemType File -Force -Path $said | Out-Null }
+  }
+
+  # 6. Put the addon into the game and add Legwork to the AI apps found on this computer.
   $setupArgs = @((Join-Path $app 'start.mjs'), 'setup', '--node', $node)
   if ($env:LEGWORK_WOW_PATH) { $setupArgs += @('--wow', $env:LEGWORK_WOW_PATH) }
+  if ($allow) { $setupArgs += '--allow-tools' }
   & $node @setupArgs
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

@@ -44,7 +44,7 @@ function sandbox(extra = '', opts = {}) {
 
 async function connect(game, name = 'legwork-test') {
   const client = new Client({ name, version: '1' });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')], env: { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_NO_UPDATE_CHECK: '1' } }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '..', 'server.mjs')], env: { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_NO_UPDATE_CHECK: '1', LEGWORK_HOME: path.join(game, 'legwork-home') } }));
   const call = async (name, args = {}) => {
     const r = await client.callTool({ name, arguments: args });
     const text = r.content[0].text;

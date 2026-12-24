@@ -8,7 +8,14 @@ Legwork turns the player's AI app into an assistant for WoW Forever: it gives yo
 
 ## Before you start
 
-Nothing. The install line brings every addon Legwork works with (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip) and installs the ones the player doesn't have. A player can set any of them except QuestieDB to **Not used** in game (Legwork's Settings tab) or by asking you (the `settings` tool): then it isn't needed, and you shouldn't ask for it.
+Ask the player for the two yeses up front, in one message, before you run anything:
+
+1. Running the install line below. It downloads from GitHub and writes to Legwork's folder, the World of Warcraft folder and the AI apps' MCP settings, so your sandbox may need their approval for each.
+2. Letting Legwork's own tools run without a question each time. Only if they say yes, add `--allow-tools` (Mac or Linux: `| sh -s -- --allow-tools`; Windows: `$env:LEGWORK_ALLOW_TOOLS = '1'` before the line); it sets this for Codex, ChatGPT desktop and Gemini CLI. Never answer that question or add the flag for them.
+
+Don't ask for screen control ("computer use"): nothing here needs it.
+
+Nothing has to be installed first. The install line brings every addon Legwork works with (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip) and installs the ones the player doesn't have. A player can set any of them except QuestieDB to **Not used** in game (Legwork's Settings tab) or by asking you (the `settings` tool): then it isn't needed, and you shouldn't ask for it.
 
 ## Install or update
 
@@ -27,7 +34,7 @@ Run the installer for the player's system. It needs no MCP tools, only a shell a
 
 The same line installs and updates. It downloads `dist/legwork.mcpb`, checks it against the SHA-256 in `dist/latest.json`, unpacks it into Legwork's folder, copies the addon into AddOns, installs QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab and TacoTip next to it when the player doesn't have them (their authors' own releases, unchanged, about 250 MB the first time; a copy the player installed is never touched), and adds a `legwork` MCP server to Codex, Gemini CLI, Cursor, VS Code, Windsurf and LM Studio if they are installed (each config is backed up first).
 
-Read its output and pass on anything it asks the player to do. It prints the Command and Argument for apps it can't configure (ChatGPT desktop) and a `claude mcp add` line for Claude Code.
+Read its output and pass on anything it asks the player to do, first of all a line that starts with ACTION NEEDED (the game folder is closed to Legwork) and the "Say yes once" lines. It prints the Command and Argument for apps it can't configure (ChatGPT desktop) and a `claude mcp add` line for Claude Code.
 
 After installing or updating, tell the player to:
 
@@ -39,10 +46,11 @@ Claude desktop users can skip all of this: they drag `legwork.mcpb` onto Setting
 
 ## When the connector is already running
 
-If you have the Legwork tools, `update_legwork` updates in place; then the same restarts apply. `doctor` checks the whole setup, and `settings` shows and changes how Legwork is set up for the player (its switches, which addons it uses, who does each job in game). The connector's own instructions explain the planning tools.
+If you have the Legwork tools, call `connect_game` first with a new player: it checks the game folder and says what to switch on. `update_legwork` updates in place; then the same restarts apply. `doctor` checks the whole setup, and `settings` shows and changes how Legwork is set up for the player (its switches, which addons it uses, who does each job in game). The connector's own instructions explain the planning tools.
 
 ## Don't
 
+- Don't switch a permission, sandbox or protection off for the player, or on their behalf. Say what to allow and where; they do it.
 - Don't edit the player's `WTF` or `SavedVariables` files, or the `Legwork_Inbox` folder: plans live there.
 - Don't copy files from Polestar, Questie, OneForAll or RestedXP into this repository.
 - Don't change, unpack or re-zip the zips in `dist/companions/` (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip): each is its author's release, carried unchanged (see THIRD_PARTY.md for each one's terms). PathLab's is over GitHub's 100 MB file limit and Polestar's is close to it, so they are kept as byte ranges (`.part1`, `.part2`, ...) that join back into the author's zip; a new release is split the same way (`split -b 40M`), with `parts` and the whole file's checksum in the list. A newer release goes in only as the author's own zip, with its checksum in `connector/companions.json`.
