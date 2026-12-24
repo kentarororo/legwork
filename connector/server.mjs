@@ -914,7 +914,7 @@ server.registerTool('save_plan', {
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
     warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list), review: rv.out, fit: r.fit,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Sync in the Legwork window (or type /lw sync); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
+    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Sync in the Legwork window (or right-click the kick icon); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
   };
 }));
 
@@ -1363,7 +1363,10 @@ server.registerTool('settings', {
     appendLog(s.p, { e: 'settings', set: Object.keys(set || {}), use: Object.keys(use || {}), role });
   }
   const want = inbox.settings && inbox.settings.id !== applied ? inbox.settings : null;
-  const chosen = k => (want?.set && k in want.set ? want.set[k] : cur[k]);
+  // Asking for calm puts the switches that follow it back in line, all but the ones asked for with it
+  // (Set.FollowCalm in Settings.lua).
+  const recalm = want?.set && 'calm' in want.set;
+  const chosen = k => (want?.set && k in want.set ? want.set[k] : recalm && byKey.get(k)?.calmOff ? undefined : cur[k]);
   // The calm screen (on unless the player chose the full one) starts a few more switches off; the round
   // button stays for a player who has placed it (Set.On in Settings.lua says the same).
   const calm = chosen('calm') !== false;
@@ -1374,17 +1377,17 @@ server.registerTool('settings', {
   const arr = v => (Array.isArray(v) ? v : Object.values(v || {}));
   return {
     changed: changed?.length ? changed : undefined,
-    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Sync in the Legwork window (or type /lw sync); the game then says what changed. They can change it back on the Settings tab.' : undefined,
+    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Sync in the Legwork window (or right-click the kick icon); the game then says what changed. They can change it back by clicking the kick icon by the minimap.' : undefined,
     waitingForSync: !changed && want ? 'Earlier changes are saved and take effect at the player\'s next Sync.' : undefined,
     whoDoesWhat: setup ? arr(setup.who).map(w => `${w.job}: ${w.who}${w.note ? ` (${w.note})` : ''}`) : 'Not known yet: the player needs Legwork 0.24.0 in game and one Sync.',
     asOf: setup && ch ? ago(ch.time) : undefined,
     doneTwice: setup && arr(setup.twice).length ? arr(setup.twice) : undefined,
     addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
     alsoNotUsed: [...un].filter(f => !folders.has(f)),
-    screen: calm ? 'calm: few windows and buttons (Polestar in Lite Mode, dungeon overlay and extra buttons tucked away). Switch calm off, or /lw full in game, shows everything.' : 'full: every addon shows all it has. Switch calm on, or /lw calm in game, for a quieter screen.',
+    screen: calm ? 'calm: few windows and buttons; fullpolestar, travelpanel, addonbuttons, dungeonmap and floating are off unless the player ticked them. Switch calm off for everything, or the player clicks the kick icon in game and ticks what they want.' : 'full: every addon shows all it has, except what the player unticked. Switch calm on for a quieter screen, or the player clicks the kick icon in game.',
     gearRole: want?.role || cur.roles?.[ch?.key] || 'auto',
     switches: list.map(e => ({ key: e.key, label: e.label, on: state(e), default: startsOff(e) ? 'off' : 'on', what: short(e.help, 200) })),
-    rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where (for example /pathlab, /polestar).',
+    rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where: the addon opens from its tile on the Home tab of the Legwork window.',
   };
 }));
 

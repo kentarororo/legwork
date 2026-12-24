@@ -221,7 +221,7 @@ function O.Announce()
   local listed = {}
   for _, e in ipairs(O.List()) do
     listed[e.kind.key] = true
-    once(e.kind.key, table.concat(O.Names(e), "|"), O.Line(e) .. ". The Sets tab (/lw) can pause an extra one.")
+    once(e.kind.key, table.concat(O.Names(e), "|"), O.Line(e) .. ". The Sets tab can pause an extra one.")
   end
   for _, k in ipairs(O.KINDS) do
     if not listed[k.key] then once(k.key, "", nil) end
@@ -234,6 +234,6 @@ function O.Announce()
   end
   -- Polestar and PathLab both drawing the way to a step (Route.lua).
   local double = ns.Route ~= nil and ns.Route.Double() and not ns.Route.Sorted()
-  once("route2", double and "1" or "", double and (ns.Route.DOUBLE .. ". The Sets tab (/lw) opens the switch for either one.") or nil)
+  once("route2", double and "1" or "", double and (ns.Route.DOUBLE .. ". The Sets tab opens the switch for either one.") or nil)
   return n
 end

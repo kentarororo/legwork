@@ -76,9 +76,9 @@ end
 -- "M opens the map, Shift+M the overlay", for the chat line and /lw check.
 function D.Hint()
   local map, over = D.MapKey(), D.OverlayKey()
-  local a = map and (map .. " opens the map") or "/dnav opens the map"
+  local a = map and (map .. " opens the map") or "Dungeon Maps' tile on Legwork's Home opens the map"
   if not D.Position() then return a end
-  return a .. ", " .. (over and (over .. " the overlay") or "/dnav overlay the overlay")
+  return a .. ", " .. (over and (over .. " the overlay") or "and the kick icon's list has the overlay")
 end
 
 local function ask()
@@ -87,8 +87,30 @@ local function ask()
   return (pcall(cmd, "overlay"))
 end
 
+-- What the player asked for in the What's on list (or Settings, or through their AI app). Dungeon Maps can
+-- only be asked inside a dungeon, so a wish made outside waits for the next one.
+function D.Want(on) ui().dungeonWish = on and true or false end
+function D.Pick(on) D.Want(on); return D.Settle() end
+function D.Settle()
+  local u = ui()
+  local wish = u.dungeonWish
+  if wish == nil then return nil end
+  if wish == D.OverlayOn() then u.dungeonWish = nil; u.dungeonMap = wish and "overlay" or "keys"; return nil end
+  if not (D.Loaded() and D.Inside() and D.HasMap() and D.Position()) or (InCombatLockdown and InCombatLockdown()) then return nil end
+  if not ask() or D.OverlayOn() ~= wish then return nil end
+  u.dungeonWish = nil; u.dungeonMap = wish and "overlay" or "keys"
+  return wish and "on" or "off"
+end
+-- Is the overlay on, or will it be at the next dungeon?
+function D.Shown()
+  local u = ui()
+  if u.dungeonWish ~= nil then return u.dungeonWish end
+  return D.OverlayOn() or (u.dungeonMap == nil and Set.On("dungeonmap"))
+end
+
 -- Called a few seconds after you arrive somewhere. Returns what it did, for the tests.
 function D.Enter()
+  if ui().dungeonWish ~= nil then return D.Settle() end
   if not (D.Loaded() and D.Inside()) or (LegworkDB.settings or {}).dungeonmap == false then return nil end
   local u, want = ui(), Set.On("dungeonmap")
   -- 0.24.1 switched the overlay on for everyone. On a calm screen it goes back to waiting for its key, once.
@@ -115,7 +137,7 @@ function D.Enter()
   if not ask() or not D.OverlayOn() then return nil end
   u.dungeonMap = "overlay"
   local over = D.OverlayKey()
-  print(L .. "switched on Dungeon Maps' overlay map for you. " .. (over or "/dnav overlay") .. " hides and shows it, "
-    .. (D.MapKey() or "/dnav") .. " opens the full map with bosses and loot. It stays the way you leave it.")
+  print(L .. "switched on Dungeon Maps' overlay map for you. " .. (over or "The kick icon's list") .. " hides and shows it, "
+    .. (D.MapKey() or "its tile on Home") .. " opens the full map with bosses and loot. It stays the way you leave it.")
   return "overlay"
 end

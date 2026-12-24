@@ -329,7 +329,7 @@ function B.Play(plan, quiet)
   end
   P.SetActive(plan.id)
   LegworkDB.polestar = { plan = plan.id, guide = gid, t = time() }
-  if not quiet then say(("playing %s in Polestar (type /polestar to show or hide it)."):format(goal)) end
+  if not quiet then say(("playing %s in Polestar."):format(goal)) end
   return true
 end
 

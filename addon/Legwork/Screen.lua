@@ -1,7 +1,9 @@
 -- Legwork: the calm screen. One install brings a whole kit, and every addon in it puts its own things on
 -- your screen: a button on the minimap, a panel, pop-ups, a map over the dungeon. Each is fine alone;
 -- together they are too much. With the switch "calm" on (the default) the kit starts small: your guide and
--- its arrow, your dungeon tracker, one Legwork button. Everything else is one click away on Legwork's Home.
+-- its arrow, your dungeon tracker, one Legwork button. Everything else is one tick away in the What's on
+-- list behind the kick icon (Choose.lua). calm is the starting point; the switches fullpolestar, travelpanel,
+-- addonbuttons, dungeonmap and floating follow it until the player ticks one of them.
 --
 -- What it does, each thing once, so a choice you make afterwards stays:
 --   Polestar     asks it for its own Lite Mode with its own command, /polestar lite (guide window, arrow,
@@ -40,6 +42,20 @@ end
 
 function X.On() return Set.On("calm") end
 
+-- The three parts this file looks after. A tick by the player is a wish: it is carried out whatever the
+-- addon looked like before, while the switch following calm only undoes what Legwork itself did.
+X.PARTS = { fullpolestar = true, travelpanel = true, addonbuttons = true }
+function X.Want(key, on)
+  local d = did()
+  d.wish = d.wish or {}
+  d.wish[key] = on
+end
+local function wish(key)
+  local w = did().wish
+  if type(w) == "table" then return w[key] end
+end
+function X.Pick(key, on) X.Want(key, on and true or false); return X.Sync() end
+
 -- ---------- Polestar: its own Lite Mode ----------
 -- Read from Polestar's saved settings, never written there. A setting at its default isn't stored.
 function X.PolestarLite()
@@ -57,7 +73,13 @@ function X.Polestar()
   local d = did()
   d.polestar = d.polestar or {}
   local key = profile()
-  if X.On() then
+  local w = wish("fullpolestar")
+  if type(w) == "boolean" then
+    if X.PolestarLite() == w then command("/polestar", w and "full" or "lite") end
+    if X.PolestarLite() ~= w then X.Want("fullpolestar", nil); d.polestar[key] = (not w) and "legwork" or nil end
+    return nil
+  end
+  if not Set.On("fullpolestar") then
     if d.polestar[key] then return nil end
     if X.PolestarLite() then d.polestar[key] = "theirs"; return nil end
     if command("/polestar", "lite") and X.PolestarLite() then d.polestar[key] = "legwork"; return "calm" end
@@ -73,10 +95,17 @@ local function panelOpen()
   local o = _G.PathlabOptions
   return type(o) == "table" and o.panel == true
 end
+function X.PanelOpen() return loaded("Pathlab") and panelOpen() end
 function X.Pathlab()
   if not loaded("Pathlab") or type(_G.PathlabOptions) ~= "table" then return nil end
   local d = did()
-  if X.On() then
+  local w = wish("travelpanel")
+  if type(w) == "boolean" then
+    if panelOpen() ~= w then command("/pathlab", "services") end
+    if panelOpen() == w then X.Want("travelpanel", nil); d.pathlab = (not w) and "legwork" or nil end
+    return nil
+  end
+  if not Set.On("travelpanel") then
     if d.pathlab then return nil end
     if not panelOpen() then d.pathlab = "theirs"; return nil end
     if command("/pathlab", "services") and not panelOpen() then d.pathlab = "legwork"; return "calm" end
@@ -98,10 +127,16 @@ function X.Collected()
   local q = type(_G.OneForAllDB) == "table" and _G.OneForAllDB.qol
   return type(q) == "table" and q.mmCollect == true
 end
+-- Are there any buttons for Legwork to hide or show? (Not when OneForAll looks after them.)
+function X.HasButtons()
+  if X.Collected() then return false end
+  for _, b in ipairs(X.BUTTONS) do if loaded(b[1]) and type(_G[b[2]]) == "table" then return true end end
+  return false
+end
 local hidden = {} -- button name -> true, this session: what Legwork hid
 function X.Buttons()
   local n = 0
-  if X.On() and not X.Collected() then
+  if not Set.On("addonbuttons") and not X.Collected() then
     for _, b in ipairs(X.BUTTONS) do
       local f = loaded(b[1]) and _G[b[2]]
       if type(f) == "table" and f.IsShown and f:IsShown() then
@@ -155,23 +190,13 @@ function X.Sync()
   return out
 end
 
-local EVERYTHING = "Everything is still there: click it on Legwork's Home (/lw). /lw full brings it all back on screen."
-function X.Login()
-  local out = X.Sync()
-  if not out or not X.On() then return end
-  local d = did()
-  if d.told and #out == 0 then return end
-  d.told = true
-  print(L .. "your screen starts calm: your guide, its arrow and one Legwork button by the minimap"
-    .. (#out > 0 and (" (" .. table.concat(out, ", ") .. ")") or "") .. ". " .. EVERYTHING)
-  return true
-end
+-- At login it is quiet: the What's on list (Choose.lua) says how it works, once.
+function X.Login() return X.Sync() end
 
 -- /lw calm and /lw full.
 function X.Switch(on)
   if busy() then print(L .. "not in combat. Try again after the fight."); return false end
   Set.Toggle("calm", on)
-  if on then print(L .. "calm screen on. " .. EVERYTHING)
-  else print(L .. "calm screen off: Polestar's extras, PathLab's panel and every addon's own button are back. /lw calm tidies up again.") end
+  print(L .. (on and "calm screen: your guide and a few helpers." or "everything is on.") .. " Click the kick icon to pick your own.")
   return true
 end

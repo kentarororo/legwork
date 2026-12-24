@@ -33,7 +33,7 @@ After installing or updating, tell the player to:
 
 1. restart their AI app,
 2. quit and restart the game once (WoW only loads new addon files at startup),
-3. in game, press **Sync** in the Legwork window (`/lw`).
+3. in game, click the kick icon by the minimap, tick what they want on, then **My guides** and **Sync**.
 
 Claude desktop users can skip all of this: they drag `legwork.mcpb` onto Settings > Extensions.
 
@@ -46,6 +46,7 @@ If you have the Legwork tools, `update_legwork` updates in place; then the same 
 - Don't edit the player's `WTF` or `SavedVariables` files, or the `Legwork_Inbox` folder: plans live there.
 - Don't copy files from Polestar, Questie, OneForAll or RestedXP into this repository.
 - Don't change, unpack or re-zip the zips in `dist/companions/` (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip): each is its author's release, carried unchanged (see THIRD_PARTY.md for each one's terms). PathLab's is over GitHub's 100 MB file limit and Polestar's is close to it, so they are kept as byte ranges (`.part1`, `.part2`, ...) that join back into the author's zip; a new release is split the same way (`split -b 40M`), with `parts` and the whole file's checksum in the list. A newer release goes in only as the author's own zip, with its checksum in `connector/companions.json`.
-- Don't put any of those addons' code or data into Legwork's own files, and never write to their settings. The two exceptions are documented in the README: PathLab's **Follow guides**, and the starting settings of TacoTip for a player who never ran it. OneForAll's author asks other addons not to touch its saved settings, frames or functions: don't. Asking an addon for something through its own chat command (`/polestar lite`, `/pathlab services`, `/dnav overlay`) is the same as the player typing it, and is said in chat.
-- Don't put anything new on the player's screen by default. The kit starts calm (`addon/Legwork/Screen.lua`): a new window, button or pop-up starts off, or stays away while the switch `calm` is on.
+- Don't put any of those addons' code or data into Legwork's own files, and never write to their settings. The two exceptions are documented in the README: PathLab's **Follow guides**, and the starting settings of TacoTip for a player who never ran it. OneForAll's author asks other addons not to touch its saved settings, frames or functions: don't. Asking an addon for something through its own chat command (`/polestar lite`, `/pathlab services`, `/dnav overlay`) is the same as the player typing it; it happens when the player ticks its line, or once when Legwork starts small.
+- Don't put anything new on the player's screen by default. The kit starts calm (`addon/Legwork/Screen.lua`): a new window, button or pop-up starts off, or stays away while the switch `calm` is on, and gets a line in the list behind the kick icon (`addon/Legwork/Choose.lua`). That list is the one thing that opens by itself, once.
+- Don't send players to chat commands. Whatever they need is a click: the kick icon's list, the Legwork window, or a button. Text the player sees in game names no commands.
 - Don't switch on a helper that acts for the player (sell grey items, repair, accept and hand in quests) unless the player asked for it.

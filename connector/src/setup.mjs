@@ -132,7 +132,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   const q = a => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
   say(`Claude Code: claude mcp add --scope user ${NAME} -- ${[entry.command, ...entry.args].map(q).join(' ')}`);
   say('');
-  say('Then: start WoW (the addons Legwork needs are put in below), open Legwork (minimap button or /lw) and press Sync.');
+  say('Then: start WoW (the addons Legwork needs are put in below), tick what you want in the list that opens (later: the kick icon by the minimap), then My guides and Sync.');
   return { lines, game, apps: done, entry };
 }
 

@@ -3,7 +3,7 @@
 ## Notes: Turns your AI into a smart assistant for WoW Forever: it knows your character and puts the plan in your game as a guide. Works with Polestar, OneForAll and QuestieDB, which Legwork installs for you.
 ## Author: The Legwork authors (built with Claude)
 ## X-License: GPL-3.0-only
-## Version: 0.25.0
+## Version: 0.26.0
 ## SavedVariables: LegworkDB
 ## OptionalDeps: Legwork_Inbox, Auctionator, Polestar
 ## IconTexture: Interface\Icons\Ability_Kick
@@ -29,4 +29,5 @@ Setup.lua
 Dungeon.lua
 Screen.lua
 Window.lua
+Choose.lua
 Core.lua

@@ -11,7 +11,7 @@ end
 -- A fresh game for each scenario.
 local function boot(state, inbox, saved)
   MOCK = state
-  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow" }) do _G[k] = nil end
+  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow", "LegworkChoose" }) do _G[k] = nil end
   dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua"); dofile(here .. "/polestar.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
@@ -375,7 +375,11 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("minimap button made", LegworkMinimapButton ~= nil)
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  check("minimap button opens the window", ns.Window.IsShown())
+  check("0.26.0: the kick icon by the minimap closes the list the first start opened, and opens it again", not ns.Choose.IsShown())
+  LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
+  check("the kick icon opens the list of what's on", ns.Choose.IsShown() and not ns.Window.IsShown())
+  LegworkChoose:Show(); ns.Choose.Frame().more._scripts.OnClick(ns.Choose.Frame().more)
+  check("My guides on that list opens the window", ns.Window.IsShown() and ns.Window.Tab() == "home" and not ns.Choose.IsShown())
   ns.Window.Show("plans")
   local rows = ns.Window.Rows()
   check("plans listed newest first", rows[1].b:GetText() == "two" and rows[2].b:GetText() == "one", rows[1].b:GetText())
@@ -557,7 +561,8 @@ do
   end
   ns.Window.Show("settings")
   check("Settings opens on the calm screen, then the quiet helpers", rows[2].b:GetText():find("YOUR SCREEN", 1, true) ~= nil and rows[3].b:GetText() == "Calm screen" and rows[3].c:GetText():find("On", 1, true) ~= nil
-    and rows[4].b:GetText():find("QUIET HELPERS", 1, true) ~= nil and rows[5].b:GetText() == "Sell grey items at vendors" and rows[5].c:GetText():find("Off", 1, true) ~= nil, rows[2].b:GetText())
+    and rows[4].b:GetText() == "Polestar's extras" and rows[4].c:GetText():find("Off", 1, true) ~= nil
+    and rows[7].b:GetText():find("QUIET HELPERS", 1, true) ~= nil and rows[8].b:GetText() == "Sell grey items at vendors" and rows[8].c:GetText():find("Off", 1, true) ~= nil, rows[2].b:GetText())
   local logRow
   for _ = 1, 4 do
     for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
@@ -574,11 +579,13 @@ do
   ns.Settings.Toggle("minimap", false)
   check("minimap button hides", not LegworkMinimapButton:IsShown())
   -- The game's addon menu under the minimap still opens Legwork with the button off.
-  local was = ns.Window.IsShown()
+  ns.Window.Hide()
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
-  check("addon menu entry opens the window", ns.Window.IsShown() ~= was)
+  check("addon menu entry opens the list of what's on", ns.Choose.IsShown())
+  Legwork_OnAddonCompartmentClick(nil, "LeftButton")
+  check("and closes it", not ns.Choose.IsShown())
   local told = 0
-  for _, l in ipairs(PRINTED) do if l:find("boot button on the minimap, the Escape menu", 1, true) then told = told + 1 end end
+  for _, l in ipairs(PRINTED) do if l:find("click the kick icon by the minimap", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
   local toc = io.open(dir .. "/Legwork.toc"):read("*a")
   check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Interface\\Icons\\Ability_Kick", 1, true))
@@ -587,9 +594,9 @@ do
   check("on-screen Legwork button made, and off on a calm screen", LegworkFloatButton ~= nil and not LegworkFloatButton:IsShown())
   ns.Settings.Toggle("floating", true)
   check("on-screen button: switched on, it shows", LegworkFloatButton:IsShown())
-  local w0 = ns.Window.IsShown()
   LegworkFloatButton._scripts.OnClick(LegworkFloatButton, "LeftButton")
-  check("on-screen button opens the window", ns.Window.IsShown() ~= w0)
+  check("on-screen button opens the list of what's on", ns.Choose.IsShown())
+  ns.Choose.Hide()
   check("on-screen button doesn't glow with no update", not LegworkFloatButton.glow:IsShown())
   ns.Settings.Toggle("floating", false)
   check("on-screen button hides with its switch", not LegworkFloatButton:IsShown())
@@ -1055,7 +1062,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua", "Choose.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -1070,7 +1077,7 @@ do
                       "MoveForwardStart", "TurnLeftStart", "JumpOrAscendStart", "InteractUnit", "DeleteCursorItem",
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
-  local SYNC_CALLERS = { ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
+  local SYNC_CALLERS = { ["Choose.lua"] = { "^  ns%.Sync%(%)$", '^  if button == "RightButton" then ns%.Sync%(%); return end$' }, ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
                          ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"", "^    leaveOpen%(\"home\"%); ns%.Sync%(%); return true$" } }
   local bad = {}
   for _, f in ipairs(files) do
@@ -1136,6 +1143,18 @@ do
     end
   end
   check("lint: no other addon's saved settings are written, but TacoTip's first start", #writes == 1 and writes[1] == "Screen.lua TacoTipConfig", table.concat(writes, ", "))
+  -- Nobody has to know a command: text the player sees names none, but the answers to a typed /lw itself.
+  local typed = {}
+  for _, f in ipairs(files) do
+    for _, l in ipairs(code(f)) do
+      for t in l.text:gmatch('"([^"]*)"') do
+        if t:find("%s/%l%l+") or t:find("%(/%l%l+") or t:find("^/%l+%s") then
+          if not (t:find("type what went wrong after /lw note", 1, true) or t:find("/lw guide <what you want>", 1, true)) then typed[#typed + 1] = f .. ":" .. l.n .. " " .. t:sub(1, 60) end
+        end
+      end
+    end
+  end
+  check("lint: no text sends the player to a chat command", #typed == 0, table.concat(typed, " | "))
   -- Key bindings: the window key only shows a frame.
   local xml = io.open(dir .. "Bindings.xml"):read("*a")
   local calls = {}
@@ -1831,7 +1850,7 @@ do
   ns.Arrow.Update()
   check("Polestar plays the guide: Legwork hands PathLab nothing", #CALLS == 0 and not R.Wanted() and not R.Active())
   check("both draw the way to the step: Legwork knows", R.Double() and not R.Sorted())
-  check("login says so once", has("PathLab and Polestar both draw the way to your step. The Sets tab (/lw) opens the switch for either one."), table.concat(lines, " | "))
+  check("login says so once", has("PathLab and Polestar both draw the way to your step. The Sets tab opens the switch for either one."), table.concat(lines, " | "))
   check("and that pair is not offered for pausing", #ns.Overlap.List() == 0, #ns.Overlap.List())
   capture(); ns.Overlap.Announce()
   check("it isn't said twice", #lines == 0, table.concat(lines, " | "))
@@ -2149,7 +2168,7 @@ do
   ns = play({ instance = "Stratholme", instanceId = 329 })
   arrive(ns)
   check("first dungeon: an overlay the player switched on is left alone", #asked == 0 and DungeonNavDB.overlay.on == true and LegworkDB.ui.dungeonMap == "theirs" and not has("Dungeon Maps"), table.concat(lines, " | "))
-  check("first dungeon: the player's own keys are the ones named", ns.Dungeon.Hint() == "/dnav opens the map, Ctrl+O the overlay", ns.Dungeon.Hint())
+  check("first dungeon: the player's own keys are the ones named", ns.Dungeon.Hint() == "Dungeon Maps' tile on Legwork's Home opens the map, Ctrl+O the overlay", ns.Dungeon.Hint())
   -- E: in combat, in a dungeon with no drawn map, with the switch off or with Dungeon Maps not used: not now.
   dnav()
   ns = play({ instance = "Stratholme", instanceId = 329, combat = true })
@@ -2162,7 +2181,11 @@ do
   ns.Settings.Toggle("dungeonmap", false)
   arrive(ns)
   check("first dungeon: the switch keeps it off", #asked == 0)
-  ns.Settings.Toggle("dungeonmap", true); ns.Settings.Use("DungeonNav", false)
+  ns.Settings.Toggle("dungeonmap", true)
+  check("first dungeon: ticked while you stand in one, the overlay comes on at once", #asked == 1 and DungeonNavDB.overlay.on == true)
+  ns.Settings.Toggle("dungeonmap", false)
+  check("and unticked, it goes", #asked == 2 and DungeonNavDB.overlay.on == false)
+  asked = {}; ns.Settings.Use("DungeonNav", false); ns.Settings.Toggle("dungeonmap", true)
   arrive(ns)
   check("first dungeon: Dungeon Maps set to Not used is left alone", #asked == 0)
   ns.Settings.Use("DungeonNav", true)
@@ -2235,12 +2258,12 @@ do
   check("calm: Polestar is asked for its Lite Mode and PathLab to close its panel, once each", table.concat(asked, ", ") == "polestar lite, pathlab services", table.concat(asked, ", "))
   check("calm: the kit's minimap buttons hide, OneForAll's is left alone", shown() == "OneForAllMinimapButton", shown())
   check("calm: Legwork's own button is off the screen, and stays on the minimap", not LegworkFloatButton:IsShown() and LegworkMinimapButton:IsShown())
-  check("calm: one line says so and how to go back", has("your screen starts calm") and has("/lw full brings it all back"), table.concat(lines, " | "))
+  check("0.26.0: the first start opens the list instead of a chat line about commands", ns.Choose.IsShown() and not has("/lw full") and not has("starts calm"), table.concat(lines, " | "))
   check("calm: nobody sells, repairs, takes quests or times flights twice", #ns.Overlap.List() == 0)
   -- B: the next login: nothing asked, nothing said, the buttons hide again.
   local db = LegworkDB
   ns = kit({ polestar = PolestarDB, pathlab = PathlabOptions, ofa = { qol = {} }, saved = db })
-  check("calm: the next login asks nothing and says nothing", #asked == 0 and not has("your screen starts calm"), table.concat(lines, " | "))
+  check("calm: the next login asks nothing and opens nothing", #asked == 0 and not ns.Choose.IsShown(), table.concat(lines, " | "))
   check("calm: the buttons are hidden again", shown() == "OneForAllMinimapButton", shown())
   -- C: the player goes back to Full Mode and opens the panel themselves: it stays.
   PolestarDB.settings.ui.mode = nil; PathlabOptions.panel = true
@@ -2375,6 +2398,148 @@ do
   MOCK.instance = "Stratholme"
   check("another instance doesn't count", ns.Plan.Near(hold) == false)
   MOCK.instance, MOCK.mapOrigin = nil, nil
+end
+
+-- 45m. 0.26.0: What's on. One list of plain names, once at the first start and then behind the kick icon.
+do
+  local asked, on
+  local ALL = { QuestieDB = "installed", OneForAll = "loaded", Polestar = "loaded", Pathlab = "loaded", DungeonNav = "loaded", LFGForever = "loaded", TacoTip = "loaded", Legwork_Inbox = "loaded" }
+  local BUTTONS = { "PolestarMinimapButton", "LFGForeverMinimapButton", "DungeonNavMinimapButton", "LibDBIcon10_TacoTip" }
+  local function play(o)
+    o = o or {}
+    local st = char(o.over); st.addons = {}
+    for k, v in pairs(ALL) do st.addons[k] = v end
+    for k, v in pairs(o.addons or {}) do st.addons[k] = v end
+    PolestarDB = o.polestar or { settings = {} }; PathlabOptions = o.pathlab or { panel = true }; OneForAllDB = { qol = {} }
+    DungeonNavData = { [329] = { name = "Stratholme" } }; DungeonNavDB = { overlay = { on = false } }; C_Navigation = { GetFrame = function() end }
+    local ns = boot(st, o.inbox, o.saved)
+    asked = {}
+    on = on and o.keep and on or {}
+    C_AddOns.GetAddOnEnableState = function(n) if on[n] == nil then on[n] = st.addons[n] ~= nil and st.addons[n] == "loaded" end return on[n] and 2 or 0 end
+    C_AddOns.EnableAddOn = function(n) on[n] = true end
+    C_AddOns.DisableAddOn = function(n) on[n] = false end
+    local names = {}; for k in pairs(st.addons) do names[#names + 1] = k end; table.sort(names)
+    C_AddOns.GetNumAddOns = function() return #names end
+    local info = C_AddOns.GetAddOnInfo
+    C_AddOns.GetAddOnInfo = function(i) return info(type(i) == "number" and names[i] or i) end
+    for _, n in ipairs(BUTTONS) do _G[n] = CreateFrame("Button", n) end
+    SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = "polestar " .. t; PolestarDB.settings.ui = { mode = t == "lite" and "lite" or nil } end
+    SLASH_PATHLABROUTE1 = "/pathlab"; SlashCmdList.PATHLABROUTE = function(t) asked[#asked + 1] = "pathlab " .. t; PathlabOptions.panel = not PathlabOptions.panel end
+    SLASH_DUNGEONNAV1 = "/dnav"; SlashCmdList.DUNGEONNAV = function(t)
+      asked[#asked + 1] = "dnav " .. t
+      if MOCK.instance then DungeonNavDB.overlay.on = not DungeonNavDB.overlay.on end
+    end
+    local keep = { SlashCmdList.POLESTAR, SlashCmdList.PATHLABROUTE }
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); SlashCmdList.POLESTAR, SlashCmdList.PATHLABROUTE = keep[1], keep[2]
+    RUN_TIMERS()
+    return ns
+  end
+  local function row(ns, key) for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.key == key then return r end end end
+  local function rowOff(ns, key) local r = row(ns, key); return r ~= nil and not r.lwKey and not r.tick:IsShown() end
+  local function click(ns, key) local r = row(ns, key); r._scripts.OnClick(r) end
+  local function ticks(ns) local t = {}; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() and r.tick:IsShown() then t[#t + 1] = r.lwRow.key end end return table.concat(t, " ") end
+  local function preset(ns, id) local b = ns.Choose.Frame().presets[id]; b._scripts.OnClick(b) end
+
+  local ns = play()
+  check("what's on: opens by itself at the first start", ns.Choose.IsShown() and LegworkDB.choose.shown ~= nil)
+  check("what's on: starts as A few helpers", ns.Choose.Matches() == "few" and ns.Choose.Frame().presets.few.on:IsShown() and ticks(ns) == "guide ofa score lfg", ticks(ns))
+  local n = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then n = n + 1 end end
+  check("what's on: twelve lines, no more", n == 12, n)
+  local slash = {}
+  for _, l in ipairs(ns.Choose.LIST) do for _, t in ipairs({ l.head or "", l.label or "", l.help or "" }) do if t:find("/%a") or t:find("[Tt]ype") then slash[#slash + 1] = t end end end
+  check("what's on: nothing to type anywhere in it", #slash == 0, table.concat(slash, " | "))
+
+  -- Each tick, on its own.
+  asked = {}; click(ns, "fullpolestar")
+  check("tick: Polestar's extras", asked[1] == "polestar full" and ticks(ns):find("fullpolestar") and ns.Settings.On("fullpolestar"), table.concat(asked, ", "))
+  click(ns, "fullpolestar")
+  check("untick: back to Lite Mode", asked[2] == "polestar lite" and not ticks(ns):find("fullpolestar"))
+  click(ns, "travelpanel")
+  check("tick: PathLab's travel buttons", PathlabOptions.panel == true and ns.Choose.Matches() == nil)
+  click(ns, "addonbuttons")
+  check("tick: the other minimap buttons", PolestarMinimapButton:IsShown() and LibDBIcon10_TacoTip:IsShown())
+  click(ns, "addonbuttons")
+  check("untick: they hide again", not PolestarMinimapButton:IsShown())
+  click(ns, "floating"); check("tick: a kick icon on the screen", LegworkFloatButton:IsShown())
+  for _, k in ipairs({ "selljunk", "repair", "autoquest" }) do click(ns, k) end
+  check("tick: the three chores", ns.Settings.On("selljunk") and ns.Settings.On("repair") and ns.Settings.On("autoquest"))
+  check("no addon switched: Done just closes", ns.Choose.Done() == "closed" and RELOADS == 0)
+  -- The next login leaves all of it alone, and the list closed.
+  local db = LegworkDB
+  ns = play({ saved = db, polestar = PolestarDB, pathlab = PathlabOptions, keep = true })
+  check("next login: nothing asked, no list", #asked == 0 and not ns.Choose.IsShown() and PathlabOptions.panel == true, table.concat(asked, ", "))
+  LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
+  check("next login: the kick icon shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
+
+  -- A whole addon: off for this character, with one loading screen from Done.
+  click(ns, "score")
+  check("untick an addon: switched off, waiting for Done", on.TacoTip == false and row(ns, "score").c:GetText():find("after Done") and ns.Choose.Frame().done.label == "Done (one loading screen)", ns.Choose.Frame().done.label)
+  click(ns, "score")
+  check("tick it again: nothing waits", on.TacoTip == true and not ns.Choose.Waiting() and ns.Choose.Frame().done.label == "Done")
+  click(ns, "ofa")
+  MOCK.instance = "Stratholme"
+  check("Done in a dungeon: no loading screen in there", ns.Choose.Done() == "later" and RELOADS == 0 and not ns.Choose.IsShown())
+  MOCK.instance = nil
+  local d = ns.Choose.Frame().done; ns.Choose.Show(); d._scripts.OnClick(d)
+  check("Done outside: one loading screen", RELOADS == 1 and on.OneForAll == false)
+
+  -- The three buttons.
+  ns = play()
+  preset(ns, "guide")
+  check("Just my guide: only the guide", ticks(ns) == "guide" and on.OneForAll == false and on.LFGForever == false and on.TacoTip == false and on.Polestar == true and ns.Choose.Matches() == "guide", ticks(ns))
+  preset(ns, "all")
+  check("Everything: every line but the chores", ticks(ns) == "guide ofa score lfg dungeonmap fullpolestar travelpanel addonbuttons floating" and not ns.Settings.On("calm") and ns.Choose.Matches() == "all" and not ns.Choose.Waiting(), ticks(ns))
+  preset(ns, "few")
+  check("A few helpers: back to how it starts", ticks(ns) == "guide ofa score lfg" and ns.Settings.On("calm") and not ns.Screen.PolestarLite() == false and PathlabOptions.panel == false, ticks(ns))
+  click(ns, "selljunk"); preset(ns, "guide")
+  check("the three buttons leave the chores alone", ns.Settings.On("selljunk"))
+
+  -- The guide without Polestar, and back.
+  ns = play()
+  click(ns, "guide")
+  check("untick the guide window: Legwork's own card takes over", ns.OwnGuide() and on.Polestar == false and rowOff(ns, "fullpolestar"), tostring(ns.OwnGuide()) .. tostring(on.Polestar))
+  click(ns, "guide")
+  check("tick it: Polestar again, nothing waits", not ns.OwnGuide() and on.Polestar == true and not ns.Choose.Waiting())
+
+  -- The dungeon map, ticked outside: it comes on in the next dungeon that has one.
+  asked = {}; click(ns, "dungeonmap")
+  check("dungeon map ticked in town: remembered, not asked", #asked == 0 and ticks(ns):find("dungeonmap") ~= nil)
+  MOCK.instance, MOCK.instanceId = "Stratholme", 329
+  ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+  check("and on in the dungeon", asked[1] == "dnav overlay" and DungeonNavDB.overlay.on == true)
+  MOCK.instance = nil; click(ns, "dungeonmap")
+  check("unticked in town: the tick goes at once", not ticks(ns):find("dungeonmap"))
+  MOCK.instance = "Stratholme"; ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+  check("and the map is gone in the next dungeon", #asked == 2 and DungeonNavDB.overlay.on == false)
+
+  -- Not in a fight, not in a dungeon: it waits.
+  ns = play({ over = { combat = true } })
+  check("first start in a fight: waits", not ns.Choose.IsShown())
+  MOCK.combat = false; ns.fire("PLAYER_REGEN_ENABLED"); RUN_TIMERS()
+  check("and opens after it", ns.Choose.IsShown())
+  MOCK.combat = true; asked = {}; click(ns, "fullpolestar"); preset(ns, "all")
+  check("in a fight nothing is switched", #asked == 0 and ns.Settings.On("calm")); MOCK.combat = false
+  ns = play({ over = { instance = "Stratholme", instanceId = 329 } })
+  check("first start in a dungeon: waits", not ns.Choose.IsShown())
+  MOCK.instance = nil; ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+  check("and opens once you're out", ns.Choose.IsShown())
+  -- Only what is installed is listed. Addons just put in the folder: the list waits for the restart, twice at most.
+  ns = play({ addons = { LFGForever = "missing", TacoTip = "missing" } })
+  check("an addon you don't have has no line", row(ns, "lfg") == nil and row(ns, "score") == nil and row(ns, "ofa") ~= nil and ns.Choose.Matches() == "few")
+  local inbox = { plans = {}, legwork = { installed = { taco = { name = "TacoTip", folder = "TacoTip" } } } }
+  ns = play({ inbox = inbox, addons = { TacoTip = "missing" } }); db = LegworkDB
+  check("addons still waiting for a restart: the list waits too", not ns.Choose.IsShown())
+  ns = play({ inbox = inbox, saved = db }) -- the restart: TacoTip is there
+  check("and opens after the restart", ns.Choose.IsShown() and row(ns, "score") ~= nil)
+
+  -- Asked for through the AI app.
+  ns = play({ saved = { choose = { shown = 1 }, calm = { polestar = { Default = "theirs" } } }, polestar = { settings = { ui = { mode = "lite" } } }, inbox = { plans = {}, settings = { id = 5, set = { fullpolestar = true, dungeonmap = true } } } })
+  check("AI app: Polestar's extras on, even when Lite was the player's own", asked[1] == "polestar full" and ns.Choose.Find("dungeonmap").get() == true, table.concat(asked, ", "))
+  db = LegworkDB
+  ns = play({ saved = db, polestar = PolestarDB, pathlab = PathlabOptions, inbox = { plans = {}, settings = { id = 6, set = { calm = true } } } })
+  check("AI app: calm screen puts the ticks that follow it back", asked[1] == "polestar lite" and ns.Settings.On("fullpolestar") == false and ns.Choose.Find("dungeonmap").get() == false, table.concat(asked, ", "))
+  for _, k in ipairs(BUTTONS) do _G[k] = nil end
+  PolestarDB, PathlabOptions, OneForAllDB, DungeonNavDB, DungeonNavData, C_Navigation = nil, nil, nil, nil, nil, nil
 end
 
 -- 46. Live: Polestar's own guide checks (RegisterGuide in its Core/Guides.lua), loaded from a local copy

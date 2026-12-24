@@ -112,7 +112,7 @@ function Card.Refresh(plan, done, total, first)
   else
     cur = nil
     card.step:SetText(("All %d steps done."):format(total))
-    card.where:SetText("Pick your next guide in the Legwork window (/lw).")
+    card.where:SetText("Pick your next guide: click the kick icon, then My guides.")
     card.done:Hide(); card.skip:Hide(); card.group:Hide()
   end
   card:Show()

@@ -28,7 +28,7 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   (LICENSE, LICENSE-NODES.txt and the LICENSE-DATA.txt files inside the zip). The zip is 78 MB, so it is kept as two
   byte ranges of the same file (`dist/companions/Polestar-0.5.1.zip.part1` and `.part2`): joined in order they are the
   authors' zip again, and the checksum is checked on the whole. Legwork hands guides to Polestar through its public
-  API and never writes its settings; on a calm screen it asks for Polestar's own Lite Mode with `/polestar lite`, as the
+  API and never writes its settings; unless the player ticks Polestar's extras it asks for Polestar's own Lite Mode with `/polestar lite`, as the
   player could.
 - Dungeon Maps Navigation 2.9.7 (addon folder `DungeonNav`) by Stiven_RS, https://www.curseforge.com/wow/addons/dungeon-maps-navigation.
   All rights reserved by its author (see the LICENSE.txt inside the zip). `dist/companions/DungeonNav-2.9.7.zip` is the
@@ -54,7 +54,7 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   hands it a place to go through its public API (`PathlabAPI.SetGoal` and `ClearGoal`), and reads the options the
   player set in it. It sets one of them: while Polestar plays the player's guide, Legwork switches PathLab's
   "Follow guides" off, once and only if the player never set it, so the way to a step is drawn once; the player can
-  turn this off in Legwork's Settings. On a calm screen it closes PathLab's services panel with `/pathlab services`.
+  turn this off in Legwork's Settings. Unless the player ticks Travel buttons it closes PathLab's services panel with `/pathlab services`.
   Don't reuse the zip from here: ask its author.
 - TacoTip 1.3.3 (addon folder `TacoTip`) by AcidBomb, based on kebabstorm's TacoTip,
   https://www.curseforge.com/wow/addons/tacotip-gearscore. MIT (the LICENSE inside the zip, with the notices of the

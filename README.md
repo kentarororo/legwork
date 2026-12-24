@@ -58,7 +58,7 @@ That's the whole install. Legwork finds the game in the usual folder and puts it
 ### 2. Start WoW and press Sync
 
 1. Start the game with Claude open (if WoW was already running, quit and start it again: it only finds new addons at startup).
-2. Log in. Click the Legwork **minimap button** (or type `/lw`) to open the Legwork window, then press **Sync** once so Legwork can see your character.
+2. Log in. Tick what you want on in the list that opens, then press **My guides** and **Sync** once so Legwork can see your character.
 3. Ask Claude *"Use Legwork: what should I do next?"*, then press **Sync** and the guide opens in Polestar. Or type a goal ("Onyxia attunement") into **Guide me** on Legwork's Home and press Enter; a few seconds later, press **Sync**.
 
 Something missing? Legwork says so in chat at login, and `/lw check` lists what it found and who does each job. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](docs/GUIDE.md).
@@ -67,20 +67,26 @@ Something missing? Legwork says so in chat at login, and `/lw check` lists what 
 
 ### What is on out of the box
 
-**A calm screen.** Six addons that each bring a button, a panel and a few pop-ups are too much together, and players told us so. So the kit starts small: your guide with its arrow, OneForAll's small tracker inside dungeons, and one Legwork button by the minimap. The rest is one click away on Legwork's Home (`/lw`).
+The first time you log in, Legwork asks one thing: **what do you want on?**
 
-| Tucked away while **Calm screen** is on | How to get it back |
+![What do you want on? One list, one tick each](docs/img/choose.png)
+
+Pick **Just my guide**, **A few helpers** (how it starts) or **Everything**, or tick single lines. Close it and nothing changes. **The kick icon by the minimap opens the same list any time**; there is nothing to type.
+
+| Line | Off means |
 | --- | --- |
-| Polestar's extras. Legwork asks Polestar for its own **Lite Mode** (`/polestar lite`), once: the guide window, arrow, routes, dungeons and attunements stay. | `/polestar full` |
-| Dungeon Maps' see-through overlay map | **Shift+M** inside a dungeon (**M** opens the full map) |
-| PathLab's services panel | `/pathlab services` |
-| The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip (left to OneForAll when it gathers minimap buttons into its own bar) | Their tiles on Legwork's Home |
-| TacoTip's portrait, bars, pop-ups and sounds, for a player who never had TacoTip | `/tacotip` |
-| Legwork's boot button on screen | **Settings > Legwork button on screen** |
+| Guide window and arrow (Polestar) | Legwork's own small step card and arrow show your guide instead. |
+| Dungeon tracker and loot feed (OneForAll) | The whole addon rests for this character. Its quest chains still feed **Guide me**. |
+| Gear score on tooltips (TacoTip) | The addon is off for this character. |
+| Group finder (LFG Forever) | **Find a group** puts a line in your chat box instead. |
+| Map on screen inside dungeons (Dungeon Maps) | Your map key (M) still opens the full map; Shift+M shows the overlay when you want it. |
+| Polestar's extras | Polestar runs in its own Lite Mode: guide, arrow, routes, dungeons and attunements. |
+| Travel buttons (PathLab) | PathLab's services panel is closed. It still draws the way when you click a place. |
+| Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles on Legwork's Home open them. No such line when OneForAll gathers minimap buttons into its own bar. |
+| Kick icon on my screen | Only the one by the minimap. |
+| Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The three buttons on top never touch these. |
 
-`/lw full` brings all of it back at once and `/lw calm` tidies up again; so do **Settings > Calm screen** and your AI. Each thing is done once, so what you switch on yourself stays on, and nothing changes in a fight.
-
-**Still too much?** Most of what is left is OneForAll's (its loot feed, dungeon tracker and tooltips). Legwork builds guides from OneForAll's files, which works with the addon switched off in game: the line **OneForAll's extras** on the **Sets** tab switches it off for this character in one click. Or pick what to keep in OneForAll itself (`/ofa`, Quality of Life).
+Most ticks work at once. Switching a whole addon on or off needs one loading screen, which **Done** makes. Nothing changes in a fight. TacoTip starts without its portrait, bars, pop-ups and sounds for a player who never had it.
 
 And every job in game has one owner, so nothing is done twice:
 
@@ -89,13 +95,13 @@ And every job in game has one owner, so nothing is done twice:
 | Guide steps, the arrow, map pins, ticking | **Polestar** | Set Polestar to Not used and Legwork's own step card and arrow take over. |
 | The route line on your map | **Polestar**. PathLab keeps to its own click keys. | **Sets > Use PathLab's**, or ask your AI. |
 | The way to any other spot you click | **PathLab** | |
-| Maps inside dungeons | **Dungeon Maps Navigation**: your map key (M) opens the full map with bosses and loot; Shift+M shows and hides its see-through overlay map. One chat line at your first dungeon names both. | **Settings > Switch the dungeon overlay on at my first dungeon**, or ask your AI. |
+| Maps inside dungeons | **Dungeon Maps Navigation**: your map key (M) opens the full map with bosses and loot; Shift+M shows and hides its see-through overlay map. One chat line at your first dungeon names both. | The kick icon's list, or ask your AI. |
 | The run inside a dungeon: time, bosses, the dungeon's quests | **OneForAll**'s Dungeon tracker (a small window that opens when you walk in) | OneForAll's own settings. |
 | Finding a group | **LFG Forever**, opened by **Find a group** on a dungeon step | Without it, a looking-for-group line goes into your chat box. |
 | Hand-checked chains for keys, attunements, class quests | **OneForAll - Forever** (Guide me builds from them) | |
 | Gear score and item level when you point at a player | **TacoTip**. In the character window **OneForAll** shows the same score. | `/tacotip`, or set TacoTip to Not used. |
 | Flight times | **OneForAll** shows them, so Legwork's own line stays quiet | |
-| Selling grey items, repairing, accepting and handing in your guide's quests | **Nobody**, until you switch it on | Ask your AI, or the Settings tab. Polestar's Full Mode does some of these itself; on a calm screen it rests. |
+| Selling grey items, repairing, accepting and handing in your guide's quests | **Nobody**, until you switch it on | Tick it in the kick icon's list, or ask your AI. Polestar's extras include some of these. |
 | Quest, NPC and drop data | **QuestieDB** (data only; it shows nothing in game) | |
 
 The helpers that act for you start off on purpose: selling, repairing and taking quests are yours to hand over. If you already run an addon that does one of these jobs (Leatrix Plus, say), Legwork's own helper for it steps aside. `/lw check` in game prints this list as it stands for you, under **Who does what**.
@@ -259,7 +265,7 @@ There are two ways, and both end in Polestar.
 
 **Home** is the first thing the Legwork window shows: where you are, the guide you're on with a **Play in Polestar** button, **What next?** and **Hand in** buttons, a Guide me box, and a button for every addon you use. Click an addon's button to open it; if it's switched off, one click switches it on (one loading screen); if it's missing, it says where to get it. Legwork's partners come first (Polestar, Questie, OneForAll, Auctionator, RestedXP, BigWigs or DBM), then any other addon that sits in the game's addon menu under the minimap.
 
-**Guide me, in game, no AI.** Click the Legwork boot button (or type `/lw`). On **Home**, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
+**Guide me, in game, no AI.** Click the kick icon, then **My guides**. On **Home**, type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
 
 1. The game saves your goal with one loading screen.
 2. The connector builds the guide from **OneForAll** first, then **Questie**: the chain in order, for your faction, class and race. Your AI app only has to be open in the background; no AI is used.
@@ -299,9 +305,11 @@ Something wrong with a Legwork guide in Polestar? Tell us on [Legwork's GitHub](
 
 Legwork doesn't answer questions inside the game. Ask in your AI app ("what gear should I chase?", "brief me on Scholomance"), then press **Sync** to load any plan it saved.
 
-### Commands
+### The window
 
-The Legwork window has four tabs: **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans), **Sets** (which addons are on, and your saved combinations) and **Settings**. Ways to open it: the **Legwork button on top of the Escape menu**, the **Legwork boot button on the minimap's rim** (right-click syncs), a second one on your screen if you switch it on (**Settings > Legwork button on screen**; drag it anywhere, it glows when there's an update), **Legwork in the game's addon menu** under the minimap (always there, even if another addon hides minimap buttons), or `/lw`. `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans, `/lw group` finds a group for the dungeon your guide is heading to, `/lw calm` and `/lw full` set how much is on your screen, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar (or, with Polestar set to Not used, on Legwork's step card and with `/lw skip`).
+The Legwork window has four tabs: **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans), **Sets** (which addons are on, and your saved combinations) and **Settings**. Two ways in: the **kick icon by the minimap** opens the list of what's on, with **My guides** at the bottom (right-click syncs), and the **Legwork button on top of the Escape menu** opens the window straight away. The kick icon is also in the game's addon menu under the minimap, even if another addon hides minimap buttons, and on your screen if you tick it (drag it anywhere; it glows when there's an update). In the window, **What's on** goes back to the list.
+
+You never need a chat command. If you like them: `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans, `/lw group` finds a group for the dungeon your guide is heading to, `/lw calm` and `/lw full` set how much is on your screen, `/lw sync` syncs, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar (or, with Polestar set to Not used, on Legwork's step card and with `/lw skip`).
 
 ### Gear upgrades
 
@@ -379,7 +387,7 @@ Hold **Shift** while you open a vendor or talk to a quest giver to skip the help
 
 ### Settings
 
-Every feature can be switched off on the Settings tab: the quiet helpers above, stepping aside for other addons, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, the calm screen, installing the addons Legwork comes with, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on the Settings tab: the quiet helpers above, stepping aside for other addons, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, the calm screen and what follows it, installing the addons Legwork comes with, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -440,7 +448,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## Known gaps
 
-- Almost nothing from 0.20.0 on has been played in the real game yet (one dungeon run on 22 Dec 2026): the step card, the helpers, the overlap check, the fit check, the calm screen and the first-run install of the seven addons are tested against a mocked game and the addons' real files only.
+- Almost nothing from 0.20.0 on has been played in the real game yet (one dungeon run on 22 Dec 2026): the step card, the helpers, the overlap check, the fit check, the calm screen, the list of what's on and the first-run install of the seven addons are tested against a mocked game and the addons' real files only.
 - The addons Legwork comes with are pinned to the versions it was tested with. An author's newer release reaches you when a new Legwork carries it, or straight away from CurseForge.
 - Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.
 - Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guides tab.
@@ -465,13 +473,15 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 As little as it can, and this is all of it. It never writes Polestar's, OneForAll's, LFG Forever's or Dungeon Maps' settings.
 
-- **Asked through the addon's own chat command**, the same as you typing it, and said in chat: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you switch the first-dungeon overlay on).
+- **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons).
 - **PathLab's Follow guides**, once, and only if you never set it ([why](#pathlab-and-polestar-one-route-not-two)).
+- **Whole addons on or off** for this character, only from your click: the same tick as the game's own AddOns list.
 - **TacoTip's starting settings**, only for a player who has never run TacoTip: gear score, item level and talents on, the rest of its extras off. A player who has used TacoTip keeps every setting.
-- **Minimap buttons** of four addons are hidden while the calm screen is on. Nothing is saved for it.
+- **Minimap buttons** of four addons are hidden until you tick them. Nothing is saved for it.
 
 ## Changelog
 
+- **0.26.0** (24 Dec 2026): **tick what you want, nothing to type.** Players shouldn't have to know commands. (1) The first time you log in, one small list asks **What do you want on?**: three buttons (Just my guide, A few helpers, Everything) and twelve plain lines with a tick each. It opens once, never in a fight or a dungeon. (2) **The kick icon opens the same list** (by the minimap, in the addon menu, and on your screen if you tick it); **My guides** at the bottom opens the Legwork window. (3) What **Calm screen** did in one go now has a tick for each part: Polestar's extras, PathLab's travel buttons, the other addons' minimap buttons, the dungeon overlay. OneForAll, TacoTip, LFG Forever and Polestar's guide window go on or off there too, with one loading screen from **Done**. (4) Chat lines and help texts point at the kick icon instead of commands. The old commands still work. None of this has run in the real game yet.
 - **0.25.0** (24 Dec 2026): **a calm screen, and gear score.** (1) **Calm screen**, on by default: players said the kit put too much on screen, so it now starts with your guide, its arrow and one Legwork button. Polestar is asked for its own Lite Mode, PathLab's services panel closes, four minimap buttons hide, Dungeon Maps' overlay waits for Shift+M (0.24.1 switched it on by itself; that is undone, once), and Legwork's own boot button leaves the screen unless you had placed it. `/lw full` brings everything back. The Sets tab has a line that switches OneForAll's extras off in game while its guides keep working. (2) **TacoTip** by AcidBomb (after kebabstorm's; MIT) comes with Legwork: gear score, item level and talents when you point at a player, with its other extras off for a first-time player. (3) **Arrows on the four redrawn maps** (Mulgore, Eastern Plaguelands, Redridge, Stormwind) point at the right spot: QuestieDB's points were already on Forever's maps and were being moved a second time. (4) **Combat logs from Forever** (#4): names with more than one part, the longer unit block, glancing blows, summoned creatures kept apart from your pet, mana by spell, and buttons you could have pressed more often. (5) **From play sessions** (#5): Auctionator's prices in its newer split format, Stratholme by side, weekly quests and their items inside a dungeon, "In Dreams" handed in at the tower, gear you already own listed first, a two-hander weighed against both hands, weapon skills and talents in the snapshot, and a guide's next stop no longer called far away when you stand in the same place. None of this has run in the real game yet.
 - **0.24.1** (23 Dec 2026): **the dungeon map shows up by itself.** First report from the real game: a player walked into Stratholme and saw nothing new, because Dungeon Maps Navigation keeps its overlay map off until you find its key. Now, the first time you walk into a dungeon or raid it has a map for, Legwork asks it for the overlay (with the addon's own `/dnav overlay`) and one chat line names the keys: Shift+M hides and shows the overlay, your map key opens the full map with bosses and loot. It happens once, never in combat, and Dungeon Maps remembers how you leave it. Where the game gives addons no position inside dungeons, the line only names the map key. New switch: **Show the dungeon map at my first dungeon**. `/lw check` now names the keys under **Who does what**, and your AI knows which window is which inside a dungeon (Dungeon Maps' map, OneForAll's Dungeon tracker with the dungeon's quests, your guide).
 - **0.24.0** (22 Dec 2026): **one file, one setup, and an AI that can tune it.** (1) The one `legwork.mcpb` (or the one install line) now installs every addon Legwork works with when you don't have it: QuestieDB 1.1.16, OneForAll - Forever 6.19.1 and Polestar 0.5.1 join Dungeon Maps Navigation, LFG Forever and PathLab. Each is its author's own release, unchanged, checked against its checksum; a copy you installed yourself is never touched. The first start downloads about 250 MB, and Legwork's first answer waits for it. Questie itself is no longer asked for: Legwork only ever read QuestieDB. (2) **Every plan is fitted to the tool that plays it for you.** Plans Legwork builds itself and plans your AI writes both pass a fit check: Polestar, or Legwork's own step card if you set Polestar to Not used. A step that is one line of a quest ("kill 8 furbolgs") now carries what that line is about, so Polestar ticks it instead of waiting for a click; a reputation step carries the faction's name. Each saved plan says where it plays, how many steps tick by themselves there and which wait for a click, and a hand-written plan where a third of the steps would stall in your tool is sent back to the AI. (3) **Who does what.** Out of the box each job has one owner (table above), OneForAll's own switches are read so Legwork's helpers step aside for the ones you use, `/lw check` prints the list, and the snapshot carries it so your AI can see it. (4) **Ask your AI to change it:** the new `settings` tool lists every switch and changes Legwork's switches, which addons it uses and your gear role; the change lands at your next Sync and the game says what changed. The README now leads with what Legwork is for. Nothing in this version has run in the real game yet.

@@ -97,10 +97,20 @@ function S.Apply()
   if LegworkDB.ui.settingsId == box.id then return nil end
   LegworkDB.ui.settingsId = box.id
   local db, changed = LegworkDB.settings, {}
-  for key, want in pairs(type(box.set) == "table" and box.set or {}) do
+  local set = type(box.set) == "table" and box.set or {}
+  -- Calm screen first: the switches that follow it are read against what it becomes.
+  if type(set.calm) == "boolean" then
+    local n, was = Set.FollowCalm(set), Set.On("calm")
+    db.calm = set.calm
+    if n > 0 or was ~= set.calm then changed[#changed + 1] = ("%s: %s"):format(known("calm").label, set.calm and "on" or "off") end
+  end
+  for key, want in pairs(set) do
     local e = known(key)
-    if e and type(want) == "boolean" and Set.On(key) ~= want then
+    if e and key ~= "calm" and type(want) == "boolean" and Set.On(key) ~= want then
       db[key] = want
+      -- Carried out at login (Screen.lua) or at the next dungeon (Dungeon.lua).
+      if ns.Screen and ns.Screen.PARTS[key] then ns.Screen.Want(key, want) end
+      if ns.Dungeon and key == "dungeonmap" then ns.Dungeon.Want(want) end
       changed[#changed + 1] = ("%s: %s"):format(e.label, want and "on" or "off")
     end
   end
@@ -133,7 +143,7 @@ function S.Login()
   S.changed = nil
   if ok and changed and #changed > 0 then
     local app = ns.AppName and ns.AppName() or "your AI app"
-    print(("|cffffd14dLegwork:|r %s changed %d setting%s for you: %s. (Change them back on the Settings tab, /lw settings.)"):format(app, #changed, #changed == 1 and "" or "s", table.concat(changed, "; ")))
+    print(("|cffffd14dLegwork:|r %s changed %d setting%s for you: %s. (Click the kick icon to change them back.)"):format(app, #changed, #changed == 1 and "" or "s", table.concat(changed, "; ")))
   end
   return ok and changed or nil
 end

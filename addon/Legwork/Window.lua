@@ -1,4 +1,4 @@
--- Legwork: the Legwork window. Opens from the boot button, the minimap, /lw or a key.
+-- Legwork: the Legwork window. Opens from the kick icon's list (Choose.lua, "My guides"), the Escape menu, /lw or a key.
 -- Tabs: Home (the dashboard: you, your guide, quick actions, every addon as a button), Guides, Settings.
 -- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- A player can set any partner addon to Not used (right-click its tile, or Settings): with Polestar
@@ -181,6 +181,9 @@ function Win.Build()
   frame.sync = UI.Button(frame, "Sync", function() leaveOpen(frame.tab); ns.Sync() end,
     "Saves your character for " .. ns.AppName() .. " and loads any plan it sent. One short loading screen.")
   frame.sync:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
+  frame.whatson = UI.Button(frame, "What's on", function() Win.Hide(); ns.Choose.Show() end,
+    "One short list: tick what you want on your screen and what Legwork may do for you.")
+  frame.whatson:SetPoint("RIGHT", frame.sync, "LEFT", -6, 0)
   frame.who = UI.Font(frame, "GameFontHighlightSmall", K.GREY)
   frame.who:SetPoint("TOPLEFT", PAD + 2, -36); frame.who:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.who:SetWordWrap(false)
 
@@ -643,7 +646,7 @@ function DRAW.settings()
     if not listed[folder] then line({ name = plain(meta(folder, "Title") or folder), folder = folder }) end
   end
   setRows(list)
-  frame.hint:SetText("Scroll for more. /lw check lists the helper addons Legwork found.")
+  frame.hint:SetText("Scroll for more. The short list is behind What's on.")
 end
 
 -- ---------- Sets: what's on ----------
@@ -680,7 +683,7 @@ function DRAW.sets()
   if C.AddonState("OneForAll") == "loaded" and S.IsOn("OneForAll") and Set.Uses("OneForAll") then
     list[#list + 1] = { wide = true, overlap = "ofa", b = "OneForAll's extras (loot feed, dungeon tracker, tooltips): too much?", c = "|cffffd14dSwitch off|r",
       onClick = function() S.Pause("OneForAll"); reload("switching OneForAll off in game: one loading screen.") end,
-      tip = { "OneForAll in game", { "Legwork builds guides from OneForAll's files, which works with the addon switched off. Click to switch it off for this character: its loot feed, dungeon tracker, map icons and tooltips go. To keep some of them, open OneForAll (/ofa) and pick under Quality of Life instead. Nothing is deleted: Resume on this tab switches it back on.", 1, 1, 1 } } }
+      tip = { "OneForAll in game", { "Legwork builds guides from OneForAll's files, which works with the addon switched off. Click to switch it off for this character: its loot feed, dungeon tracker, map icons and tooltips go. To keep some of them, open OneForAll from its tile on Home and pick under Quality of Life instead. Nothing is deleted: Resume on this tab switches it back on.", 1, 1, 1 } } }
   end
   -- Jobs two or more addons do at once: one line each, with a click to pause an extra one.
   for _, e in ipairs(ns.Overlap and ns.Overlap.List() or {}) do
@@ -724,15 +727,15 @@ function DRAW.sets()
       tip = { "The same way, drawn twice", { "Polestar draws route lines to your step, and PathLab follows your Polestar guide and draws its own. The first line below opens Polestar's switch for you to untick; the second switches PathLab's off for you. Click here when you've done it, or if you like both.", 1, 1, 1 } } }
     list[#list + 1] = { wide = true, overlap = "route2a", b = "    Keep PathLab's route: turn off Polestar's \"Route lines\"", c = "|cffffd14dOpen|r",
       onClick = function() open("/polestar", "ask route lines", "Polestar's settings are open on \"Route lines\": untick it. Its arrow and guide stay as they are.") end,
-      tip = { "Open Polestar's setting", { "Opens Polestar's own settings search on \"Route lines\" (the same as typing /polestar ask route lines). Untick it there.", 1, 1, 1 } } }
+      tip = { "Open Polestar's setting", { "Opens Polestar's own settings search on \"Route lines\". Untick it there.", 1, 1, 1 } } }
     list[#list + 1] = { wide = true, overlap = "route2b", b = "    Keep Polestar's lines: switch off PathLab's \"Follow guides\"", c = "|cffffd14dDo it|r",
       onClick = function()
-        if not ns.Route.Unfollow() then say("PathLab hasn't saved its options yet. Open /pathlab once and try again."); return end
+        if not ns.Route.Unfollow() then say("PathLab hasn't saved its options yet. Open PathLab from its tile on Home once and try again."); return end
         Set.Toggle("oneroute", true)
         say("done: PathLab's \"Follow guides\" is off, so Polestar alone draws the way to your step. PathLab still goes where you send it.")
         Win.Refresh()
       end,
-      tip = { "One route, by Polestar", { "Legwork switches PathLab's own option \"Follow guides\" off. PathLab still goes where you send it (its click keys, /pathlab), but no longer follows map pins or other guide addons. The line above this one undoes it.", 1, 1, 1 } } }
+      tip = { "One route, by Polestar", { "Legwork switches PathLab's own option \"Follow guides\" off. PathLab still goes where you send it (its click keys), but no longer follows map pins or other guide addons. The line above this one undoes it.", 1, 1, 1 } } }
   end
   do
     local off = S.Paused()
@@ -800,7 +803,7 @@ function Win.Refresh()
   if not frame or not frame:IsShown() then return end
   frame.ver:SetText(C.AddonVersion() or "")
   local v = ns.VersionNotes and ns.VersionNotes() or {}
-  local note = v.mismatch and "|cffff6060Addon and connector versions differ (/lw check).|r"
+  local note = v.mismatch and "|cffff6060Addon and connector versions differ: restart your AI app and the game.|r"
     or v.update and ("|cffffd14dNew Legwork out: ask %s: \"update Legwork from github.com/kentarororo/legwork\".|r"):format(ns.AppName())
   frame.who:SetText(("%s, synced %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
   local fighting = InCombatLockdown and InCombatLockdown()
@@ -865,7 +868,7 @@ function Win.BuildMinimap()
     mm:ClearAllPoints(); mm:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
   end
   place()
-  mm:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end)
+  mm:SetScript("OnClick", function(_, button) ns.Choose.Icon(button) end)
   mm:SetScript("OnDragStart", function(self)
     self:SetScript("OnUpdate", function()
       local mx, my = Minimap:GetCenter()
@@ -876,7 +879,7 @@ function Win.BuildMinimap()
   end)
   mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   mm:SetScript("OnEnter", function(self)
-    UI.Tip(self, { "Legwork", { "Click to open. Right-click to sync. Drag to move.", 1, 1, 1 } })
+    UI.Tip(self, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync. Drag to move.", 1, 1, 1 } })
   end)
   mm:SetScript("OnLeave", function() GameTooltip:Hide() end)
   Win.UpdateMinimap()
@@ -886,9 +889,9 @@ function Win.UpdateMinimap() if mm then mm:SetShown(Set.On("minimap")) end end
 
 -- The game's addon menu under the minimap (the .toc names these): Legwork is always listed there,
 -- even with the minimap button switched off or hidden by another addon.
-function Legwork_OnAddonCompartmentClick(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end
+function Legwork_OnAddonCompartmentClick(_, button) ns.Choose.Icon(button) end
 function Legwork_OnAddonCompartmentEnter(_, row)
-  UI.Tip(row, { "Legwork", { "Click to open. Right-click to sync.", 1, 1, 1 } })
+  UI.Tip(row, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync.", 1, 1, 1 } })
 end
 function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
@@ -909,7 +912,7 @@ function Win.BuildFloating()
   glow:SetSize(60, 60); glow:SetPoint("CENTER"); glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
   glow:SetBlendMode("ADD"); glow:SetVertexColor(1, 0.82, 0.3); glow:Hide()
   fb.glow = glow
-  fb:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.Sync() else Win.Toggle() end end)
+  fb:SetScript("OnClick", function(_, button) ns.Choose.Icon(button) end)
   fb:SetScript("OnDragStart", fb.StartMoving)
   fb:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -917,7 +920,7 @@ function Win.BuildFloating()
     st.fbPoint, st.fbX, st.fbY = p, x, y
   end)
   fb:SetScript("OnEnter", function(self)
-    local lines = { "Legwork", { "Click to open. Right-click to sync. Drag to move.", 1, 1, 1 } }
+    local lines = { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync. Drag to move.", 1, 1, 1 } }
     local v = ns.VersionNotes and ns.VersionNotes() or {}
     if v.update then lines[#lines + 1] = { v.update, 1, 0.82, 0.3, true } end
     UI.Tip(self, lines)
@@ -955,11 +958,13 @@ function Win.BuildGameMenu()
 end
 function Win.UpdateGameMenu() if gm then gm:SetShown(Set.On("gamemenu")) end end
 
-Set.OnChange = function(key)
+Set.OnChange = function(key, value)
   if key == "minimap" then Win.UpdateMinimap() end
   if key == "gamemenu" then Win.UpdateGameMenu() end
   if key == "floating" then Win.UpdateFloating() end
   if key == "calm" and ns.Screen then ns.Screen.Sync() end
+  if ns.Screen and ns.Screen.PARTS[key] then ns.Screen.Pick(key, value) end
+  if key == "dungeonmap" and ns.Dungeon then ns.Dungeon.Pick(value) end
   if key == "owncard" then UI.Refresh() end
   -- Polestar used or not, or the one-route switch: PathLab's "Follow guides" follows (Route.lua).
   if (key == "oneroute" or key == "unlinked") and ns.Route then ns.Route.Sync() end

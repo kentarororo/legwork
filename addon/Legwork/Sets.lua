@@ -59,6 +59,9 @@ function Sets.All()
   return out
 end
 
+-- Switched on or off since this session started: the game follows at the next reload.
+function Sets.Waits(name) return atLogin ~= nil and atLogin[name] ~= nil and atLogin[name] ~= Sets.IsOn(name) end
+
 function Sets.Pending()
   local n = 0
   for _, a in ipairs(Sets.All()) do if a.waits then n = n + 1 end end

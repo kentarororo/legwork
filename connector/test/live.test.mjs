@@ -685,7 +685,7 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     const full = await call('settings', { set: { calm: false } });
     assert.deepEqual(full.changed, ['Calm screen: off']);
     assert.match(full.screen, /^full/);
-    assert.deepEqual(['dungeonmap', 'floating', 'repair'].map(k => full.switches.find(e => e.key === k).on), [true, true, false]);
+    assert.deepEqual(['dungeonmap', 'floating', 'fullpolestar', 'travelpanel', 'addonbuttons', 'repair'].map(k => full.switches.find(e => e.key === k).on), [true, true, true, true, true, false]);
     await call('settings', { set: { calm: true } });
     // A plan saved now is fitted to the setup the player asked for: Legwork's own card.
     const again = await call('save_plan', { draft_id: (await call('resolve_goal', { goal: 'Deadwood of the North' })).draft_id });

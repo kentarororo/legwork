@@ -285,7 +285,7 @@ function ns.AutoLog()
   end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
-    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in /lw settings.")
+    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off on the Settings tab: kick icon, then My guides.")
   elseif not want and weLogged then
     pcall(LoggingCombat, false); weLogged = false
   end
@@ -297,6 +297,7 @@ for _, e in ipairs(ns.Helpers and ns.Helpers.EVENTS or {}) do HELPER_EVENT[e] = 
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+local loginDone = false -- the first seconds after login are over: the list of what's on may open
 f:RegisterEvent("PLAYER_LOGIN")
 -- Fires on every reload and logout, just before the game writes LegworkDB: so the file is never
 -- older than the last time you reloaded, even when someone else's addon did the reload.
@@ -322,13 +323,12 @@ f:SetScript("OnEvent", function(self, event, ...)
     if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
-      print(Set.On("floating") and "|cffffd14dLegwork:|r open it from the Legwork boot button on your screen (drag it anywhere), the one on the minimap, the addon menu under the minimap, or /lw."
-        or "|cffffd14dLegwork:|r open it from the boot button on the minimap, the Escape menu, the addon menu under the minimap, or /lw.")
+      print("|cffffd14dLegwork:|r click the kick icon by the minimap to pick what's on and open your guides.")
     end
     -- Once: the helpers exist, and the ones that act start off. (Not on a calm screen: fewer lines at login.)
     if not LegworkDB.ui.toldHelpers and not Set.On("calm") then
       LegworkDB.ui.toldHelpers = true
-      print("|cffffd14dLegwork:|r new on the Settings tab (/lw settings): quiet helpers that sell grey items, repair, and accept and hand in your guide's quests. They're off until you turn them on.")
+      print("|cffffd14dLegwork:|r it can sell your grey items, repair, and take and hand in your guide's quests. Click the kick icon and tick what you want.")
     end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
@@ -336,14 +336,14 @@ f:SetScript("OnEvent", function(self, event, ...)
     local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
     local plan, done, total = P.Evaluate()
     if waits then
-      UI.Toast(("%s is saved. Press Play on Legwork's Home (/lw) to play it."):format(newest.goal or "A new plan"))
+      UI.Toast(("%s is saved. Click the kick icon, then My guides, to play it."):format(newest.goal or "A new plan"))
       P.MarkSeen(newest)
     elseif plan and P.IsNew(plan) then
       P.MarkSeen(plan)
       local msg = ("new guide, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done)
       C_Timer.After(1, function()
         if ns.Play(plan, true) then
-          UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar (type /polestar to show or hide it)."))
+          UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar."))
           if ns.OwnGuide() then UI.Refresh() end
         else
           UI.Toast(msg)
@@ -370,7 +370,9 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Polestar and PathLab: one route by default (before the overlaps are said).
     C_Timer.After(3, function() if ns.Route then pcall(ns.Route.Login) end end)
     -- The calm screen (Screen.lua): after the kit has built its buttons and panels, before the overlaps are said.
-    C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end end)
+    C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end
+      loginDone = true
+      if ns.Choose then pcall(ns.Choose.First) end end) -- the first start: what do you want on?
     -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
     C_Timer.After(7, function() if ns.Overlap then pcall(ns.Overlap.Announce) end end)
     -- Look up stats for the items your AI asked about (gear upgrades).
@@ -393,6 +395,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     ns.WatchBosses(self); ns.AutoLog()
     -- The first dungeon: Dungeon Maps' overlay map, once (after Dungeon Maps has found where you are).
     C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
+    C_Timer.After(8, function() if ns.Choose and loginDone then pcall(ns.Choose.First) end end) -- it waited for you to leave a dungeon
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
     if ns.Helpers then ns.Helpers.On(event) end
@@ -430,6 +433,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     S.TakeHearth(); S.TakeSoon()
   else
     if event == "PLAYER_REGEN_ENABLED" and ns.Screen and ns.Screen.waiting then pcall(ns.Screen.Login) end
+    if event == "PLAYER_REGEN_ENABLED" and ns.Choose and loginDone then pcall(ns.Choose.First) end
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
     if event == "ZONE_CHANGED_NEW_AREA" then
       ns.WatchBosses(self); ns.AutoLog()
@@ -447,7 +451,7 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "sync" then ns.Sync()
   elseif cmd == "skip" then
     if ns.OwnGuide() and ns.Card then ns.Card.Skip()
-    else print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there (/polestar).") end
+    else print("|cffffd14dLegwork:|r your guide plays in Polestar: skip and move between steps there.") end
   elseif cmd == "group" then ns.FindGroup()
   elseif cmd == "goal" or cmd == "play" then
     for _, p in ipairs(P.Plans()) do

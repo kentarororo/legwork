@@ -115,7 +115,7 @@ R.ONE = "One route: Polestar draws the way to your guide's step, so PathLab's \"
 -- At login: says so the one time Legwork sets the default.
 function R.Login()
   if R.Sync() == "off" then
-    print("|cffffd14dLegwork:|r " .. R.ONE .. ". PathLab still goes where you send it (its click keys, or /pathlab). To have PathLab draw it instead, see the Sets tab (/lw).")
+    print("|cffffd14dLegwork:|r " .. R.ONE .. ". PathLab still goes where you send it (its click keys). To have PathLab draw it instead, see the Sets tab in the Legwork window.")
     return true
   end
   return false
