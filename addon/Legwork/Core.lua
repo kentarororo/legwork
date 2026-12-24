@@ -315,6 +315,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     LegworkDB.ui = LegworkDB.ui or {}
     P.Prune()
     if ns.Setup then ns.Setup.Login() end
+    if ns.Kit then pcall(ns.Kit.Login) end -- an addon you asked for: here, or still on its way
     if ns.Window then ns.Window.BuildMinimap(); ns.Window.BuildFloating(); ns.Window.BuildGameMenu() end
     if ns.Sets then ns.Sets.Remember() end
     if ns.Arrow then ns.Arrow.Build() end

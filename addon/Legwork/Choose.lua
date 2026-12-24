@@ -9,8 +9,11 @@
 -- buttons go through Screen.lua, the dungeon map through Dungeon.lua, the chores are Settings, and a whole
 -- addon goes on or off for this character the way the game's own AddOns list does it (Sets.lua). Only that
 -- last kind needs a loading screen, which the Done button makes. Never in combat.
+--
+-- Every addon Legwork comes with keeps its line, also when it isn't in the AddOns folder: the line then says
+-- why and what to do, and a click asks for it (Kit.lua).
 local ADDON, ns = ...
-local C, UI, Set, Sets = ns.C, ns.UI, ns.Settings, ns.Sets
+local C, UI, Set, Sets, Kit = ns.C, ns.UI, ns.Settings, ns.Sets, ns.Kit
 local Ch = {}
 ns.Choose = Ch
 
@@ -57,12 +60,15 @@ end
 local extras = switch("fullpolestar", "Polestar", "Polestar's extras",
   "Everything else Polestar does, such as its own selling, repairs and flight timer. Off: only the guide, arrow, routes and dungeons.", function() return here("Polestar") end)
 extras.get = function() return loaded("Polestar") and not ns.Screen.PolestarLite() end
+extras.of = "Polestar"
 extras.can = function() return loaded("Polestar") and Sets.IsOn("Polestar") end
 local panel = switch("travelpanel", "PathLab", "Travel buttons", "PathLab's panel with buttons that take you to the nearest services. Off: PathLab only draws the way when you click a place.", function() return loaded("Pathlab") end)
+panel.of = "Pathlab"
 panel.get = function() return ns.Screen.PanelOpen() end
 local overlay = switch("dungeonmap", "Dungeon Maps", "Map on screen inside dungeons",
   "A see-through map that follows you, with the bosses. Off: your map key still opens the full dungeon map.",
   function() return loaded("DungeonNav") and ns.Dungeon.Position() end)
+overlay.of = "DungeonNav"
 overlay.get = function() return ns.Dungeon.Shown() end
 
 -- few: ticked in "A few helpers", which is how Legwork starts.
@@ -95,17 +101,42 @@ Ch.PRESETS = {
 -- ---------- ticks ----------
 function Ch.Find(key) for _, r in ipairs(Ch.LIST) do if r.key == key then return r end end end
 local function can(r) return not r.can or r.can() and true or false end
+-- Its addon isn't in the AddOns folder. (Polestar has two lines: only the first one says so.)
+local function gone(r) local f = r.folder or r.of; return f ~= nil and r ~= extras and Kit.Missing(f) and f or nil end
+-- The travel buttons and the dungeon map, when their addon is switched off or set to Not used: the tick
+-- switches the addon on too.
+local function asleep(r)
+  if not r.of or r == extras then return nil end
+  local st = C.AddonState(r.of)
+  return (st == "installed" or st == "loaded" and not Set.Uses(r.of)) and r.of or nil
+end
+local function awake(folder) return Set.Uses(folder) and Sets.IsOn(folder) end
 -- Switched in this list, and the game needs a loading screen to follow.
-local function waits(r) return r.folder ~= nil and Sets.Waits(r.folder) end
+local function waits(r) local f = r.folder or asleep(r); return f ~= nil and Sets.Waits(f) end
 function Ch.Waiting()
-  for _, r in ipairs(Ch.LIST) do if r.folder and r.has() and waits(r) then return true end end
+  if Kit.Waiting() then return true end
+  for _, r in ipairs(Ch.LIST) do if r.key and (r.has() or asleep(r)) and waits(r) then return true end end
   return false
 end
 
 function Ch.Tick(key, on)
   local r = Ch.Find(key)
-  if not (r and r.has() and can(r)) then return false end
+  local missing, off = r and gone(r), r and asleep(r)
+  if not (r and (missing or off or r.has() and can(r))) then return false end
   if busy() then print(L .. "not in a fight. Try again after it."); return false end
+  if missing then
+    local ok = Kit.Ask(missing)
+    if ok and r.of then Set.Toggle(r.key, true) end -- ticked: it is on when the addon arrives
+    UI.Refresh(); Ch.Refresh()
+    return ok
+  end
+  if off then
+    local start = not awake(off)
+    if not Set.Uses(off) then Set.Use(off, true) end
+    Sets.Switch(off, start); Set.Toggle(r.key, start)
+    UI.Refresh(); Ch.Refresh()
+    return true
+  end
   if on == nil then on = not r.get() end
   local ok = r.set(on)
   UI.Refresh(); Ch.Refresh()
@@ -212,11 +243,14 @@ function Ch.Refresh()
       heads[h] = t
       t:ClearAllPoints(); t:SetPoint("TOPLEFT", PAD, y - 6); t:SetText(l.head)
       y = y - 22
-    elseif l.has() then
+    elseif l.has() or gone(l) or asleep(l) then
       n = n + 1
       local r = rows[n] or tickRow()
       rows[n] = r
-      local ok, on = can(l), l.get()
+      local missing, off = gone(l), asleep(l)
+      local ok = missing ~= nil or off ~= nil or can(l)
+      local on = false
+      if missing then on = Kit.Fresh(missing) elseif off then on = awake(off) else on = l.get() end
       r:ClearAllPoints(); r:SetPoint("TOPLEFT", PAD, y); r:Show()
       r.lwKey, r.lwRow = ok and l.key or false, l
       r.tick:SetShown(ok and on and true or false)
@@ -225,6 +259,14 @@ function Ch.Refresh()
       local rival = l.chore and on and ns.Overlap and ns.Overlap.Kind(l.key) and not Set.Forced(l.key) and ns.Overlap.Rival(l.key)
       r.c:SetText(waits(l) and "|cffffd14dafter Done|r" or rival and (rival .. " does it") or l.who)
       r.tipLines = { l.label, { l.help, 1, 1, 1 } }
+      if missing then
+        local short, long = Kit.Say(missing)
+        r.b:SetTextColor(unpack(UI.COLORS.GREY))
+        r.c:SetText(l.who .. ": " .. short)
+        r.tipLines[3] = { long, 1, 0.82, 0.3 }
+      elseif off and not on then
+        r.tipLines[3] = { l.who .. " is switched off. A tick switches it on.", 1, 0.82, 0.3 }
+      end
       y = y - ROW_H
     end
   end

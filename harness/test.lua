@@ -1062,7 +1062,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua", "Choose.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua", "Choose.lua", "Kit.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -2523,9 +2523,43 @@ do
   check("first start in a dungeon: waits", not ns.Choose.IsShown())
   MOCK.instance = nil; ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
   check("and opens once you're out", ns.Choose.IsShown())
-  -- Only what is installed is listed. Addons just put in the folder: the list waits for the restart, twice at most.
-  ns = play({ addons = { LFGForever = "missing", TacoTip = "missing" } })
-  check("an addon you don't have has no line", row(ns, "lfg") == nil and row(ns, "score") == nil and row(ns, "ofa") ~= nil and ns.Choose.Matches() == "few")
+  -- 0.28.0: every addon Legwork comes with keeps its line. One that isn't there says why, and a click asks for it.
+  local function kit(st) return { plans = {}, legwork = { app = "Claude", kit = { TacoTip = st } } } end
+  local function says(ns, key) return row(ns, key).c:GetText() end
+  ns = play({ inbox = { plans = {}, legwork = { app = "Claude" } }, addons = { LFGForever = "missing", TacoTip = "missing", DungeonNav = "missing", Pathlab = "missing" } })
+  local shown = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then shown = shown + 1 end end
+  check("an addon you don't have keeps its line, unticked", shown == 12 and ticks(ns) == "guide ofa" and says(ns, "score"):find("open Claude") and says(ns, "dungeonmap"):find("Dungeon Maps") and says(ns, "travelpanel"):find("open Claude"), ticks(ns) .. " " .. shown)
+  check("and doesn't count against the three buttons", ns.Choose.Matches() == "few")
+  preset(ns, "all")
+  check("the three buttons never install anything", LegworkDB.kitWant == nil or next(LegworkDB.kitWant) == nil)
+  for st, words in pairs({ ready = "restart the game", waiting = "on its way", failed = "download failed", blocked = "wrong copy", off = "click to install" }) do
+    ns = play({ inbox = kit(st), saved = { choose = { shown = 1 } }, addons = { TacoTip = "missing" } }); ns.Choose.Show()
+    check("missing, " .. st .. ": the line says so", says(ns, "score"):find(words, 1, true) ~= nil and row(ns, "score").tipLines[3][1]:find("TacoTip", 1, true) ~= nil, says(ns, "score"))
+  end
+  ns = play({ inbox = kit("off"), saved = { choose = { shown = 1 }, settings = { unlinked = { TacoTip = true } } }, addons = { TacoTip = "missing" } }); ns.Choose.Show()
+  check("Not used and not installed: the line offers it", says(ns, "score"):find("click to install") ~= nil)
+  click(ns, "score")
+  check("click: asked for, used again, waiting for Done", LegworkDB.kitWant.TacoTip ~= nil and ns.Settings.Uses("TacoTip") and says(ns, "score"):find("after Done") and ticks(ns):find("score") and ns.Choose.Waiting())
+  click(ns, "score")
+  check("click again: taken back", LegworkDB.kitWant.TacoTip == nil and not ns.Choose.Waiting())
+  click(ns, "score"); RELOADS = 0
+  check("Done: one loading screen saves the wish", ns.Choose.Done() == "reload" and RELOADS == 1)
+  db = LegworkDB
+  ns = play({ inbox = kit("off"), saved = db, addons = { TacoTip = "missing" } })
+  check("after it: one chat line says what to do", table.concat(PRINTED, "\n"):find("TacoTip is being installed. Keep Claude open", 1, true) ~= nil, table.concat(PRINTED, " | "))
+  ns.Choose.Show(); check("and the line says it's on its way", says(ns, "score"):find("on its way") ~= nil, says(ns, "score"))
+  ns = play({ inbox = kit("ready"), saved = db })
+  ns.Choose.Show(); check("there after the restart: ticked, and the wish is crossed off", LegworkDB.kitWant.TacoTip == nil and ticks(ns):find("score") ~= nil, ticks(ns))
+  -- An addon that is there but switched off or Not used keeps its line too.
+  ns = play({ addons = { Pathlab = "installed" } })
+  check("PathLab switched off: its line stays", row(ns, "travelpanel") ~= nil and not ticks(ns):find("travelpanel"))
+  click(ns, "travelpanel")
+  check("a tick switches it on with the next loading screen", on.Pathlab == true and says(ns, "travelpanel"):find("after Done") and ns.Choose.Waiting(), says(ns, "travelpanel"))
+  ns = play({ saved = { choose = { shown = 1 }, settings = { unlinked = { DungeonNav = true } } } }); ns.Choose.Show()
+  check("Dungeon Maps set to Not used: its line stays", row(ns, "dungeonmap") ~= nil and not ticks(ns):find("dungeonmap"))
+  click(ns, "dungeonmap")
+  check("a tick uses it again", ns.Settings.Uses("DungeonNav") and ticks(ns):find("dungeonmap") ~= nil)
+  -- Addons just put in the folder: the list waits for the restart, twice at most.
   local inbox = { plans = {}, legwork = { installed = { taco = { name = "TacoTip", folder = "TacoTip" } } } }
   ns = play({ inbox = inbox, addons = { TacoTip = "missing" } }); db = LegworkDB
   check("addons still waiting for a restart: the list waits too", not ns.Choose.IsShown())

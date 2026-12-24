@@ -107,6 +107,15 @@ export function notUsed(gameDir) {
   } catch { return []; }
 }
 
+// Addons the player asked Legwork to put (back) in, by a click in game: { folder: when } (LegworkDB.kitWant, Kit.lua).
+export function askedBack(gameDir) {
+  try {
+    const w = readLegworkDB(gameDir)?.db?.kitWant;
+    if (!w || typeof w !== 'object') return {};
+    return Object.fromEntries(Object.entries(w).filter(([k, v]) => /^[\w!.-]{1,64}$/.test(k) && Number(v) > 0).map(([k, v]) => [k, Number(v)]));
+  } catch { return {}; }
+}
+
 export function loadCharacter(gameDir, who) {
   const r = readLegworkDB(gameDir);
   if (!r || !r.db.chars) throw new Error('No Legwork snapshot yet. Log in with Legwork enabled and press Sync once (kick icon by the minimap, then My guides).');

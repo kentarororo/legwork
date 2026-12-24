@@ -5,10 +5,10 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
-import { installCompanions, loadManifest, companionNote, missingNote } from '../src/companions.mjs';
+import { installCompanions, loadManifest, companionNote, missingNote, kitState, broken } from '../src/companions.mjs';
 const loadManifestFrom = m => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-cman-')); fs.writeFileSync(path.join(d, 'companions.json'), JSON.stringify(m)); return loadManifest(d); };
 import { unzip } from '../src/selfupdate.mjs';
-import { notUsed } from '../src/character.mjs';
+import { notUsed, askedBack } from '../src/character.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -42,7 +42,7 @@ test('A companion addon is installed when missing, with its licence, and the pla
   assert.equal(up.Map.installed, '1.3.0'); assert.equal(up.Map.from, '1.2.0');
 });
 
-test('A copy the player installed is never touched, a deleted one stays deleted, and the switch turns it off', async () => {
+test('A copy the player installed is never touched, a deleted one goes in again, and the switch turns it off', async () => {
   const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
   fs.mkdirSync(path.join(addons, 'MapAddon'));
   fs.writeFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), '## Version: 1.0.0\n## X-Curse-Project-ID: 1\n');
@@ -50,16 +50,16 @@ test('A copy the player installed is never touched, a deleted one stays deleted,
   const mine = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, fetchFn: async () => { throw new Error('no download expected'); } });
   assert.equal(mine.Map.present, '1.0.0');
   assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.0\.0/, 'the player\'s own copy is left alone');
-  // A folder of that name that isn't a readable addon is the player's too.
-  const odd = tmp('lw-addons-'); fs.mkdirSync(path.join(odd, 'MapAddon')); fs.writeFileSync(path.join(odd, 'MapAddon', 'notes.txt'), 'mine');
+  // A copy for another version of the game (its .toc has another name) is the player's too.
+  const odd = tmp('lw-addons-'); fs.mkdirSync(path.join(odd, 'MapAddon')); fs.writeFileSync(path.join(odd, 'MapAddon', 'MapAddon_Vanilla.toc'), 'mine');
   const left = await installCompanions(odd, { manifest: entry(z, '1.3.0'), env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: async () => { throw new Error('no download expected'); } });
-  assert.equal(left.Map.present, 'unknown'); assert.deepEqual(fs.readdirSync(path.join(odd, 'MapAddon')), ['notes.txt']);
-  // Installed by Legwork, then deleted by the player: not put back.
+  assert.equal(left.Map.present, 'unknown'); assert.deepEqual(fs.readdirSync(path.join(odd, 'MapAddon')), ['MapAddon_Vanilla.toc']);
+  // Installed by Legwork, then deleted: put in again.
   const a2 = tmp('lw-addons-'); const env2 = { LEGWORK_HOME: tmp('lw-home-') };
   await installCompanions(a2, { manifest: entry(z, '1.3.0'), env: env2, fetchFn: serve(z) });
   fs.rmSync(path.join(a2, 'MapAddon'), { recursive: true });
-  const gone = await installCompanions(a2, { manifest: entry(z, '1.3.0'), env: env2, fetchFn: async () => { throw new Error('no download expected'); } });
-  assert.ok(gone.Map.removedByPlayer); assert.ok(!fs.existsSync(path.join(a2, 'MapAddon')));
+  const gone = await installCompanions(a2, { manifest: entry(z, '1.3.0'), env: env2, fetchFn: serve(z) });
+  assert.equal(gone.Map.installed, '1.3.0'); assert.ok(fs.existsSync(path.join(a2, 'MapAddon', 'Core.lua')));
   // Switched off in game, or by the environment.
   const a3 = tmp('lw-addons-');
   assert.ok((await installCompanions(a3, { manifest: entry(z, '1.3.0'), enabled: false, env: { LEGWORK_HOME: tmp('lw-home-') } })).Map.off);
@@ -140,6 +140,7 @@ test('Each release in dist matches the list, and is its author\'s own zip with i
     const d = tmp('lw-comp-'); unzip(buf, d);
     assert.deepEqual(fs.readdirSync(d).sort(), [c.folder, ...(c.folders || [])].sort());
     assert.match(fs.readFileSync(path.join(d, c.folder, c.toc || `${c.folder}.toc`), 'utf8'), new RegExp(`## Version: ${c.version.replace(/\./g, '\\.')}`));
+    assert.equal(broken(d, c), false, `${key}: every file its .toc lists is there, so Legwork never takes a whole copy for a broken one`);
     if (LICENCE[key]) assert.match(fs.readFileSync(path.join(d, c.folder, LICENCE[key][0]), 'utf8'), LICENCE[key][1]);
     fs.rmSync(d, { recursive: true, force: true });
   }
@@ -171,4 +172,95 @@ test('An addon whose .toc is named for the game version (QuestieDB_Forever.toc) 
   const again = await installCompanions(addons, { manifest, env: { LEGWORK_HOME: home }, fetchFn: async () => { throw new Error('no second download'); } });
   assert.equal(again.QuestData.present, '1.1.16');
   assert.deepEqual(loadManifestFrom({ X: { folder: 'X', toc: '../evil.toc', file: 'companions/x.zip', sha256: 'a'.repeat(64) } }), {}, 'a .toc name with a path in it is refused');
+});
+
+// Several small addons at once, served by file name.
+function kitOf(...names) {
+  const zips = {}, manifest = {};
+  for (const [name, bytes, required] of names) {
+    const zip = makeZip({ [`${name}/${name}.toc`]: '## Version: 1.0.0\na.lua\n', [`${name}/a.lua`]: `-- ${name}` });
+    zips[`${name}.zip`] = zip;
+    manifest[name] = { name, folder: name, version: '1.0.0', file: `companions/${name}.zip`, sha256: sha(zip), bytes, required, page: `https://example.com/${name}` };
+  }
+  const seen = [];
+  const fetchFn = async url => { const f = path.basename(url); seen.push(f.replace('.zip', '')); const b = zips[f]; return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+  return { manifest, fetchFn, seen };
+}
+const none = async () => { throw new Error('no download expected'); };
+
+test('Needed addons go in first, then the smallest, and each one is reported as it lands', async () => {
+  const k = kitOf(['Need', 80, true], ['Huge', 115], ['Maps', 30], ['Score', 7]);
+  const addons = tmp('lw-addons-'); const landed = [];
+  await installCompanions(addons, { manifest: k.manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: k.fetchFn, onEach: (key, r) => landed.push([key, r.installed, fs.existsSync(path.join(addons, key, `${key}.toc`))]) });
+  assert.deepEqual(k.seen, ['Need', 'Score', 'Maps', 'Huge'], 'one big download no longer holds up the small ones');
+  assert.deepEqual(landed, k.seen.map(n => [n, '1.0.0', true]));
+  const m = loadManifest(path.join(here, '..'));
+  assert.ok(m.TacoTip.bytes < m.DungeonNav.bytes && m.DungeonNav.bytes < m.Pathlab.bytes, 'the real list has the sizes this goes by');
+  assert.deepEqual(fs.readdirSync(addons).sort(), ['Huge', 'Maps', 'Need', 'Score'], 'nothing half-finished is left behind');
+});
+
+test('One failed download is said, does not stop the others, and goes in at the next try', async () => {
+  const k = kitOf(['Need', 80, true], ['Score', 7], ['Maps', 30]);
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const flaky = async (url, o) => { if (/Score/.test(url)) throw new Error('fetch failed'); return k.fetchFn(url, o); };
+  const r = await installCompanions(addons, { manifest: k.manifest, env, fetchFn: flaky });
+  assert.equal(r.Score.error, 'fetch failed'); assert.ok(r.Maps.installed);
+  assert.match(missingNote(r), /couldn't install Score .*keeps trying/, 'also for one that is not required');
+  assert.deepEqual(kitState(k.manifest, r), { Need: 'ready', Score: 'failed', Maps: 'ready' });
+  const r2 = await installCompanions(addons, { manifest: k.manifest, env, fetchFn: k.fetchFn });
+  assert.ok(r2.Score.installed); assert.equal(missingNote(r2), undefined);
+});
+
+test('Whatever goes missing goes in again: one addon, all of them, or half a copy; only Not used keeps one out', async () => {
+  const k = kitOf(['Need', 80, true], ['Score', 7], ['Maps', 30]);
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const run = (o = {}) => { k.seen.length = 0; return installCompanions(addons, { manifest: k.manifest, env, fetchFn: k.fetchFn, ...o }); };
+  const rm = (...f) => fs.rmSync(path.join(addons, ...f), { recursive: true });
+  await run();
+  rm('Score');
+  assert.ok((await run()).Score.installed); assert.deepEqual(k.seen, ['Score'], 'only the missing one is downloaded');
+  for (const n of ['Need', 'Score', 'Maps']) rm(n);
+  const half = await run({ fetchFn: async (u, o) => { if (!/Need/.test(u)) throw new Error('closed'); return k.fetchFn(u, o); } });
+  assert.ok(half.Need.installed && half.Score.error && half.Maps.error);
+  const rest = await run();
+  assert.ok(rest.Need.present && rest.Score.installed && rest.Maps.installed);
+  // Legwork's own copy lost a file: repaired, nothing kept aside.
+  rm('Score', 'a.lua');
+  const fixed = await run(); assert.ok(fixed.Score.installed && fixed.Score.repaired); assert.ok(fs.existsSync(path.join(addons, 'Score', 'a.lua')) && !fs.existsSync(path.join(addons, 'Score.old')));
+  rm('Score', 'Score.toc'); assert.ok((await run()).Score.repaired); assert.ok(!fs.existsSync(path.join(addons, 'Score.old')), 'also without its .toc');
+  // Half a copy that isn't marked as Legwork's (an older version, closed in the middle): moved aside, whole one in.
+  rm('Score', '.legwork-installed'); rm('Score', 'a.lua');
+  assert.ok((await run()).Score.repaired); assert.ok(fs.existsSync(path.join(addons, 'Score', 'a.lua')) && fs.existsSync(path.join(addons, 'Score.old', 'Score.toc')));
+  rm('Maps'); fs.mkdirSync(path.join(addons, 'Maps')); fs.writeFileSync(path.join(addons, 'Maps', 'b.lua'), 'half');
+  assert.ok((await run()).Maps.installed); assert.equal(fs.readFileSync(path.join(addons, 'Maps.old', 'b.lua'), 'utf8'), 'half', 'nothing of the player\'s is deleted');
+  // The player's own whole copy, any version: left alone.
+  rm('Maps', '.legwork-installed');
+  assert.equal((await run({ fetchFn: none })).Maps.present, '1.0.0');
+  // Not used, or installing switched off: stays out, until asked for by name.
+  rm('Score');
+  const out = await run({ skip: ['Score'], fetchFn: none });
+  assert.ok(out.Score.notUsed); assert.equal(kitState(k.manifest, out).Score, 'off');
+  assert.ok((await run({ enabled: false, fetchFn: none })).Score.off);
+  assert.ok((await run({ skip: ['Score'], back: { Score: 1 }, fetchFn: none })).Score.off, 'an old wish doesn\'t count twice');
+  assert.ok((await run({ skip: ['Score'], enabled: false, back: { Score: Math.floor(Date.now() / 1000) + 5 } })).Score.installed);
+});
+
+test('A folder for another version of the game is said, and a stray half copy is cleaned up later', async () => {
+  const k = kitOf(['Score', 7]);
+  const addons = tmp('lw-addons-');
+  fs.mkdirSync(path.join(addons, 'Score')); fs.writeFileSync(path.join(addons, 'Score', 'Score_Mainline.toc'), '');
+  const stray = path.join(addons, '.legwork-new-Score-1'); fs.mkdirSync(stray);
+  const busy = path.join(addons, '.legwork-new-Score-2'); fs.mkdirSync(busy);
+  fs.utimesSync(stray, 1, 1);
+  const r = await installCompanions(addons, { manifest: k.manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: none });
+  assert.equal(kitState(k.manifest, r).Score, 'blocked');
+  assert.ok(!fs.existsSync(stray) && fs.existsSync(busy), 'one that may still be in use is left alone');
+});
+
+test('What the player asked for in game is read from the save file', () => {
+  const game = tmp('lw-game-'); const sv = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables');
+  fs.mkdirSync(sv, { recursive: true });
+  fs.writeFileSync(path.join(sv, 'Legwork.lua'), 'LegworkDB = {\n ["kitWant"] = { ["TacoTip"] = 1790000000, ["../bad"] = 5, ["Zero"] = 0 },\n}\n');
+  assert.deepEqual(askedBack(game), { TacoTip: 1790000000 });
+  assert.deepEqual(askedBack(tmp('lw-none-')), {});
 });

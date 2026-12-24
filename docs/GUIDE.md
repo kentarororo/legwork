@@ -14,7 +14,7 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 > | PathLab (JomDarbert) | Finds the way to any spot you click. |
 > | TacoTip (AcidBomb, after kebabstorm's) | Gear score, item level and talents when you point at a player. |
 >
-> The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
+> The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched, and one that goes missing is put back. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
 >
 > If one is still missing when you log in, Legwork says so in chat and its window says what to do. Type `/lw check` any time to see what it found and who does each job.
 
@@ -140,6 +140,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons L
 | "update Legwork" fails | Run the install line again; it does the same from a terminal. |
 | "Couldn't find Questie's Forever database" | Legwork installs QuestieDB itself, so this means the download hasn't finished or couldn't run: wait a minute and ask again, or ask your AI to "run Legwork doctor". If the game is somewhere unusual, set the World of Warcraft folder (Claude: extension settings; others: `LEGWORK_WOW_PATH`). You can also install Questie or QuestieDB from CurseForge. |
 | In game: "QuestieDB is missing", or Polestar or OneForAll | Open your AI app once: Legwork puts it in for you. Then quit and start the game. (CurseForge has all three too.) |
+| An addon isn't there (TacoTip, LFG Forever...) | Click the kick icon: its line says why. Usually: keep your AI app open for a few minutes, then **quit and start the game** (a reload isn't enough for a new addon). TacoTip has no window of its own: point at a player to see gear score. |
 | The plan never says to fly | Open any flight map once (talk to a flight master), then Sync. Flights are only suggested when they save at least a minute. |
 | "Legwork needs Polestar to show guides" | Open your AI app once so Legwork can install it, then quit and start the game. Or set Polestar to Not used and Legwork shows guides on its own step card. |
 | "Polestar is switched off or too old for Legwork" | Tick Polestar in the AddOns list on the character screen (or update it in CurseForge), then restart the game. |

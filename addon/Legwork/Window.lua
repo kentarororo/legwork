@@ -425,10 +425,11 @@ end
 
 function Win.OpenAddon(a)
   local state = C.AddonState(a.folder)
-  if state == "missing" and a.bundled then
-    local waiting = ns.NewAddons and ns.NewAddons()
-    say(waiting and ("%s is installed. Quit and start the game once so it loads."):format(a.name)
-      or ("%s comes with Legwork. Open %s once so it's put in your AddOns folder, then restart the game. (Settings has the switch for this.)"):format(a.name, ns.AppName()))
+  if ns.Kit and ns.Kit.Missing(a.folder) then
+    if ns.Kit.Ask(a.folder) then
+      say(("%s will be installed. Press Sync, keep %s open for a minute, then quit and start the game."):format(a.name, ns.AppName()))
+    end
+    Win.Refresh()
     return false
   end
   if state == "missing" then say(("%s isn't installed. Open your AI app once and Legwork puts it in for you (CurseForge has it too), then restart the game."):format(a.name)); return false end
@@ -580,7 +581,9 @@ function DRAW.home()
       b.dot:SetTexture(DOT[st] or DOT.installed)
       b.label:SetText(a.name:gsub(" %- Forever", ""):gsub(" Guides", ""))
       b.state:SetText(st == "loaded" and "|cff66dd66Open|r" or st == "missing" and "|cffff6060Get it|r" or "|cffffd14dSwitch on|r")
-      local action = st == "loaded" and "Click to open." or st == "missing" and (a.bundled and "Comes with Legwork: click for how it gets installed." or "Not installed: click for where to get it.") or "Switched off: click to switch it on (one loading screen)."
+      local kit = ns.Kit and ns.Kit.Missing(a.folder) and { ns.Kit.Say(a.folder) } or nil
+      if kit then b.state:SetText(ns.Kit.State(a.folder) == "ready" and "|cffffd14dRestart|r" or ns.Kit.Fresh(a.folder) and "|cffffd14dPress Sync|r" or "|cffff6060Get it|r") end
+      local action = st == "loaded" and "Click to open." or st == "missing" and (kit and ("Comes with Legwork. " .. kit[2]) or "Not installed: click for where to get it.") or "Switched off: click to switch it on (one loading screen)."
       b.tipLines = { a.name, { (a.need and (a.need .. ". ") or "") .. (a.what ~= "" and (a.what .. ". ") or "") .. action, 1, 1, 1 },
         { "Right-click: don't use it in Legwork (Settings brings it back).", 0.6, 0.6, 0.6, true } }
     end

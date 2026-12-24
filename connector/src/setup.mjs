@@ -188,8 +188,8 @@ export async function runSetup(argv, appDir) {
     for (const [k, x] of Object.entries(got)) {
       const name = manifest[k].name || k;
       process.stdout.write(x.installed ? `  ${name} ${x.installed}: installed into the game's AddOns folder.\n`
+        : x.blocked ? `  ${name}: the folder with that name is made for another version of WoW, so it was left alone. If you delete it, Legwork installs the right one.\n`
         : x.present ? `  ${name}: already installed (${x.present}), left as it is.\n`
-        : x.removedByPlayer ? `  ${name}: you removed it before, so it stays removed.\n`
         : x.notUsed ? `  ${name}: skipped (you set it to Not used in Legwork's Settings).\n`
         : x.off ? `  ${name}: skipped (switched off).\n`
         : `  ${name}: couldn't install it (${x.error}). Get it from ${manifest[k].page || 'CurseForge'}.\n`);

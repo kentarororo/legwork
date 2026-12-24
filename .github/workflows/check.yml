@@ -45,7 +45,11 @@ jobs:
             if (-not (Test-Path "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns\$f")) { throw "$f not installed" }
           }
           if (-not (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'mcp_servers.legwork' -Quiet)) { throw 'Codex not set up' }
+          # Whatever goes missing or loses files is put back by the next run.
+          $addons = "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns"
+          Remove-Item -Recurse -Force "$addons\TacoTip"; Remove-Item "$addons\LFGForever\LFGForever.toc"
           irm "$env:LEGWORK_RAW/install.ps1" | iex
+          foreach ($f in 'TacoTip\TacoTip.toc','LFGForever\LFGForever.toc') { if (-not (Test-Path "$addons\$f")) { throw "$f not put back" } }
       - name: Install on Mac
         if: runner.os == 'macOS'
         shell: bash
@@ -58,4 +62,7 @@ jobs:
             test -e "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/$f" || { echo "$f not installed"; exit 1; }
           done
           grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
+          addons="$RUNNER_TEMP/wow/_forever_/Interface/AddOns"
+          rm -r "$addons/TacoTip"; rm "$addons/LFGForever/LFGForever.toc"
           curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
+          test -f "$addons/TacoTip/TacoTip.toc" && test -f "$addons/LFGForever/LFGForever.toc"

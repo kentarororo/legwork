@@ -10,14 +10,14 @@ import { INSTRUCTIONS } from './src/instructions.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
-import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed } from './src/character.mjs';
+import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed, askedBack, findSavedVariables } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, markGood } from './src/selfupdate.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
-import { installCompanions, loadManifest, companionNote, missingNote } from './src/companions.mjs';
+import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
 import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { checkAccess, askText, allowTools, appOf, savedFolder, saveFolder, greeted, markGreeted, NO_SCREEN } from './src/access.mjs';
@@ -153,10 +153,21 @@ function withAsk(name, r) {
   if (name === 'connect_game') return r;
   if (!access.ok || r?.isError) recheck();
   if (!access.ok) return { ...r, content: [{ type: 'text', text: `TELL THE PLAYER THIS FIRST, before anything else:\n${askText(access, clientApp)}\nWhen they say it's done, call connect_game (with the folder if they gave one).` }, ...(r?.content || [])] };
+  r = withKit(r);
   const app = clientApp || 'other';
   if (r?.isError || told || greeted(app)) return r;
   told = true; markGreeted(app);
   return { ...r, content: [...(r?.content || []), { type: 'text', text: `First time in ${clientApp || 'this app'}: add this to your reply, once: "${allowTools(clientApp)}"` }] };
+}
+// Addons put in since the last answer (or that couldn't be): said once, with whichever answer comes next.
+let kitTold = '';
+function withKit(r) {
+  if (kitBusy || r?.isError) return r;
+  const say = [companionNote(companions), missingNote(companions)].filter(Boolean).join(' ');
+  if (!say || say === kitTold) return r;
+  kitTold = say;
+  if ((r?.content || []).some(c => String(c.text || '').includes(say))) return r;
+  return { ...r, content: [...(r?.content || []), { type: 'text', text: `Add this to your reply, once: "${say}"` }] };
 }
 // Looks again; the moment the folder opens up, everything that waited for it goes in.
 function recheck() {
@@ -189,10 +200,10 @@ server.registerTool('connect_game', {
     recheck();
     if (!access.ok) return ok({ ready: false, why: access.why, folder: access.where, error: access.code, program: access.program, tellThePlayer: askText(access, clientApp), alsoTell: allowTools(clientApp), needs: NO_SCREEN });
     markGreeted(clientApp || 'other');
-    const loading = !!installing && !companions;
+    const loading = kitBusy;
     return ok({
       ready: true, gameFolder: access.game, canSave: true,
-      addons: loading ? 'Installing the addons Legwork works with (about 250 MB the first time, a few minutes).' : companionNote(companions) || 'in place',
+      addons: loading ? 'Installing the addons Legwork works with (about 250 MB the first time, a few minutes).' : companionNote(companions) || missingNote(companions) || 'in place',
       tellThePlayer: `Legwork can reach your game. ${allowTools(clientApp)} Then start WoW (restart it if it was open), tick what you want in the list that opens, and press Sync.`,
       needs: NO_SCREEN,
     });
@@ -1342,10 +1353,10 @@ server.registerTool('update_legwork', {
 // Why an addon Legwork comes with isn't in the AddOns folder, and what to do about it.
 function whyMissing(key, url) {
   const x = companions?.[key];
-  if (!x) return installing ? 'Legwork is still downloading the addons it comes with (about 250 MB on a first install): ask again in a minute.' : `Legwork installs it when your AI app starts; restart the app, or get it from CurseForge (${url}).`;
+  if (!x) return kitBusy ? 'Legwork is still downloading the addons it comes with (about 250 MB on a first install): ask again in a minute.' : `Legwork installs it when your AI app starts; restart the app, or get it from CurseForge (${url}).`;
   if (x.off) return `installing addons is switched off (Settings > Install the addons Legwork comes with, or the connector's environment). Switch it on and restart your AI app, or get it from CurseForge (${url}).`;
-  if (x.removedByPlayer) return `the player removed Legwork's copy, so Legwork leaves it out. Get it from CurseForge (${url}), or set it to Not used (the settings tool).`;
-  if (x.error) return `Legwork couldn't install it (${x.error}). It tries again when your AI app next starts; or get it from CurseForge (${url}).`;
+  if (x.blocked) return `a folder with that name is in the AddOns folder, but it is made for another version of WoW, and Legwork doesn't touch what it didn't put there. If the player deletes that folder, Legwork installs the right one by itself.`;
+  if (x.error) return `Legwork couldn't install it (${x.error}). It keeps trying while your AI app is open; or get it from CurseForge (${url}).`;
   return `Legwork installs it when your AI app starts; restart the app, then the game.`;
 }
 
@@ -1386,7 +1397,7 @@ server.registerTool('settings', {
   inputSchema: {
     character: z.string().optional(),
     set: z.record(z.boolean()).optional().describe('Switches to turn on (true) or off (false), by key: { "selljunk": true, "minimap": false }. Keys come from this tool\'s own list.'),
-    use: z.record(z.boolean()).optional().describe('Addons to use (true) or set to Not used (false), by folder: { "Polestar": false }. Not used hides it in Legwork, stops Legwork handing anything to it and stops installing it; nothing is deleted.'),
+    use: z.record(z.boolean()).optional().describe('Addons to use (true) or set to Not used (false), by folder: { "Polestar": false }. Not used hides it in Legwork, stops Legwork handing anything to it and stops installing it; nothing is deleted. true for an addon Legwork comes with that isn\'t in the AddOns folder installs it, at once.'),
     role: z.enum(['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster']).optional().describe('The role gear is rated for.'),
   },
 }, wrap(async ({ character, set, use, role }) => {
@@ -1416,6 +1427,13 @@ server.registerTool('settings', {
       if (f === 'QuestieDB' || f === 'Legwork' || f === 'Legwork_Inbox') throw new Error(`${f} can't be set to Not used: every plan needs it.`);
       next.use[f] = v; changed.push(`${folders.get(f)?.name || f}: ${v ? 'used' : 'not used'}`);
     }
+    // Used again, and not there: put it in now (the save file still says Not used until the next Sync).
+    const missing = Object.entries(use || {}).filter(([f, v]) => v && folders.has(f) && !fs.existsSync(path.join(s.addonsDir, f))).map(([f]) => f);
+    if (missing.length && kitGame) {
+      for (const f of missing) kitBack[f] = Math.floor(Date.now() / 1000) + 1;
+      setTimeout(async () => { while (kitBusy) await new Promise(r => setTimeout(r, 1000)); runKit(kitGame.game, kitGame.p); }, 0);
+      changed.push(`${missing.map(f => folders.get(f).name || f).join(', ')}: being installed now. The player keeps this app open for a minute, then quits and starts the game`);
+    }
     if (role) changed.push(`Gear role: ${role}`);
     if (!Object.keys(next.set).length) delete next.set;
     if (!Object.keys(next.use).length) delete next.use;
@@ -1444,7 +1462,7 @@ server.registerTool('settings', {
     whoDoesWhat: setup ? arr(setup.who).map(w => `${w.job}: ${w.who}${w.note ? ` (${w.note})` : ''}`) : 'Not known yet: the player needs Legwork 0.24.0 in game and one Sync.',
     asOf: setup && ch ? ago(ch.time) : undefined,
     doneTwice: setup && arr(setup.twice).length ? arr(setup.twice) : undefined,
-    addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
+    addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), whyNot: fs.existsSync(path.join(s.addonsDir, c.folder)) ? undefined : whyMissing(c.folder, c.page), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
     alsoNotUsed: [...un].filter(f => !folders.has(f)),
     screen: calm ? 'calm: few windows and buttons; fullpolestar, travelpanel, addonbuttons, dungeonmap and floating are off unless the player ticked them. Switch calm off for everything, or the player clicks the kick icon in game and ticks what they want.' : 'full: every addon shows all it has, except what the player unticked. Switch calm on for a quieter screen, or the player clicks the kick icon in game.',
     gearRole: want?.role || cur.roles?.[ch?.key] || 'auto',
@@ -1508,7 +1526,7 @@ server.registerTool('doctor', {
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
     r.planBackup = fs.existsSync(s.p.mirror) ? 'ok (WTF/Legwork-plans.json)' : 'none yet (made on the next save)';
-    if (companions) r.partnerAddons = Object.entries(companions).map(([k, x]) => `${k}: ` + (x.notUsed ? 'not installed (the player set it to Not used in Legwork\'s Settings)' : x.installed ? `installed ${x.installed} just now; restart the game once` : x.present ? `in the AddOns folder (${x.present}, ${x.ours ? 'put there by Legwork' : 'your own copy, left as it is'})` : x.removedByPlayer ? 'you removed it, so Legwork leaves it out' : x.off ? 'not installed (switched off)' : `couldn't install it (${x.error})`));
+    if (companions) r.partnerAddons = Object.entries(companions).map(([k, x]) => `${k}: ` + (x.notUsed && !x.present ? 'not installed (the player set it to Not used in Legwork\'s Settings)' : x.installed ? `installed ${x.installed} just now; restart the game once` : x.blocked ? 'PROBLEM: the folder with that name is made for another version of WoW, so Legwork left it alone. If the player deletes it, Legwork installs the right one' : x.present ? `in the AddOns folder (${x.present}, ${x.ours ? 'put there by Legwork' : 'your own copy, left as it is'})` : x.off ? 'not installed (switched off)' : `couldn't install it (${x.error})`));
     if (s.addon) r.addonFiles = addonNote() || (s.addon.upToDate ? `Legwork addon ${s.addon.installed} in the game folder matches this connector.` : s.addon.skipped);
   } catch (e) { r.problem = String(e.message || e); }
   return r;
@@ -1613,6 +1631,67 @@ function startGuideWatch() {
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
 // restart), put back plans an update or reinstall lost, and install the addon that came with this version.
 // Works before Questie is installed too: then only the addon and the inbox go in, and the rest waits.
+// The addons Legwork comes with that the player doesn't have yet, in the background. Each one is noted in the
+// inbox as it lands, so the game can say where it stands. A download that failed is tried again while the AI
+// app stays open.
+const RETRY = [60, 300, 900, 1800]; // seconds
+let kitBusy = false, kitTries = 0, kitRetry = null, kitGame = null;
+const kitBack = {}; // asked back through the settings tool: { folder: when }
+function kitNews(p) {
+  const m = loadManifest(HERE);
+  const kit = kitState(m, companions || {});
+  // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.
+  const mine = Object.entries(companions || {}).filter(([k, x]) => m[k] && (x.installed || (x.present && x.ours)));
+  const installed = mine.length ? mine.map(([k]) => ({ folder: m[k].folder, name: m[k].name || k })) : undefined;
+  if (JSON.stringify([kit, installed]) === JSON.stringify([inboxMeta.kit, inboxMeta.installed])) return;
+  inboxMeta.kit = kit; inboxMeta.installed = installed;
+  try { const { inbox } = readInbox(p); writeInbox(p, inbox); } catch {}
+}
+function runKit(game, p) {
+  if (kitBusy) return installing;
+  kitBusy = true;
+  clearTimeout(kitRetry);
+  const manifest = loadManifest(HERE);
+  const before = companions || {};
+  let wanted = true;
+  try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
+  const back = { ...askedBack(game), ...kitBack };
+  let need = Object.values(manifest).filter(c => c.required).length;
+  return new Promise(ready => {
+    const each = (k, x) => {
+      // "Just installed" stays said until the app closes, also after a second look.
+      companions = { ...companions, [k]: x.present && !x.off && !x.blocked && before[k]?.installed ? before[k] : x };
+      if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
+      kitNews(p);
+      if (manifest[k]?.required && --need === 0) ready(); // a question can be answered now: the rest is extra
+    };
+    installCompanions(p.addons, { manifest, enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions'), skip: notUsed(game), back, onEach: each }).then(r => {
+      companions = companions || {};
+      if (!Object.values(r).some(x => x.error)) { kitTries = 0; return; }
+      const wait = RETRY[Math.min(kitTries++, RETRY.length - 1)];
+      kitRetry = setTimeout(() => runKit(game, p), wait * 1000); kitRetry.unref?.();
+    }).catch(() => {}).finally(() => { kitBusy = false; ready(); });
+  });
+}
+function startKit(game, p) {
+  kitGame = { game, p };
+  installing = runKit(game, p);
+  // Kept complete while the AI app is open: a folder that went missing goes back in within seconds, and after
+  // every Sync (and every ten minutes) each addon is looked over again, so what the player switched back on in
+  // game, or a copy that lost files, needs no restart of the app.
+  let at = findSavedVariables(game)?.mtime, last = Date.now();
+  setInterval(() => {
+    try {
+      if (kitBusy) return;
+      const m = loadManifest(HERE);
+      const lost = Object.entries(companions || {}).some(([k, x]) => m[k] && (x.installed || x.present) && !fs.existsSync(path.join(p.addons, m[k].folder)));
+      const now = findSavedVariables(game)?.mtime;
+      if (!lost && now === at && Date.now() - last < 600000) return;
+      at = now; last = Date.now();
+      runKit(game, p);
+    } catch {}
+  }, 5000).unref?.();
+}
 let broughtIn = false;
 function bringIn() {
   if (broughtIn) return;
@@ -1631,21 +1710,7 @@ function bringIn() {
         const { inbox } = readInbox(p); writeInbox(p, inbox);
         appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
       }
-      // The addons Legwork comes with that the player doesn't have yet (QuestieDB, OneForAll, Polestar,
-      // Dungeon Maps, LFG Forever, PathLab): in the background; a tool called meanwhile waits for it (settle).
-      let wanted = true;
-      try { wanted = (readLegworkDB(game)?.db?.settings || {}).companions !== false; } catch {}
-      installing = installCompanions(p.addons, { manifest: loadManifest(HERE), enabled: wanted && !process.env.LEGWORK_NO_UPDATE_CHECK, localDir: path.join(HERE, 'companions'), skip: notUsed(game) }).then(r => {
-        companions = r;
-        for (const [k, x] of Object.entries(r)) if (x.installed || x.error) appendLog(p, { e: 'companion', addon: k, ...x });
-        // The copies Legwork put in: the game says "restart once" for any it hasn't loaded yet.
-        const mine = Object.entries(r).filter(([, x]) => x.installed || (x.present && x.ours));
-        if (mine.length) {
-          const m = loadManifest(HERE);
-          inboxMeta.installed = mine.map(([k]) => ({ folder: m[k].folder, name: m[k].name || k }));
-          try { const { inbox } = readInbox(p); writeInbox(p, inbox); } catch {}
-        }
-      }).catch(() => {});
+      startKit(game, p);
     }
   } catch { broughtIn = false; } // tried again at the next look (recheck)
 }
