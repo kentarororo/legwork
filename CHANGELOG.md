@@ -1,5 +1,6 @@
 # Changelog
 
+- **0.29.4** (25 Dec 2026): **the orc now looks like an old game icon**: painted rough at 64 pixels, with dreadlocks and brass smart goggles. Quit the game and start it once if the icon looks old or blank.
 - **0.29.3** (25 Dec 2026): **a new face.** Legwork's icon is now an orc with smart glasses, made for Legwork, in place of the game's kick icon: by the minimap, in the addon menu, on the Escape menu, in the Legwork window and in Claude's extension list. The game only finds the new picture after you quit and start it once. The GitHub page is new too, with pictures of what you see in game.
 - **0.29.2** (25 Dec 2026): **PathLab draws the way to your guide's step again**, next to Polestar's line. Since 0.23.1 Legwork kept that to one line by default; players found two routes useful. For one line: More > Sets > Show one. Legwork no longer remarks on it.
 - **0.29.1** (25 Dec 2026): **Legwork uses the game folder you name.** On a first install, a QuestieDB copy in another folder (a second game install, or an old download) could win, and the addons landed there without a word. The live-loading folders are now made by the installer too, so one game restart is enough, and its last line says what to do next.
