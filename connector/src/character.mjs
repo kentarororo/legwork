@@ -20,10 +20,27 @@ export function defaultWowPaths(platform = process.platform) {
 // The setting can arrive empty or as an unfilled "${user_config.wow_path}" template.
 export function cleanSetting(v) { const s = String(v || '').trim(); return !s || s.includes('${') ? '' : s; }
 
+// The game folder a path points into: its Interface, Interface/AddOns or WTF folder was picked instead of
+// the game's own. Any other folder has nothing to do with the ones above it (a test folder in Downloads
+// must never lead to an Interface folder that happens to lie in Downloads).
+export function above(p) {
+  const parent = path.dirname(p), name = path.basename(p).toLowerCase();
+  if (name === 'interface' || name === 'wtf') return parent;
+  if (name === 'addons' && path.basename(parent).toLowerCase() === 'interface') return path.dirname(parent);
+  return null;
+}
+// The Forever folder at or in a folder, by its name; nothing is made.
+export function foreverAt(folder) {
+  const p = path.resolve(folder);
+  for (const d of [p, path.join(p, '_forever_'), above(p)]) {
+    try { if (d && /forever/i.test(path.basename(d)) && fs.statSync(d).isDirectory()) return d; } catch {}
+  }
+  return null;
+}
+
 function searchFrom(wowPath) {
   const p = path.resolve(wowPath);
-  const cands = [p, path.dirname(p), path.dirname(path.dirname(p))];
-  for (const c of cands) if (fs.existsSync(path.join(c, TOC))) return c;
+  for (const c of [p, above(p)]) if (c && fs.existsSync(path.join(c, TOC))) return c;
   // Only look inside the folder itself for flavor folders (_forever_, _classic_...). Looking inside
   // its parents could pick up an unrelated install next to a wrong setting.
   for (const c of [p]) {
@@ -36,7 +53,8 @@ function searchFrom(wowPath) {
 }
 
 // The flavor folder is the one that holds Interface/AddOns/QuestieDB/QuestieDB_Forever.toc.
-// Tries the setting first, then the usual install folders for this computer.
+// Tries the setting first, then the usual install folders for this computer. A setting with Forever in it is
+// the player's choice, also before QuestieDB is there (every first install): no other folder is looked at then.
 export function findGameDir(wowPath, { platform = process.platform, defaults } = {}) {
   const setting = cleanSetting(wowPath);
   const tried = [];
@@ -44,6 +62,7 @@ export function findGameDir(wowPath, { platform = process.platform, defaults } =
     tried.push(c);
     const hit = searchFrom(c);
     if (hit) return hit;
+    if (c === setting && foreverAt(c)) break;
   }
   throw new Error(`Couldn't find Questie's Forever database (looked in: ${tried.length > 4 ? `${tried.slice(0, 3).join('; ')} and ${tried.length - 3} other usual places` : tried.join('; ') || 'nothing set'}). Legwork installs QuestieDB by itself when it can find the game: set your World of Warcraft folder in the Legwork extension settings if the game isn't in the usual place, then restart your AI app.`);
 }
@@ -55,11 +74,8 @@ export function findForeverDir(wowPath, { platform = process.platform, defaults 
   try { return findGameDir(wowPath, { platform, defaults }); } catch {}
   const setting = cleanSetting(wowPath);
   for (const c of [setting, ...(defaults || defaultWowPaths(platform))].filter(Boolean)) {
-    const p = path.resolve(c);
-    for (const d of [p, path.join(p, '_forever_'), path.dirname(p)]) {
-      if (!/forever/i.test(path.basename(d)) || !fs.existsSync(d)) continue;
-      try { fs.mkdirSync(path.join(d, 'Interface', 'AddOns'), { recursive: true }); return d; } catch {}
-    }
+    const d = foreverAt(c);
+    if (d) try { fs.mkdirSync(path.join(d, 'Interface', 'AddOns'), { recursive: true }); return d; } catch { if (c === setting) return null; }
   }
   return null;
 }

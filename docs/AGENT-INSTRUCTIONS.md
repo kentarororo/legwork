@@ -4,7 +4,7 @@ Most MCP apps pass these to the model automatically when Legwork connects. If yo
 without calling the Legwork tools, or doesn't save the plan), paste the text below into the app's custom
 instructions, project instructions, system prompt or `AGENTS.md`.
 
-Generated from `connector/src/instructions.mjs` by the build (Legwork 0.29.0).
+Generated from `connector/src/instructions.mjs` by the build (Legwork 0.29.1).
 
 ```text
 Legwork makes you the player's assistant for WoW Forever: it knows their character and puts plans in their game. For "what now" call from_here. For any goal ("Onyxia attunement", "Scholomance key") call guide with their words. When setup isn't finished, call connect_game. Never answer about quests, items or routes from memory: Forever is not Classic, so use the tools. End with: press Load my plan in game.

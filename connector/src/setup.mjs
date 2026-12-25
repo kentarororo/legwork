@@ -16,6 +16,7 @@ import { findForeverDir, paths, cleanSetting, notUsed } from './character.mjs';
 import { checkAccess, folderSteps, allowTools, NO_SCREEN } from './access.mjs';
 import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
+import { ensureSlots } from './live.mjs';
 import { VERSION } from './version.mjs';
 
 const NAME = 'legwork';
@@ -130,6 +131,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
     try {
       const p = paths(game);
       ensureInboxAddon(p);
+      try { ensureSlots(p.addons); } catch {} // the game only sees new folders when it starts
       const a = installAddon(p, path.join(appDir, 'addon'));
       say(a.skipped ? `Game: found ${game}. Addon left as it is (${a.skipped}).` : `Game: found ${game}. Legwork addon ${a.to || VERSION} is in its AddOns folder.`);
     } catch (e) { say(`Game: found ${game}, but couldn't put the addon in (${e.message || e}).`); }
@@ -162,7 +164,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   const snippet = path.join(path.dirname(appDir), 'legwork-mcp.json');
   try { fs.writeFileSync(snippet, JSON.stringify(json, null, 2) + '\n'); } catch {}
   say('');
-  say(done.length ? `Set up in: ${done.join(', ')}. Restart ${done.length > 1 ? 'those apps' : 'it'} so ${done.length > 1 ? 'they' : 'it'} load Legwork.` : 'No AI app found to set up by itself.');
+  say(done.length ? `Set up in: ${done.join(', ')}. Restart ${done.length > 1 ? 'those apps' : 'it'} so ${done.length > 1 ? 'they load' : 'it loads'} Legwork.` : 'No AI app found to set up by itself.');
   say(done.includes(CODEX) ? 'Any other app that takes MCP servers (STDIO):' : 'Any other app that takes MCP servers (ChatGPT desktop: Settings > MCP servers > Add server > STDIO):');
   say(`  Command:   ${node}`);
   say(`  Argument:  ${start}`);
@@ -176,10 +178,10 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   for (const app of done) say(allow && [CODEX, 'Gemini CLI'].includes(app) ? `  ${app}: done, Legwork's tools run without asking (you said yes).` : `  ${app}: ${allowTools(app === CODEX ? 'Codex' : app)}`);
   for (const app of ['ChatGPT', 'Claude Code'].filter(x => !(x === 'ChatGPT' && done.includes(CODEX)))) say(`  ${app}: ${allowTools(app)}`);
   say(`  ${NO_SCREEN}`);
-  say('');
-  say('Then: start WoW (the addons Legwork needs are put in below), tick what you want in the list that opens (later: the kick icon by the minimap), then My guides and Load my plan.');
   return { lines, game, apps: done, entry, access };
 }
+
+const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the kick icon by the minimap), then click My guides and Load my plan.';
 
 // `node start.mjs setup [--wow <folder>] [--node <path>]`
 export async function runSetup(argv, appDir) {
@@ -202,6 +204,7 @@ export async function runSetup(argv, appDir) {
         : `  ${name}: couldn't install it (${x.error}). Get it from ${manifest[k].page || 'CurseForge'}.\n`);
     }
     r.companions = got;
+    process.stdout.write(`\n${NEXT}\n`);
   }
   return r;
 }

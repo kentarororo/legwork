@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { homeDir } from './selfupdate.mjs';
-import { cleanSetting, defaultWowPaths, findGameDir } from './character.mjs';
+import { cleanSetting, defaultWowPaths, findGameDir, foreverAt } from './character.mjs';
 
 const DENIED = new Set(['EPERM', 'EACCES', 'EROFS', 'EBUSY']);
 
@@ -39,9 +39,8 @@ export function locate(wowPath, { platform = process.platform, defaults, list = 
     const no = list(p);
     if (no) { blocked = blocked || { blocked: p, code: no }; continue; }
     try { return { game: findGameDir(p, { defaults: [] }) }; } catch {}
-    for (const d of [p, path.join(p, '_forever_'), path.dirname(p), path.dirname(path.dirname(p))]) {
-      if (/forever/i.test(path.basename(d)) && isDir(d)) return { game: d };
-    }
+    const d = foreverAt(p);
+    if (d) return { game: d };
     if (/world of warcraft/i.test(p) || isDir(path.join(p, 'Data'))) wow = wow || p;
   }
   return blocked || (wow ? { wow } : {});
@@ -91,7 +90,7 @@ export function allowTools(app) {
     case 'Claude': return 'When Claude asks to use a Legwork tool, choose "Always allow", not "Allow once". To do them all in one go: Customize > Connectors > Legwork, and set its tools to "Always allow".';
     case 'Claude Code': return 'When Claude Code asks to use a Legwork tool, choose the answer that says not to ask again.';
     case 'Codex':
-    case 'ChatGPT': return `When ${app} asks to run a Legwork tool, allow it, and pick the choice that remembers it if there is one. To stop the asking for good: run Legwork's install line again and answer yes when it asks about its tools.`;
+    case 'ChatGPT': return `When ${app} asks to run a Legwork tool, allow it, and pick the choice that remembers it if there is one. To stop the asking for good: paste Legwork's install line into a terminal yourself and answer yes when it asks about its tools.`;
     case 'Gemini CLI': return 'When Gemini asks to run a Legwork tool, choose the answer that always allows this server.';
     case 'Cursor': return 'When Cursor asks to run a Legwork tool, add it to the allowlist. The setting is under Settings > Agents > Approvals & Execution.';
     case 'VS Code': return 'When VS Code asks to start or trust the Legwork server, say yes. When it asks to run a Legwork tool, open the menu next to Allow and choose to always allow this server\'s tools.';

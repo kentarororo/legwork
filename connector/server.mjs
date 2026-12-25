@@ -1636,7 +1636,7 @@ server.registerTool('doctor', {
     const off = [...unused(s)];
     if (off.length) r.notUsed = `${off.join(', ')}: the player set ${off.length > 1 ? 'these' : 'this'} to Not used in Legwork's Settings (in game). Don't ask them to install or switch on ${off.length > 1 ? 'any of them' : 'it'}.`;
     r.polestar = off.includes('Polestar') ? 'not used (the player\'s choice in Legwork\'s Settings): guides show on Legwork\'s own step card and arrow, and on its Guides tab.'
-      : ps ? `installed ${ps.version}: Legwork's guides play in it (in game, /lw check says whether its API was found)` : `MISSING: ${whyMissing('Polestar', POLESTAR_URL)} Legwork's guides play in it.`;
+      : ps ? `installed ${ps.version}: Legwork's guides play in it` : `MISSING: ${whyMissing('Polestar', POLESTAR_URL)} Legwork's guides play in it.`;
     try {
       const ch = loadCharacter(s.game);
       const f = pricesFor(s, ch).freshness();

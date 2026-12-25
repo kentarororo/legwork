@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { checkAccess } from '../src/access.mjs';
 import { findGameDir, findForeverDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon } from '../src/inbox.mjs';
 import { parseAssignments } from '../src/lua.mjs';
@@ -44,6 +45,25 @@ test('a wrong setting never picks up another install sitting next to it', () => 
   const wrong = path.join(base, 'empty', 'World of Warcraft');
   fs.mkdirSync(wrong, { recursive: true });
   assert.throws(() => findGameDir(wrong, { defaults: [] }), /Couldn't find Questie/);
+});
+
+test('0.29.1: a folder with Forever in it is the one used, whatever other folders hold a QuestieDB', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-dl-'));
+  const toc = d => { const q = path.join(d, 'Interface', 'AddOns', 'QuestieDB'); fs.mkdirSync(q, { recursive: true }); fs.writeFileSync(path.join(q, 'QuestieDB_Forever.toc'), ''); };
+  toc(root); // an old copy unpacked in Downloads
+  const { wow: usual, game: usualGame } = fakeInstall();
+  const wow = path.join(root, 'test', 'wow'), game = path.join(wow, '_forever_');
+  fs.mkdirSync(game, { recursive: true });
+  for (const named of [wow, game]) {
+    assert.throws(() => findGameDir(named, { defaults: [usual] }), /Couldn't find Questie/);
+    assert.equal(findForeverDir(named, { defaults: [usual] }), game);
+    assert.equal(checkAccess(named, { defaults: [usual] }).game, game, 'the access check and the install agree');
+  }
+  for (const inside of ['Interface', path.join('Interface', 'AddOns')]) assert.equal(findForeverDir(path.join(game, inside), { defaults: [usual] }), game);
+  toc(game);
+  assert.equal(findGameDir(wow, { defaults: [usual] }), game);
+  // A folder without Forever in it is a wrong setting: the usual places still help.
+  assert.equal(findForeverDir(path.join(root, 'test'), { defaults: [usual] }), usualGame);
 });
 
 test('the Mac default is /Applications/World of Warcraft', async () => {
