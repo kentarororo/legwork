@@ -1864,39 +1864,26 @@ do
   local R = ns.Route
   ns.Arrow.Update()
   check("Polestar plays the guide: Legwork hands PathLab nothing", #CALLS == 0 and not R.Wanted() and not R.Active())
-  check("both draw the way to the step: Legwork knows", R.Double() and not R.Sorted())
-  check("login says so once", has("PathLab and Polestar both draw the way to your step. Sets (under More) opens the switch for either one."), table.concat(lines, " | "))
+  check("both draw the way to the step, by default: Legwork knows and says nothing", R.Both() and not has("both draw") and not has("Two routes"), table.concat(lines, " | "))
   check("and that pair is not offered for pausing", #ns.Overlap.List() == 0, #ns.Overlap.List())
-  capture(); ns.Overlap.Announce()
-  check("it isn't said twice", #lines == 0, table.concat(lines, " | "))
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check says it too", has("PathLab and Polestar both draw the way to your step"), table.concat(lines, " | "))
+  check("/lw check says who draws the way", has("Two routes to your guide's step: Polestar's and PathLab's"), table.concat(lines, " | "))
   local asked = {}
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = "polestar:" .. tostring(t) end
   SLASH_PATHLABROUTE1 = "/pathlab"; SlashCmdList.PATHLABROUTE = function(t) asked[#asked + 1] = "pathlab:" .. tostring(t) end
   ns.Window.Show("sets")
   local function row(key) for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.overlap == key then return r end end end
-  check("Sets says the way is drawn twice", row("route2") ~= nil and row("route2").b:GetText():find("PathLab and Polestar both draw the way to your step", 1, true) ~= nil)
-  capture(); row("route2a")._scripts.OnClick(row("route2a"))
-  check("one line opens Polestar's own setting for its route lines", asked[1] == "polestar:ask route lines" and has("Route lines"), tostring(asked[1]))
-  ns.Window.Show("sets")
-  capture(); row("route2b")._scripts.OnClick(row("route2b"))
-  check("PathLab hasn't saved its options yet: Legwork makes none for it", PathlabOptions == nil and has("hasn't saved its options yet"), table.concat(lines, " | "))
-  ns.Window.Show("sets")
-  row("route2")._scripts.OnClick(row("route2"))
-  check("Hide this takes the lines away", R.Sorted() and row("route2") == nil and row("route2a") == nil and row("route2b") == nil)
-  -- The player turned PathLab's "Follow guides" off: nothing is double any more, by itself.
-  R.SetSorted(false)
+  check("Sets has one line for it", row("route2") ~= nil and row("route2").b:GetText():find("Two routes to your step", 1, true) ~= nil and row("route1") == nil)
+  capture(); row("route2")._scripts.OnClick(row("route2"))
+  check("PathLab hasn't saved its options yet: Legwork makes none for it", PathlabOptions == nil and has("hasn't saved its options yet") and not ns.Settings.On("oneroute"), table.concat(lines, " | "))
+  -- The player turned PathLab's "Follow guides" off: one line, by itself.
   PathlabOptions = { guides = false }
-  check("PathLab no longer follows guides: not double", not R.Double())
+  check("PathLab no longer follows guides: one line", not R.Both())
   PathlabOptions = { world = false, minimap = false }
-  check("PathLab draws no line: not double", not R.Double())
+  check("PathLab draws no line: one line", not R.Both())
   PathlabOptions = { world = false }
-  check("a line on the minimap alone is still double", R.Double())
+  check("a line on the minimap alone still counts", R.Both())
   PathlabOptions = nil
-  ns.Settings.Toggle("yield", false)
-  check("with the step-aside switch off, nothing is said", not R.Double())
-  ns.Settings.Toggle("yield", true)
   ns.Window.Show("home")
   local tile
   for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "Pathlab" and t:IsShown() then tile = t end end
@@ -1904,42 +1891,31 @@ do
   SLASH_POLESTAR1, SlashCmdList.POLESTAR, SLASH_PATHLABROUTE1, SlashCmdList.PATHLABROUTE = nil, nil, nil, nil
   print = say
 
-  -- The default (0.23.1): PathLab has its options saved and the player never touched "Follow guides".
-  -- Legwork switches it off, once, so Polestar alone draws the way to a guide's step.
+  -- The default (0.29.2): both draw the way. PathLab's options stay as they are; one click in Sets keeps one line.
   local function keys(t) local out = {}; for k in pairs(t) do out[#out + 1] = k end table.sort(out); return table.concat(out, ",") end
   PathlabOptions = { panel = true }; pathlab()
   ns = game({ PS, PL }, { now = 10200, map = 1447, x = 0.5, y = 0.5 }, inbox())
   R = ns.Route
-  check("by default PathLab stops following the guide Polestar plays", PathlabOptions.guides == false and R.Ours() and not R.Double())
-  check("that one option is all Legwork set", keys(PathlabOptions) == "guides,panel" and PathlabOptions.panel == true, keys(PathlabOptions))
-  check("login says so, and not that the way is drawn twice", has("One route: Polestar draws the way to your guide's step, so PathLab's \"Follow guides\" is switched off")
-    and not has("both draw the way"), table.concat(lines, " | "))
+  check("by default PathLab follows the guide Polestar plays, and Legwork sets nothing", R.Both() and not R.Ours() and keys(PathlabOptions) == "panel", keys(PathlabOptions))
   check("and hands PathLab nothing", #CALLS == 0)
-  capture(); R.Login(); ns.Overlap.Announce()
-  check("it is said once", #lines == 0, table.concat(lines, " | "))
-  capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check says who draws the way and where the switch is", has("One route: Polestar draws the way") and has("Settings: One route with Polestar and PathLab"), table.concat(lines, " | "))
   asked = {}
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = "polestar:" .. tostring(t) end
   ns.Window.Show("sets")
-  check("Sets says who draws the way, with a click to turn it round", row("route1") ~= nil and row("route1").c:GetText():find("Use PathLab's", 1, true) ~= nil and row("route2") == nil)
-  capture(); row("route1")._scripts.OnClick(row("route1"))
-  check("Use PathLab's: Follow guides is put back and Polestar's Route lines setting opens", PathlabOptions.guides == nil and not ns.Settings.On("oneroute")
-    and asked[1] == "polestar:ask route lines" and has("untick it, or the way is drawn twice"), tostring(asked[1]))
-  ns.Window.Show("sets")
-  check("until that is unticked, Sets says both draw", row("route1") == nil and row("route2") ~= nil and row("route2b") ~= nil)
-  capture(); row("route2b")._scripts.OnClick(row("route2b"))
-  check("Keep Polestar's lines: one click switches PathLab's following off again", PathlabOptions.guides == false and ns.Settings.On("oneroute") and R.Ours()
+  capture(); row("route2")._scripts.OnClick(row("route2"))
+  check("Show one: PathLab stops following, Polestar isn't touched", PathlabOptions.guides == false and ns.Settings.On("oneroute") and R.Ours() and #asked == 0
     and has("Polestar alone draws the way"), table.concat(lines, " | "))
-  check("and Sets is back to one route", row("route1") ~= nil and row("route2") == nil)
+  check("that one option is all Legwork set", keys(PathlabOptions) == "guides,panel" and PathlabOptions.panel == true, keys(PathlabOptions))
+  capture(); SlashCmdList.LEGWORK("check")
+  check("/lw check says who draws the way and where the switch is", has("One route: only Polestar draws the way") and has("Settings: Only one route to my step"), table.concat(lines, " | "))
+  check("Sets offers both again", row("route1") ~= nil and row("route2") == nil)
+  capture(); row("route1")._scripts.OnClick(row("route1"))
+  check("Show both: PathLab's option is put back", PathlabOptions.guides == nil and not ns.Settings.On("oneroute") and row("route2") ~= nil and #asked == 0)
   -- Legwork's own switch.
-  ns.Settings.Toggle("oneroute", false)
-  check("the switch off puts PathLab's option back", PathlabOptions.guides == nil and not R.Ours())
   ns.Settings.Toggle("oneroute", true)
-  check("and on switches it off again", PathlabOptions.guides == false and R.Ours())
+  check("the switch on: one line", PathlabOptions.guides == false and R.Ours())
   -- The player ticks Follow guides in PathLab itself: theirs, and left alone from then on.
   PathlabOptions.guides = true
-  check("a choice made in PathLab is left alone", R.Sync() == nil and PathlabOptions.guides == true and R.Double())
+  check("a choice made in PathLab is left alone", R.Sync() == nil and PathlabOptions.guides == true and R.Both())
   PathlabOptions.guides = false; LegworkDB.ui.pathlabGuides = "legwork"
   -- Polestar set to Not used: the reason is gone, so PathLab's option goes back; used again, off again.
   ns.Settings.Use("Polestar", false)
@@ -1951,13 +1927,22 @@ do
   -- Left alone: a player who chose before Legwork came, the switch off, PathLab not used.
   PathlabOptions = { guides = true }; pathlab()
   ns = game({ PS, PL }, {}, inbox())
-  check("Follow guides ticked by the player before login is never changed", PathlabOptions.guides == true and ns.Route.Double() and has("both draw the way"), table.concat(lines, " | "))
+  check("Follow guides ticked by the player before login is never changed", PathlabOptions.guides == true and ns.Route.Both(), table.concat(lines, " | "))
   print = say
   PathlabOptions = { guides = false }; pathlab()
   ns = game({ PS, PL }, {}, inbox())
-  ns.Settings.Toggle("oneroute", false)
   check("unticked by the player: Legwork never ticks it", PathlabOptions.guides == false and not ns.Route.Ours())
-  ns.Settings.Toggle("oneroute", true)
+  print = say
+  -- Up to 0.29.1 Legwork kept one line by default: what it switched off comes back by itself, said once.
+  do
+    PathlabOptions = { guides = false }; pathlab()
+    ns = game({ PS, PL }, {}, inbox())
+    LegworkDB.ui.pathlabGuides = "legwork"
+    capture(); ns.Route.Login()
+    check("0.29.2: PathLab's line is back after the update, with one chat line", PathlabOptions.guides == nil and ns.Route.Both() and #lines == 1 and has("next to Polestar's line"), table.concat(lines, " | "))
+    capture(); ns.Route.Login()
+    check("and it is said once", #lines == 0)
+  end
   print = say
   PathlabOptions = {}; pathlab()
   ns = game({ PS }, {}, inbox())
@@ -1974,7 +1959,7 @@ do
   check("without Polestar, the step's place goes to PathLab", #CALLS == 1 and c1[1] == "set" and c1[2] == 1447 and c1[3] == 0.42 and c1[4] == 0.31 and c1[5] == "Nafien",
     #CALLS .. " " .. tostring(c1 and c1[5]))
   check("as Legwork's own goal, kept until Legwork takes it back", c1[6].owner == "Legwork" and c1[6].hold == true and R.Active())
-  check("nothing is double without Polestar", not R.Double())
+  check("one line without Polestar", not R.Both())
   ns.Arrow.Update(); ns.Arrow.Update()
   check("the same place is handed over once", #CALLS == 1)
   check("PathLab's arrow sits on its icon: Legwork's arrow stays", LegworkArrow:IsShown())
@@ -2045,14 +2030,14 @@ do
   PathlabOptions = { panel = true }; OneForAllDB = nil; pathlab()
   ns = game(KIT, {}, inbox())
   local w = who(ns)
-  check("out of the box: Polestar shows the steps, points the arrow and draws the route", w["Guide steps"] == "Polestar" and w["Arrow to your step"] == "Polestar" and w["Route on your map"] == "Polestar", ns.Setup.Lines()[3])
-  check("out of the box: PathLab doesn't follow the guide (one route), and Legwork handed it nothing", PathlabOptions.guides == false and #CALLS == 0)
+  check("out of the box: Polestar shows the steps, points the arrow, and PathLab draws the route with it", w["Guide steps"] == "Polestar" and w["Arrow to your step"] == "Polestar" and w["Route on your map"] == "Polestar and PathLab", ns.Setup.Lines()[3])
+  check("out of the box: PathLab follows the guide by itself, and Legwork handed it nothing", PathlabOptions.guides == nil and #CALLS == 0)
   check("out of the box: Dungeon Maps does the dungeons and LFG Forever the groups", w["Maps inside dungeons"] == "Dungeon Maps Navigation" and w["Find a group"] == "LFG Forever")
   check("out of the box: OneForAll shows flight times, so Legwork's own line is paused", w["Show flight times"] == "OneForAll" and not ns.Helpers.Active("flighttime"), w["Show flight times"])
   check("out of the box: nobody sells, repairs or takes quests for you until you ask", w["Sell grey items"] == "nobody" and w["Repair at vendors"] == "nobody" and w["Accept and hand in quests"] == "nobody", w["Sell grey items"])
-  check("out of the box: no job is done twice", #ns.Overlap.List() == 0 and not ns.Route.Double(), ns.Overlap.List()[1] and ns.Overlap.Line(ns.Overlap.List()[1]))
+  check("out of the box: no job is done twice", #ns.Overlap.List() == 0, ns.Overlap.List()[1] and ns.Overlap.Line(ns.Overlap.List()[1]))
   capture(); SlashCmdList.LEGWORK("check"); print = say
-  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar (PathLab keeps to its own click keys); Maps inside dungeons: Dungeon Maps Navigation (M opens the map); Find a group: LFG Forever;"), table.concat(lines, " | "))
+  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar and PathLab (each draws the way it finds); Maps inside dungeons: Dungeon Maps Navigation (M opens the map); Find a group: LFG Forever;"), table.concat(lines, " | "))
   ns.Snapshot.Take()
   local su = LegworkDB.chars[KEY].setup
   check("the snapshot carries the setup for the AI app", su ~= nil and su.who[1].job == "Guide steps" and su.who[1].who == "Polestar" and su.addons.Polestar == "loaded" and #su.twice == 0)

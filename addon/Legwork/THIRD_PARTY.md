@@ -52,9 +52,9 @@ ship stays inside their zip. Legwork's own licence covers Legwork's files only.
   are the author's zip again, and the checksum is checked on the whole. Legwork's GPL-3.0 licence does not apply to
   it and none of its code or data is used in Legwork's own files. Legwork opens it through its `/pathlab` command,
   hands it a place to go through its public API (`PathlabAPI.SetGoal` and `ClearGoal`), and reads the options the
-  player set in it. It sets one of them: while Polestar plays the player's guide, Legwork switches PathLab's
-  "Follow guides" off, once and only if the player never set it, so the way to a step is drawn once; the player can
-  turn this off in Legwork's Settings. Unless the player ticks Travel buttons it closes PathLab's services panel with `/pathlab services`.
+  player set in it. It sets one of them: when the player asks for one route line, Legwork switches PathLab's
+  "Follow guides" off, and puts it back when they want both. When the player unticks
+  Routes and travel buttons it closes PathLab's services panel with `/pathlab services`.
   Don't reuse the zip from here: ask its author.
 - TacoTip 1.3.3 (addon folder `TacoTip`) by AcidBomb, based on kebabstorm's TacoTip,
   https://www.curseforge.com/wow/addons/tacotip-gearscore. MIT (the LICENSE inside the zip, with the notices of the

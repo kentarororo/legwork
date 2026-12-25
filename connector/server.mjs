@@ -1499,7 +1499,7 @@ function switchList() {
 }
 const KIT_DOES = {
   Polestar: 'shows your guide: the steps, the arrow, the map pins and the route line',
-  Pathlab: 'finds the way to any spot you click; draws the way to your step when Polestar is not used',
+  Pathlab: 'finds the way to any spot you click; draws the way it finds to your guide\'s step, next to Polestar\'s line',
   DungeonNav: 'maps inside dungeons, with bosses and loot: the map key opens the map, Shift+M its see-through overlay',
   TacoTip: 'gear score and item level in tooltips when you point at a player; Legwork starts it with the rest of its extras off',
   LFGForever: 'finds groups; the Find a group button on a dungeon step opens it',

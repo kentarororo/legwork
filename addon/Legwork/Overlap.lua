@@ -232,8 +232,5 @@ function O.Announce()
       once("y:" .. k.key, rival or "", chosen and ("%s already does this, so Legwork's own switch to %s is paused (Settings)."):format(rival, k.label) or nil)
     end
   end
-  -- Polestar and PathLab both drawing the way to a step (Route.lua).
-  local double = ns.Route ~= nil and ns.Route.Double() and not ns.Route.Sorted()
-  once("route2", double and "1" or "", double and (ns.Route.DOUBLE .. ". Sets (under More) opens the switch for either one.") or nil)
   return n
 end

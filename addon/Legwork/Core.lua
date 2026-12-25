@@ -166,13 +166,13 @@ function ns.CheckDeps(always)
     -- PathLab: who draws the way to a step.
     local route = ns.Route
     if route and route.Loaded() then
-      if route.Double() and not route.Sorted() then out[#out + 1] = route.DOUBLE .. ". Sets (under More) opens the switch for either one."
+      if route.Both() then out[#out + 1] = route.BOTH .. ". Sets (under More) can keep it to one."
       elseif ns.OwnGuide() then
         out[#out + 1] = route.API() == nil and "PathLab: its API isn't the one Legwork knows (3 or newer), so Legwork hands it no steps."
           or route.Wanted() and "PathLab draws the way to the step on Legwork's card." or "PathLab: Legwork hands it no steps (Settings)."
-      elseif route.Ours() then out[#out + 1] = route.ONE .. " (Settings: One route with Polestar and PathLab)."
+      elseif route.Ours() then out[#out + 1] = route.ONE .. " (Settings: Only one route to my step)."
       elseif route.Opt("guides") == false then out[#out + 1] = "PathLab doesn't follow guides (its own option). Polestar draws the way to your step."
-      else out[#out + 1] = "PathLab follows your Polestar guide by itself. Legwork hands it nothing." end
+      else out[#out + 1] = "PathLab doesn't draw the way right now (its own options)." end
     end
   end
   for _, line in ipairs(out) do print(L .. line) end
@@ -391,7 +391,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     if hooksecurefunc and TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) S.FlightStart(slot) end) end
     -- Say upfront if an addon Legwork needs is missing.
     C_Timer.After(6, function() ns.CheckDeps(false); ns.CheckVersions(false) end)
-    -- Polestar and PathLab: one route by default (before the overlaps are said).
+    -- Polestar and PathLab: both routes, or one when the player wants that.
     C_Timer.After(3, function() if ns.Route then pcall(ns.Route.Login) end end)
     -- The calm screen (Screen.lua): after the kit has built its buttons and panels, before the overlaps are said.
     C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end

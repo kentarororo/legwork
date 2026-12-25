@@ -64,7 +64,7 @@ extras.of = "Polestar"
 extras.can = function() return loaded("Polestar") and Sets.IsOn("Polestar") end
 -- PathLab is on for everyone until the player unticks it: its buttons go at once, the addon with Done.
 local routes = addon("travelpanel", "Pathlab", "PathLab", "Routes and travel buttons",
-  "Click a place on your map and PathLab draws the way there, on paths you can walk. Its buttons take you to the nearest vendor, trainer, mailbox and more. Off: the whole addon rests.")
+  "PathLab draws the way to your guide's step, and to any place you click on your map, on paths you can walk. Its buttons take you to the nearest vendor, trainer, mailbox and more. Off: the whole addon rests.")
 do
   local set = routes.set
   routes.set = function(on)

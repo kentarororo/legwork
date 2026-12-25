@@ -1,13 +1,12 @@
--- Legwork: the way to your step, drawn once.
+-- Legwork: the way to your step.
 -- PathLab (by JomDarbert) comes with Legwork as its author's own release. Legwork talks to it through
--- its public API (the PathlabAPI table) and reads the options the player set in /pathlab. One arrow and
--- one route at a time:
---   - Polestar plays your guide (the default): Polestar draws route lines to the step, and PathLab would
---     follow the same guide and draw its own (its option "Follow guides"). Neither has a command for
---     that, so by default Legwork switches PathLab's "Follow guides" off, once (R.Sync): Polestar draws
---     the guide's way, PathLab goes where the player sends it. This is the only option of another addon
---     that Legwork sets. It has its own switch ("oneroute"), it is never set against a choice the
---     player made in PathLab, and Sets (under More) turns it round in a click.
+-- its public API (the PathlabAPI table) and reads the options the player set in /pathlab.
+--   - Polestar plays your guide (the default): Polestar draws its route lines, and PathLab follows the
+--     same guide by itself (its option "Follow guides") and draws the way it finds. Players like to see
+--     both, so both stay on and Legwork touches nothing. For one line there is a switch ("oneroute",
+--     off until the player wants it; Sets, under More, has it in a click): Legwork then switches
+--     PathLab's "Follow guides" off, never against a choice the player made in PathLab, and puts it
+--     back when the switch goes off. That is the only option of PathLab's that Legwork sets.
 --   - Polestar set to Not used: Legwork hands the place its own arrow points at to PathLab (R.Hand),
 --     and takes it back when the step changes. Legwork's arrow hides while PathLab shows its own
 --     free arrow.
@@ -69,7 +68,7 @@ function R.Active() return goal ~= nil and goal.id ~= nil end
 -- PathLab shows its own arrow on screen (its option "Direction arrow" set to the one you can drag).
 function R.OwnArrow() return R.Active() and R.Opt("arrowPlace") == "free" end
 
--- ---------- Polestar plays the guide: one route by default ----------
+-- ---------- Polestar plays the guide: both routes, or one when the player wants that ----------
 local function ui()
   LegworkDB = LegworkDB or {}
   LegworkDB.ui = LegworkDB.ui or {}
@@ -111,25 +110,19 @@ function R.Unfollow()
   ui().pathlabGuides = "legwork"
   return true
 end
-R.ONE = "One route: Polestar draws the way to your guide's step, so PathLab's \"Follow guides\" is switched off"
--- At login: says so the one time Legwork sets the default.
+R.ONE = "One route: only Polestar draws the way to your guide's step. PathLab still goes where you send it"
+R.BOTH = "Two routes to your guide's step: Polestar's and PathLab's"
+-- At login: says so when a line comes or goes.
 function R.Login()
-  if R.Sync() == "off" then
-    print("|cffffd14dLegwork:|r " .. R.ONE .. ". PathLab still goes where you send it (its click keys). To have PathLab draw it instead, see Sets (under More) in the Legwork window.")
-    return true
+  local did = R.Sync()
+  if did then
+    print("|cffffd14dLegwork:|r " .. (did == "off" and R.ONE .. ". For both, see Sets (under More) in the Legwork window."
+      or "PathLab draws the way to your guide's step again, next to Polestar's line. For one line, see Sets (under More) in the Legwork window."))
   end
-  return false
+  return did ~= nil
 end
--- True while PathLab is set to follow guides and draw, and Polestar plays the guide. Polestar's own
--- "Route lines" switch can't be read through its API, so the player says when it is sorted (R.Sorted).
-function R.Double()
-  if not Set.On("yield") or (ns.OwnGuide ~= nil and ns.OwnGuide()) then return false end
-  if C.AddonState("Polestar") ~= "loaded" or not R.Draws() or R.Opt("guides") == false then
-    ui().routeSorted = nil
-    return false
-  end
-  return true
+-- True while PathLab follows guides and draws, and Polestar plays the guide. (Whether the player switched
+-- Polestar's own "Route lines" off can't be read through its API.)
+function R.Both()
+  return R.PolestarPlays() and R.Draws() and R.Opt("guides") ~= false
 end
-function R.Sorted() return ui().routeSorted == true end
-function R.SetSorted(on) ui().routeSorted = on and true or nil end
-R.DOUBLE = "PathLab and Polestar both draw the way to your step"

@@ -10,7 +10,7 @@ A World of Warcraft: Forever addon plus an AI connector, in one file. Works with
 - **Research from the game's data, not from memory.** QuestieDB's quests, NPCs and drop rates, OneForAll's ready-made chains for keys, attunements and class quests, your own auction prices and combat log. For bigger goals (pre-BiS gear, a reputation, a profession) Legwork hands the AI a research brief: what it already knows for your character, the questions that goal needs answered, and the tool that answers each one.
 - **Put the plan in your game.** A plan the AI saves shows up after you press **Load my plan** as a guide: steps, an arrow, map pins, and steps that tick themselves as you play.
 - **Check the plan before you get it.** Every plan is checked against the game's data (does the quest exist for your faction, is the level right, is the NPC where the step says) and against the addon that will play it for you, so steps tick by themselves instead of waiting for a click. A plan that fails is sent back to the AI with what to fix.
-- **Set up and tune your addons.** One file installs Legwork and the addons it works with, and out of the box each job in game has one owner: one guide, one arrow, one route line. Your screen starts calm: the extras wait behind one button. Want it different? Say so: *"too much on my screen"*, *"sell my greys for me"*, *"I don't want Polestar"*, *"hide the minimap button"*.
+- **Set up and tune your addons.** One file installs Legwork and the addons it works with, and out of the box each job in game has one owner: one guide, one arrow. Your screen starts calm: the extras wait behind one button. Want it different? Say so: *"too much on my screen"*, *"sell my greys for me"*, *"I don't want Polestar"*, *"hide the minimap button"*.
 
 Legwork never plays for you. It doesn't move your character, cast, or pick targets, and it never deletes items. You play; your AI does the legwork.
 
@@ -91,7 +91,7 @@ And every job in game has one owner, so nothing is done twice:
 | Job | Who does it | Change it |
 | --- | --- | --- |
 | Guide steps, the arrow, map pins, ticking | **Polestar** | Set Polestar to Not used and Legwork's own step card and arrow take over. |
-| The route line on your map | **Polestar**. PathLab keeps to its own click keys. | **Sets > Use PathLab's**, or ask your AI. |
+| The route lines on your map | **Polestar** and **PathLab**: each draws the way it finds to your step. | **More > Sets > Show one**, or ask your AI. |
 | The way to any other spot you click | **PathLab** | |
 | Maps inside dungeons | **Dungeon Maps Navigation**: your map key (M) opens the full map with bosses and loot; Shift+M shows and hides its see-through overlay map. One chat line at your first dungeon names both. | The kick icon's list, or ask your AI. |
 | The run inside a dungeon: time, bosses, the dungeon's quests | **OneForAll**'s Dungeon tracker (a small window that opens when you walk in) | OneForAll's own settings. |
@@ -139,12 +139,12 @@ All seven are their authors' work, not Legwork's, and none of their code is insi
 
 Legwork's copies are the versions it was tested with, and they update when a new Legwork carries newer ones. For an author's newest release, install that addon from CurseForge: from then on that copy is yours and Legwork leaves it alone.
 
-### PathLab and Polestar: one route, not two
+### PathLab and Polestar: two routes to compare
 
-Polestar draws route lines to your guide's step. PathLab, left to itself, follows the same guide and draws its own, so the way would be drawn twice. Legwork settles it with one default:
+Polestar draws route lines to your guide's step, and PathLab follows the same guide and draws the way it finds. The two can differ, and seeing both is useful, so both are on.
 
-- **Polestar plays your guide (the default): Polestar draws the way, and PathLab doesn't follow the guide.** Neither addon has a command for this, so Legwork switches PathLab's own option **Follow guides** off, once, and says so in chat. PathLab still goes where you send it (its click keys on the map, `/pathlab`), but no longer follows map pins or other guide addons. It only does it while you have never touched that option yourself: tick **Follow guides** in PathLab and Legwork leaves it. **Settings > One route with Polestar and PathLab** switches the default off and puts the option back.
-- **Rather have PathLab draw it?** The **Sets** tab has the line **One route: Polestar draws the way to your step**, with **Use PathLab's**. One click puts PathLab's **Follow guides** back and opens Polestar's settings on **Route lines** for you to untick (Legwork never writes Polestar's settings). Until you have, Sets says both draw, with a click to go back.
+- **Rather have one line?** Open **More > Sets** and click **Show one**. Polestar draws the way, and Legwork switches PathLab's own option **Follow guides** off. PathLab still goes where you click on the map. **Show both** puts it back.
+- **Your own choice in PathLab stays.** If you tick or untick **Follow guides** in PathLab yourself, Legwork leaves it.
 - **Polestar set to Not used.** Legwork's own step card and arrow show your guide, and Legwork hands the place of the step you're on to PathLab through its public API, which draws the way there. It takes the place back when the step changes. If you use PathLab's own on-screen arrow (its **Direction arrow** set to the one you can drag), Legwork's arrow hides, so there is one arrow. **Settings > PathLab draws the way to my step** switches the hand-off off. PathLab's **Follow guides** goes back to how it was.
 - **Another pathfinding addon next to PathLab** is listed on Sets like any other job done twice, and PathLab is never the one Legwork offers to pause.
 
@@ -477,13 +477,14 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 As little as it can, and this is all of it. It never writes Polestar's, OneForAll's, LFG Forever's or Dungeon Maps' settings.
 
 - **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons).
-- **PathLab's Follow guides**, once, and only if you never set it ([why](#pathlab-and-polestar-one-route-not-two)).
+- **PathLab's Follow guides**, only when you ask for one route line ([how](#pathlab-and-polestar-two-routes-to-compare)).
 - **Whole addons on or off** for this character, only from your click: the same tick as the game's own AddOns list.
 - **TacoTip's starting settings**, only for a player who has never run TacoTip: gear score, item level and talents on, the rest of its extras off. A player who has used TacoTip keeps every setting.
 - **Minimap buttons** of four addons are hidden until you tick them. Nothing is saved for it.
 
 ## Changelog
 
+- **0.29.2** (25 Dec 2026): **PathLab draws the way to your guide's step again**, next to Polestar's line. Since 0.23.1 Legwork kept that to one line by default; players found two routes useful. For one line: More > Sets > Show one. Legwork no longer remarks on it.
 - **0.29.1** (25 Dec 2026): **Legwork uses the game folder you name.** On a first install, a QuestieDB copy in another folder (a second game install, or an old download) could win, and the addons landed there without a word. The live-loading folders are now made by the installer too, so one game restart is enough, and its last line says what to do next.
 - **0.29.0** (25 Dec 2026): **what exists now works, and a first try at plans without a loading screen.** (1) **Dungeon guides you can finish.** About 25 of them had a step that couldn't be done yet, such as a quest that only opens after the run (Stratholme, step 2). Those now wait in a "Next run" part, wings stay apart, and the five newest dungeons and Hyjal Summit get the right bosses. (2) **Your AI sees more:** gear by slot, bags by name, talents, XP and reputations, instead of counts. (3) **It remembers how you play**, in one plain text file on your computer that every AI app with Legwork reads, plus what you did the last few days. Say "forget that" and it's gone. (4) **Load my plan** replaces Sync, everywhere. It first looks for your plan in five tiny helper addons, which needs no loading screen; if there's nothing new there, you get the usual short one. This part is on trial: "test live delivery" tells you if it works for you. (5) **PathLab is on for everyone** until you untick it, and the first list has two buttons: Just my guide, My guide and helpers. (6) **Updates can't get stuck:** they no longer need QuestieDB to be there, survive slow lines and a wrong clock, keep the last good version, and never put an older addon over a newer one. Hotfix versions with a fourth number arrive too. (7) **Ready for patch 1.60.2.** If the game calls an addon out of date after a patch, Legwork names it and says which box to tick. (8) The installer also finds Antigravity and Devin (Windsurf's new name), and Claude no longer insists on a folder when the game is in the usual place. (9) Gone: tiles for addons you never asked for, promises of tabs that don't exist, and a rule book so long that some AI apps cut it off; the advice for each tool now comes with its answer. Tested outside the game; the real-game check is next.
 - **0.28.1** (24 Dec 2026): **TacoTip and LFG Forever come inside the Legwork file**, so they need no download. The bigger addons do, and GitHub sometimes refuses downloads for a while ("too many requests"): Legwork now tries GitHub's second route and then again after a pause, instead of leaving the addon out until later.

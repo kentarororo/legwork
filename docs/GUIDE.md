@@ -11,7 +11,7 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 > | Polestar | Plays every Legwork guide: its step list, arrow, map pins and ticking. |
 > | Dungeon Maps Navigation (Stiven_RS) | Maps inside dungeons: your map key opens the map, Shift+M its overlay. |
 > | LFG Forever (Artefius) | Finds groups. |
-> | PathLab (JomDarbert) | Finds the way to any spot you click. |
+> | PathLab (JomDarbert) | Finds the way to your guide's step and to any spot you click. |
 > | TacoTip (AcidBomb, after kebabstorm's) | Gear score, item level and talents when you point at a player. |
 >
 > The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched, and one that goes missing is put back. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
@@ -115,7 +115,7 @@ More:
 - **Too much on screen, or too little?** Click the kick icon by the minimap. Pick **Just my guide** or **My guide and helpers**, or tick single lines. Switching a whole addon on or off (OneForAll's dungeon tracker and loot feed, for example) takes one loading screen, which **Done** makes; OneForAll's quest chains keep working with it off.
 - **Quiet helpers:** at the bottom of the kick icon's list, under **Do it for me**. Sell grey items at vendors, repair at vendors, and accept and hand in your guide's quests are off until you tick them; hold Shift to skip one once. Two more only say something: how long a flight takes, and when loot is on your Gear upgrades list.
 - **Find a group:** shows on your guide when the next steps need a dungeon or a group. It opens LFG Forever and tells you which dungeon to look for.
-- **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, Legwork switches PathLab's "Follow guides" off so the way is drawn once, by Polestar; **Sets** (under More) turns that round in one click (Use PathLab's). Without Polestar, Legwork hands it each step's place.
+- **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, both draw a way to your step, so you can compare them; for one line, open **More**, then **Sets**, and click **Show one**. Without Polestar, Legwork hands it each step's place.
 - **Sets** (under More): every addon you have, on or off with a click (it changes at the next loading screen). Save what's on as a named set and switch sets with one click. If another dungeon map addon is on, **Let Dungeon Maps take over** pauses it. If two or more addons do the same job (three flight timers, two boss mods), Sets says so and offers to pause one; **Resume** brings it back. Legwork's own helpers pause themselves when another addon already does their job (Settings shows **Paused** and who does it; click to run both).
 - **Settings** (under More): switch any feature off (flight steps, loot and recipe recording, the minimap button and more) and set your role for gear.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then press Load my plan. Every gold answer says how old the prices are. Open each profession window once so Legwork knows your recipes.
