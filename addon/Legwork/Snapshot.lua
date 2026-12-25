@@ -56,6 +56,8 @@ function S.Take()
     faction = UnitFactionGroup("player"),
     level = UnitLevel("player"),
     xp = UnitXP("player"), xpMax = UnitXPMax("player"),
+    rested = GetXPExhaustion and GetXPExhaustion() or nil,
+    unspent = C.UnspentTalents(),
     money = GetMoney(),
     map = map, x = x, y = y,
     wc = wc, wx = wx, wy = wy,
@@ -67,7 +69,8 @@ function S.Take()
     completed = table.concat(C.CompletedQuests(), ","),
     log = logList,
     bags = C.ScanBags(C.CarriedBags()),
-    bank = old.bank, bankTime = old.bankTime,
+    names = C.BagNames(C.CarriedBags()),
+    bank = old.bank, bankNames = old.bankNames, bankTime = old.bankTime,
     taxi = old.taxi, taxiIds = old.taxiIds,
     addonVersion = C.AddonVersion(),
     reps = C.Reputations(),
@@ -84,7 +87,7 @@ function S.Take()
     if (snap.money or 0) == 0 then snap.money = old.money end
   end
   snap.flagged = table.concat(S.Flagged(), ",")
-  if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags = old.bags end
+  if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags, snap.names = old.bags, old.names end
   for _, k in ipairs({ "gear", "skills", "talents", "reps" }) do
     if #(snap[k] or {}) == 0 and type(old[k]) == "table" and #old[k] > 0 then snap[k] = old[k] end
   end
@@ -206,5 +209,6 @@ function S.TakeBank()
   local key = C.CharKey()
   d.chars[key] = d.chars[key] or {}
   d.chars[key].bank = C.ScanBags(C.BankBags())
+  d.chars[key].bankNames = C.BagNames(C.BankBags())
   d.chars[key].bankTime = time()
 end

@@ -219,3 +219,16 @@ test('Update check: daily, cached, off switch, never throws', async () => {
   const broken = await checkUpdate({ game: fs.mkdtempSync(path.join(os.tmpdir(), 'lw-up-')) }, { force: true, fetchFn: async () => { throw new Error('offline'); } });
   assert.match(broken.error, /offline/); assert.equal(broken.available, false);
 });
+
+test('0.29.0: the log is read in the computer\'s own time zone', () => {
+  const was = process.env.TZ;
+  try {
+    for (const tz of ['America/New_York', 'Europe/Berlin', 'Asia/Singapore']) {
+      process.env.TZ = tz;
+      const d = new Date(); d.setMilliseconds(0);
+      const p = n => String(n).padStart(2, '0');
+      const line = `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.000  ENCOUNTER_START,1,"Rattlegore",1,5`;
+      assert.equal(parseLine(line, d.getFullYear()).t, d.getTime() / 1000, tz);
+    }
+  } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+});

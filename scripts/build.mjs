@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { VERSION } from '../connector/src/version.mjs';
-import { INSTRUCTIONS } from '../connector/src/instructions.mjs';
+import { INSTRUCTIONS, RULES } from '../connector/src/instructions.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dist = path.join(root, 'dist');
@@ -44,6 +44,12 @@ Generated from \`connector/src/instructions.mjs\` by the build (Legwork ${VERSIO
 \`\`\`text
 ${INSTRUCTIONS}
 \`\`\`
+
+## What comes with each answer
+
+The rest travels with the tools: every answer ends with "How to use this". Nothing to paste; here for reading.
+
+${Object.entries(RULES).map(([k, v]) => `- **${k}**: ${v}`).join('\n')}
 `);
 
 // Addon zip: the Legwork folder only. The connector creates Legwork_Inbox (where your plans live)

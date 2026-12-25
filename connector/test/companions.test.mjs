@@ -286,3 +286,45 @@ test('The small addons ride inside the extension: TacoTip and LFG Forever need n
   assert.deepEqual(fs.readdirSync(path.join(x, 'companions')).length, 2);
   fs.rmSync(x, { recursive: true, force: true });
 });
+
+test('0.29.0: a hotfix with a fourth number arrives, and a newer copy is never put back to an older one', async () => {
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const a = addon('0.5.0'), b = addon('0.5.0.1');
+  await installCompanions(addons, { manifest: entry(a, '0.5.0'), env, fetchFn: serve(a) });
+  assert.equal((await installCompanions(addons, { manifest: entry(b, '0.5.0.1'), env, fetchFn: serve(b) })).Map.installed, '0.5.0.1');
+  // An addon manager put the next release over it (Legwork's mark stays) and that release has other files.
+  const dir = path.join(addons, 'MapAddon');
+  fs.writeFileSync(path.join(dir, 'MapAddon.toc'), '## Version: 0.6.0\nNew.lua\n');
+  const r = await installCompanions(addons, { manifest: entry(b, '0.5.0.1'), env, fetchFn: async () => { throw new Error('no download expected'); } });
+  assert.equal(r.Map.present, '0.6.0');
+});
+
+test('0.29.0: what was downloaded is kept until it is in place, then cleared', async () => {
+  const addons = tmp('lw-addons-'); const home = tmp('lw-home-'); const env = { LEGWORK_HOME: home };
+  const zip = addon('2.0.0'); const third = Math.ceil(zip.length / 3); const seen = []; let down = true;
+  const m = { Map: { ...entry(zip, '2.0.0').Map, parts: 3 } };
+  const fetchFn = async url => {
+    const n = Number(/part(\d)/.exec(url)[1]); seen.push(n);
+    if (n === 3 && down) return { ok: false, status: 503 };
+    const b = zip.subarray((n - 1) * third, n * third); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
+  };
+  assert.match((await installCompanions(addons, { manifest: m, env, fetchFn, waits: [] })).Map.error, /503/);
+  assert.equal(fs.readdirSync(path.join(home, 'downloads')).length, 2);
+  down = false; seen.length = 0;
+  assert.equal((await installCompanions(addons, { manifest: m, env, fetchFn, waits: [] })).Map.installed, '2.0.0');
+  assert.deepEqual(seen, [3], 'only the missing part is fetched');
+  assert.deepEqual(fs.readdirSync(path.join(home, 'downloads')), []);
+});
+
+test('0.29.0: two AI apps at once download once', async () => {
+  const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
+  const zip = addon('1.0.0'); const seen = [];
+  const slow = async url => { await new Promise(r => setTimeout(r, 150)); return serve(zip, seen)(url); };
+  const [a, b] = await Promise.all([1, 2].map(() => installCompanions(addons, { manifest: entry(zip, '1.0.0'), env, fetchFn: slow })));
+  assert.equal(seen.length, 1);
+  assert.deepEqual([a, b].map(x => x.Map.installed || x.Map.present), ['1.0.0', '1.0.0']);
+  // A lock left by an app that was closed goes stale.
+  const lock = path.join(env.LEGWORK_HOME, 'companions.lock'); fs.writeFileSync(lock, '1'); const old = new Date(Date.now() - 60000); fs.utimesSync(lock, old, old);
+  const t = Date.now(); await installCompanions(addons, { manifest: entry(zip, '1.0.0'), env, fetchFn: slow });
+  assert.ok(Date.now() - t < 3000); assert.ok(!fs.existsSync(lock));
+});

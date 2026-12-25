@@ -225,6 +225,40 @@ function C.ScanBags(bags)
   return counts
 end
 
+-- An item's own name out of its link, with what comes after it ("... of the Bear"): nil when the game hasn't
+-- loaded it yet or keeps it secret.
+function C.LinkName(link)
+  if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then return nil end
+  local n = link:match("%[(.-)%]")
+  return n ~= nil and n ~= "" and n or nil
+end
+-- What the items in these bags are called: item id -> name. Two of one id with other endings: both names.
+function C.BagNames(bags)
+  local out = {}
+  local get = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+  if not get then return out end
+  for _, bag in ipairs(bags) do
+    for slot = 1, numSlots(bag) do
+      local id = slotItem(bag, slot)
+      local ok, link = pcall(get, bag, slot)
+      local n = id and ok and C.LinkName(link) or nil
+      if n and not out[id] then out[id] = n
+      elseif n and not (" / " .. out[id] .. " / "):find(" / " .. n .. " / ", 1, true) and #out[id] < 120 then out[id] = out[id] .. " / " .. n end
+    end
+  end
+  return out
+end
+
+-- Talent points you haven't spent, or nil when this client has no way to ask.
+function C.UnspentTalents()
+  for _, fn in ipairs({ GetUnspentTalentPoints or false, UnitCharacterPoints or false }) do
+    if fn then
+      local ok, n = pcall(fn, "player")
+      if ok and plainNum(n) then return n end
+    end
+  end
+end
+
 function C.CarriedBags()
   local bags, last = {}, NUM_BAG_SLOTS or 4
   for b = 0, last do bags[#bags + 1] = b end
@@ -352,6 +386,17 @@ function C.AddonState(name)
   return "installed"
 end
 
+-- In the folder and switched on, but the game won't load it: made for an older patch. The day a patch
+-- lands this can be every addon at once. The way out is the player's own tick on the character screen.
+function C.OutOfDate(name)
+  if C.AddonState(name) ~= "installed" then return false end
+  local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+  if not info then return false end
+  local ok, n, _, _, _, reason = pcall(info, name)
+  return ok and n ~= nil and reason == "INTERFACE_VERSION"
+end
+C.LET_OLD = "On the character screen, click AddOns and tick Load out of date AddOns."
+
 -- Name of the instance the player is in, if any.
 function C.InstanceName()
   if not IsInInstance then return nil end
@@ -463,7 +508,7 @@ function C.Gear()
       local id = link and tonumber(link:match("item:(%d+)"))
       if id then
         local info = ns.Records and ns.Records.ItemInfo(link) or {}
-        out[#out + 1] = { s = slot, id = id, loc = info.loc, il = info.il, st = info.st }
+        out[#out + 1] = { s = slot, id = id, n = C.LinkName(link), loc = info.loc, il = info.il, st = info.st }
       end
     end
   end

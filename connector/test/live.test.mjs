@@ -152,7 +152,7 @@ test('Where the player stands comes with every plan; a typed question from an ol
   ["asks"] = { ["Hunter-Realm"] = { ["chat"] = { { ["t"] = ${now - 30}, ["text"] = "What should I do next?" } } } },
   ["chars"] = { ["Hunter-Realm"] = {
     ["name"] = "Hunter", ["realm"] = "Realm", ["level"] = 12, ["class"] = "HUNTER", ["classId"] = 3,
-    ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now - 3 * 3600},
+    ["race"] = "Troll", ["raceId"] = 8, ["faction"] = "Horde", ["time"] = ${now - 5 * 3600},
     ["map"] = 1411, ["x"] = 0.5, ["y"] = 0.5, ["zone"] = "Durotar", ["subzone"] = "Razor Hill", ["completed"] = "", ["money"] = 1000,
     ["log"] = { { ["id"] = 786, ["title"] = "Thwarting Kolkar Aggression", ["level"] = 12, ["complete"] = 1 } }, ["bags"] = {}, ["addonVersion"] = "${VERSION}",
   } },
@@ -164,7 +164,7 @@ test('Where the player stands comes with every plan; a typed question from an ol
     assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Legwork_Inbox.toc')), 'inbox addon made at startup');
     const here = await call('from_here');
     assert.match(here.startingPoint.openWith, /Level 12 hunter in Razor Hill, Durotar, 1 quest in the log, 1 ready to hand in/);
-    assert.match(here.startingPoint.staleSnapshot, /press Sync/, 'a 3 hour old snapshot is flagged');
+    assert.match(here.startingPoint.staleSnapshot, /last save is 5 h ago.*pressing Load my plan/, 'a 5 hour old save is flagged');
     assert.deepEqual(here.handIns.quests, ['Thwarting Kolkar Aggression']);
     assert.ok(here.canPickUpNow.length > 0);
     const r = await call('resolve_goal', { goal: 'hand in my finished quests' });
@@ -580,8 +580,9 @@ test('0.22.0: the research brief, and the review of plans an AI wrote', { skip: 
   try {
     // The server tells every app about the brief and the review when it connects.
     const said = client.getInstructions();
-    assert.match(said, /call research_brief with the goal before anything else/);
-    assert.match(said, /With a mustFix item the plan is NOT saved/);
+    assert.match(said, /research_brief first, then plan_from_quests/);
+    const raw = await client.callTool({ name: 'research_brief', arguments: { goal: 'pre-BiS for my hunter' } });
+    assert.match(raw.content.at(-2).text + raw.content.at(-1).text, /Not saved while review\.mustFix has anything/, 'the rule for building comes with the brief');
     assert.ok((await client.listPrompts()).prompts.some(p => p.name === 'research'));
 
     // A gear goal: its own questions, the character's facts, and how the save will be judged.
@@ -594,10 +595,10 @@ test('0.22.0: the research brief, and the review of plans an AI wrote', { skip: 
     assert.ok(gear.buildRules.length >= 6 && /not saved/.test(gear.review));
     assert.match(gear.startingPoint.openWith, /Level 54 hunter/);
 
-    // A goal Legwork has a hand-checked guide for: the brief says so, so the AI doesn't rebuild it.
+    // A goal Legwork has a ready-made guide for: the brief says so, so the AI doesn't rebuild it.
     const ony = await call('research_brief', { goal: 'Onyxia attunement' });
     assert.equal(ony.kind, 'attunement');
-    assert.match(ony.legworkKnows.guide, /from OneForAll .*hand-checked/);
+    assert.match(ony.legworkKnows.guide, /from OneForAll .*ready-made/);
     assert.match(ony.next, /Call guide with this goal first/);
     assert.ok(ony.legworkKnows.quests.every(q => q.id && q.status), 'matching quests carry ids and where the character stands');
 
@@ -637,7 +638,7 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
   const { client, call } = await connect(game);
   const box = () => readInbox(paths(game)).inbox;
   try {
-    assert.match(client.getInstructions(), /settings tool/);
+    assert.match(client.getInstructions(), /settings \(their screen, addons and helpers\)/);
     // A plan Legwork built itself gets the same fit check as one an AI wrote.
     const own = await call('resolve_goal', { goal: 'Deadwood of the North' });
     const saved = await call('save_plan', { draft_id: own.draft_id });
@@ -671,7 +672,7 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     // "Sell my greys, and I don't want Polestar": saved for the next Sync, and said back.
     const ch = await call('settings', { set: { selljunk: true }, use: { Polestar: false }, role: 'tank' });
     assert.deepEqual(ch.changed, ['Sell grey items at vendors: on', 'Polestar: not used', 'Gear role: tank']);
-    assert.match(ch.next, /press Sync/);
+    assert.match(ch.next, /press Load my plan/);
     assert.ok(ch.switches.find(e => e.key === 'selljunk').on && !ch.addons.find(a => a.folder === 'Polestar').used && ch.gearRole === 'tank');
     const first = box().settings;
     assert.deepEqual([first.set, first.use, first.role], [{ selljunk: true }, { Polestar: false }, 'tank']);
@@ -680,7 +681,7 @@ test('0.24.0: every plan is fitted to the tool that plays it, and the player cha
     const second = box().settings;
     assert.ok(second.id > first.id);
     assert.deepEqual([second.set, second.use, second.role], [{ selljunk: true, minimap: false }, { Polestar: false }, 'tank']);
-    assert.match((await call('settings')).waitingForSync, /next Sync/);
+    assert.match((await call('settings')).waiting, /next loading screen/);
     // The full screen, asked for: the switches that only the calm one keeps off come on by default.
     const full = await call('settings', { set: { calm: false } });
     assert.deepEqual(full.changed, ['Calm screen: off']);
@@ -739,4 +740,57 @@ test('0.25.0: issue #5: Stratholme by side, the weekly quest\'s items, the right
     const dreams = inn.steps.find(s => /In Dreams/.test(s.text));
     assert.match(dreams.text, /Lord Tirion Fordring.*Western Plaguelands/);
   } finally { await client.close(); }
+});
+
+test('0.29.0: get_character says what you wear and carry, by name', { skip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["xp"] = 12000, ["xpMax"] = 40000, ["rested"] = 9000, ["unspent"] = 2,
+    ["talents"] = { { ["name"] = "Beast Mastery", ["n"] = 5 }, { ["name"] = "Marksmanship", ["n"] = 40 } },
+    ["gear"] = { { ["s"] = 1, ["id"] = 7719, ["n"] = "Raging Berserker's Helm", ["il"] = 44 }, { ["s"] = 11, ["id"] = 12001, ["n"] = "Onyx Ring of the Bear" }, { ["s"] = 12, ["id"] = 7731 } },
+    ["names"] = { [9999991] = "Bandit Cloak of the Monkey" }, ["bank"] = { [2589] = 40 }, ["bankTime"] = ${Math.floor(Date.now() / 1000)},`);
+  const file = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  const many = Array.from({ length: 70 }, (_, i) => `[${8000000 + i}] = 1`).join(', ');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('["bags"] = {}', `["bags"] = { [2589] = 12, [6948] = 1, [9999991] = 1, ${many} }`));
+  const { client, call } = await connect(game);
+  try {
+    const c = await call('get_character');
+    assert.match(c.xp, /12000 of 40000 \(30%\), rested for 9000 more/);
+    assert.deepEqual(c.talents, ['Beast Mastery 5', 'Marksmanship 40']);
+    assert.equal(c.talentPointsToSpend, 2);
+    assert.match(c.gear.Head, /Raging Berserker's Helm \(item level 44\)/);
+    assert.match(c.gear.Ring, /^Onyx Ring of the Bear.*; Ghostshard Talisman|^Onyx Ring of the Bear.*; /);
+    assert.match(c.gear.emptySlots, /Chest/);
+    assert.ok(c.bags.includes('Linen Cloth x12'), c.bags.join(' | '));
+    assert.ok(c.bags.includes('Bandit Cloak of the Monkey') && c.bags.includes('Hearthstone'));
+    assert.equal(c.bags.length, 60);
+    assert.match(c.bagsMore, /13 more kinds/);
+    const all = await call('get_character', { detail: 'bags' });
+    assert.equal(all.bags.length, 73);
+    assert.deepEqual((await call('get_character', { detail: 'bank' })).bank, ['Linen Cloth x40']);
+  } finally { await client.close(); }
+});
+
+test('0.29.0: remembered between chats, eight plans with a word about the ninth, and the live test message', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  let c = await connect(game);
+  try {
+    await c.call('remember', { text: 'Plays an hour on weekday evenings', kind: 'time' });
+    await c.call('remember', { text: 'Wants the Onyxia attunement', kind: 'goal', character: 'Hunter' });
+  } finally { await c.client.close(); }
+  c = await connect(game, 'another-app');
+  try {
+    const here = await c.call('from_here');
+    assert.deepEqual(here.remembered, ['goal: Wants the Onyxia attunement', 'time: Plays an hour on weekday evenings']);
+    assert.match(here.lately[0], /level 54, last in Un'Goro Crater/);
+    assert.deepEqual((await c.call('get_character')).remembered, here.remembered);
+    assert.deepEqual((await c.call('forget', { text: 'weekday' })).forgot, ['Plays an hour on weekday evenings']);
+    let last;
+    for (let i = 1; i <= 9; i++) last = await c.call('save_plan', { goal: `Plan ${i}`, steps: [{ text: `Go ${i}`, done: { t: 'zone', name: 'Azshara' } }] });
+    assert.match(last.note, /keeps eight plans per character, so "Plan 1" made room/);
+    const t = await c.call('doctor', { test: 'live' });
+    assert.ok(t.sent); assert.equal(t.needsRestart, undefined); assert.match(t.tellThePlayer, /Load my plan/);
+    const slot = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Live3', 'Live.lua'), 'utf8');
+    assert.match(slot, /Plan 9/); assert.match(slot, /test/);
+    assert.match((await c.call('doctor')).plansWithoutLoadingScreen, /not tried/);
+  } finally { await c.client.close(); }
 });

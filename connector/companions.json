@@ -21,7 +21,7 @@
     "sha256": "eb1284d6bae4398b20f91c73ce1e47294dbe764a5fbff37a65e93ff8885a111f",
     "bytes": 15979926,
     "required": true,
-    "role": "hand-checked quest chains",
+    "role": "ready-made quest chains",
     "by": "Smoergi",
     "page": "https://www.curseforge.com/wow/addons/oneforall-forever",
     "terms": "GPL-3.0-or-later (LICENSE.txt inside the zip). The author's own release, unchanged."

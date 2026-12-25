@@ -42,7 +42,7 @@ test('A guide nothing knows tells the game to ask the AI app, which can search o
   await createGuideWatch(w.deps).check(true);
   assert.equal(errs.length, 1);
   assert.equal(errs[0][0], 'guide');
-  assert.match(errs[0][1], /Nothing for "Moonglade fishing trophy" in OneForAll or Questie\. Ask Claude: it can look it up online, then press Sync\./);
+  assert.match(errs[0][1], /Nothing for "Moonglade fishing trophy" in OneForAll or Questie\. Ask Claude: it can look it up online, then press Load my plan\./);
 });
 
 test('Without OneForAll the game is told how it gets installed, not to ask the AI app', async () => {

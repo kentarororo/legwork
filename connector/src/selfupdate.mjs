@@ -10,11 +10,11 @@ import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 import crypto from 'crypto';
+import { newer } from './version.mjs';
 
 export const REPO_RAW = 'https://raw.githubusercontent.com/kentarororo/legwork';
 export const LATEST_URL = `${REPO_RAW}/main/dist/latest.json`;
 
-const newer = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 const VER = /^\d+\.\d+\.\d+$/;
 
 export function homeDir(env = process.env) {
@@ -35,16 +35,20 @@ export function installedVersions(home) {
 
 // Which copy to run: the newest downloaded one that is newer than the bundled one and hasn't failed,
 // else the bundled one. Counts the start, so a copy that crashes before it says it's fine is dropped.
-export function pickRunnable(bundledDir, bundledVersion, env = process.env) {
+export function pickRunnable(bundledDir, bundledVersion, env = process.env, now = Date.now()) {
   if (env.LEGWORK_NO_SELF_UPDATE || env.LEGWORK_CHILD) return { dir: bundledDir, version: bundledVersion };
   const home = homeDir(env);
   const st = readState(home);
   const bad = new Set(st.bad || []);
   for (const v of installedVersions(home)) {
     if (!newer(v, bundledVersion) || bad.has(v)) continue;
-    const tries = st.trying?.v === v ? st.trying.n || 0 : 0;
+    // Several AI apps starting together, or an app that asks twice, are one try: only a start that came
+    // well after the last one, with still no word that all is fine, counts as another.
+    const same = st.trying?.v === v;
+    const tries = same ? st.trying.n || 0 : 0;
+    if (same && now - (st.trying.at || 0) >= 0 && now - (st.trying.at || 0) < 60e3) return { dir: path.join(versionsDir(home), v), version: v, downloaded: true };
     if (tries >= 2) { bad.add(v); writeState(home, { ...st, bad: [...bad], trying: undefined }); continue; }
-    writeState(home, { ...st, trying: { v, n: tries + 1 } });
+    writeState(home, { ...st, trying: { v, n: tries + 1, at: now } });
     return { dir: path.join(versionsDir(home), v), version: v, downloaded: true };
   }
   return { dir: bundledDir, version: bundledVersion };
@@ -53,7 +57,8 @@ export function pickRunnable(bundledDir, bundledVersion, env = process.env) {
 export function markGood(version, env = process.env) {
   const home = homeDir(env);
   const st = readState(home);
-  if (st.trying?.v === version || st.good !== version) writeState(home, { ...st, trying: undefined, good: version });
+  const bad = (st.bad || []).filter(v => v !== version); // it runs, whatever was thought of it before
+  if (st.trying?.v === version || st.good !== version || bad.length !== (st.bad || []).length) writeState(home, { ...st, trying: st.trying?.v === version ? undefined : st.trying, good: version, bad: bad.length ? bad : undefined });
 }
 export function markBad(version, env = process.env) {
   const home = homeDir(env);
@@ -88,17 +93,35 @@ export function unzip(buf, dest) {
   }
 }
 
+// One file from the web. Slow is fine, silence isn't: it gives up when nothing has come in for `stall` ms.
+export async function pull(url, { fetchFn = globalThis.fetch, headers = {}, stall = 30000 } = {}) {
+  const ac = new AbortController();
+  let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error(`the download stopped (nothing for ${Math.round(stall / 1000)} seconds)`)), stall); };
+  try {
+    alive();
+    const r = await fetchFn(url, { signal: ac.signal, headers });
+    if (!r.ok) return { status: r.status, headers: r.headers };
+    if (!r.body?.getReader) return { ok: true, buf: Buffer.from(await r.arrayBuffer()) };
+    const got = [], reader = r.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; alive(); got.push(Buffer.from(value)); }
+    return { ok: true, buf: Buffer.concat(got) };
+  } catch (e) { throw ac.signal.aborted && ac.signal.reason instanceof Error ? ac.signal.reason : e; } finally { clearTimeout(timer); }
+}
+
 // Downloads and unpacks a newer version if there is one. Never throws: returns what happened.
 export async function fetchUpdate({ running, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW } = {}) {
   if (env.LEGWORK_NO_SELF_UPDATE || env.LEGWORK_CHILD) return { off: true };
   const home = homeDir(env);
   try {
-    const get = async (url, as) => {
-      const r = await fetchFn(url, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'legwork-self-update' } });
+    const ua = { 'User-Agent': 'legwork-self-update' };
+    const get = async url => {
+      const r = await pull(url, { fetchFn, headers: ua });
       if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
-      return as === 'json' ? r.json() : Buffer.from(await r.arrayBuffer());
+      return r.buf;
     };
-    const latest = await get(`${base}/main/dist/latest.json`, 'json');
+    const lr = await fetchFn(`${base}/main/dist/latest.json`, { signal: AbortSignal.timeout(20000), headers: ua });
+    if (!lr.ok) throw new Error(`HTTP ${lr.status} for ${base}/main/dist/latest.json`);
+    const latest = await lr.json();
     if (!VER.test(latest.version || '') || !/^[a-f0-9]{64}$/.test(latest.sha256 || '')) throw new Error('latest.json looks wrong');
     if (!newer(latest.version, running)) return { upToDate: running };
     const dir = path.join(versionsDir(home), latest.version);
@@ -118,8 +141,8 @@ export async function fetchUpdate({ running, env = process.env, fetchFn = global
     if (!fs.existsSync(path.join(tmp, 'server.mjs'))) throw new Error('download has no server.mjs');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(tmp, dir);
-    // Keep the running copy and the new one; older downloads go.
-    for (const v of installedVersions(home)) if (v !== latest.version && v !== running) fs.rmSync(path.join(versionsDir(home), v), { recursive: true, force: true });
+    // Keep the running copy, the new one and the one before it (another AI app may be running that); older go.
+    for (const [i, v] of installedVersions(home).entries()) if (i > 1 && v !== latest.version && v !== running) fs.rmSync(path.join(versionsDir(home), v), { recursive: true, force: true });
     return { ready: latest.version };
   } catch (e) {
     return { error: String(e.message || e).slice(0, 200) };

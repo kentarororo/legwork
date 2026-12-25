@@ -83,6 +83,7 @@ end
 -- you asked for is done, the next one you asked for plays in Polestar by itself.
 function UI.Refresh()
   local plan, done, total, first = P.Evaluate()
+  if plan and ns.Polestar then ns.Polestar.Follow(plan) end -- a boss died: Polestar moves on too
   if plan and total > 0 and done == total then
     local nxt, offer = P.Finished(plan)
     if nxt then
@@ -92,6 +93,9 @@ function UI.Refresh()
     elseif offer then
       UI.Toast(("%s is done. Up next: %s, %d steps. Click the kick icon, then My guides, to play it."):format(plan.goal or "That plan",
         (offer.goal or "a suggestion"):gsub("^Up next: ", ""), P.OpenSteps(offer)))
+    end
+    if not nxt and ns.Polestar and not (ns.OwnGuide and ns.OwnGuide()) and ns.Polestar.Back() then
+      UI.Toast(("%s is done. Polestar is back on the guide you had open."):format(plan.goal or "That plan"))
     end
   end
   if ns.Card then ns.Card.Refresh(plan, done, total, first) end

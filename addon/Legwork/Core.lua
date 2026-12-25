@@ -9,7 +9,7 @@ function ns.Notice(msg)
 end
 
 function ns.Sync()
-  if InCombatLockdown() then print("|cffffd14dLegwork:|r can't sync in combat."); return end
+  if InCombatLockdown() then print("|cffffd14dLegwork:|r not in a fight. Try again after it."); return end
   S.Take()
   LegworkDB.lastSync = time()
   if ns.Journal then ns.Journal.Add("sync") end
@@ -72,12 +72,12 @@ end
 -- What Legwork needs from other addons. Three are required: Polestar shows every guide (steps, arrow,
 -- map pins), and the connector reads Questie's quest data and OneForAll's guides from the AddOns folder
 -- (those two can stay switched off in game). Legwork says so at every login until they're installed,
--- the Guide tab shows it, and Guide me waits for them.
+-- the Guides tab shows it, and Guide me waits for them.
 local L = "|cffffd14dLegwork:|r "
 ns.REQUIRED = {
   { "Polestar", "Polestar", "Open your AI app once (Legwork puts Polestar in for you), or get it from CurseForge,", "showing your guides: the steps, the arrow and the map pins", live = true },
   { "QuestieDB", "QuestieDB", "Open your AI app once (Legwork puts QuestieDB in for you), or get Questie from CurseForge,", "quest, NPC and drop data for every plan" },
-  { "OneForAll", "OneForAll - Forever", "Open your AI app once (Legwork puts OneForAll in for you), or get it from CurseForge,", "the hand-checked guides Guide me builds from" },
+  { "OneForAll", "OneForAll - Forever", "Open your AI app once (Legwork puts OneForAll in for you), or get it from CurseForge,", "the ready-made guides Guide me builds from" },
 }
 -- The player can set Polestar or OneForAll to Not used (Settings, "Addons Legwork uses"): then Legwork
 -- neither needs nor mentions it. Questie's data files are always needed (the tile can only be hidden).
@@ -94,8 +94,19 @@ function ns.MissingRequired()
   end
   return out
 end
--- One line for the Guide tab and Guide me, or nil when nothing is missing.
+-- The addons Legwork comes with that the game refuses since a patch, as one string, or nil.
+function ns.OutOfDate()
+  local out = {}
+  for folder, name in pairs(ns.Kit and ns.Kit.NAMES or {}) do
+    if Set.Uses(folder) and folder ~= "QuestieDB" and C.OutOfDate(folder) then out[#out + 1] = name end -- QuestieDB's files are read, it needn't load
+  end
+  table.sort(out)
+  return #out > 0 and table.concat(out, ", ") or nil
+end
+-- One line for the Guides tab and Guide me, or nil when nothing is missing.
 function ns.MissingLine()
+  local old = ns.OutOfDate()
+  if old then return ("The game sees %s as out of date. %s"):format(old, C.LET_OLD) end
   local m = ns.MissingRequired()
   if #m == 0 then return (not ns.OwnGuide()) and ns.Polestar and ns.Polestar.Problem() or nil end
   local names = #m > 1 and (table.concat(m, ", ", 1, #m - 1) .. " and " .. m[#m]) or m[1]
@@ -104,13 +115,14 @@ end
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
 local OPTIONAL = {
   { "Auctionator", "Auctionator", "auction prices for gold, farming and profession plans (do a Full Scan now and then)" },
-  { "Polestar_ItemDB", "Polestar", "item stats, so gear upgrades are complete without a second Sync" },
+  { "Polestar_ItemDB", "Polestar", "item stats, so gear upgrades are complete at once" },
   { "RXPGuides", "RestedXP", "real flight times for travel steps" },
 }
 local FIGHT = { "BigWigs", "DBM-Core" }
 function ns.CheckDeps(always)
-  local db = C.AddonState("QuestieDB")
   local out = {}
+  local old = ns.OutOfDate()
+  if old then out[1] = ("|cffff6060The game sees %s as out of date|r, most likely since a patch. %s"):format(old, C.LET_OLD) end
   -- Required: said at every login while missing (the Settings switch can't silence these).
   for _, r in ipairs(ns.REQUIRED) do
     local st = C.AddonState(r[1])
@@ -122,6 +134,7 @@ function ns.CheckDeps(always)
     elseif st == "missing" then
       out[#out + 1] = ("|cffff6060%s is missing.|r Legwork needs it for %s. %s and restart the game.%s"):format(r[2], r[4], r[3],
         r.live and "" or " It can stay switched off in game.")
+    elseif old and C.OutOfDate(r[1]) then -- said above
     elseif r.live and ns.Polestar and ns.Polestar.Problem() then
       out[#out + 1] = "|cffff6060" .. ns.Polestar.Problem() .. "|r"
     elseif always then
@@ -140,7 +153,7 @@ function ns.CheckDeps(always)
     if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
     -- Jobs done twice, and helpers of yours that stepped aside for another addon.
     if ns.Overlap then
-      for _, e in ipairs(ns.Overlap.List()) do out[#out + 1] = ns.Overlap.Line(e) .. ". The Sets tab can pause an extra one." end
+      for _, e in ipairs(ns.Overlap.List()) do out[#out + 1] = ns.Overlap.Line(e) .. ". Sets (under More) can pause an extra one." end
       for _, k in ipairs(ns.Overlap.KINDS) do
         local rival = k.helper and Set.On(k.helper) and not Set.Forced(k.helper) and ns.Overlap.Rival(k.helper)
         if rival then out[#out + 1] = ("Legwork's switch to %s is paused: %s does it."):format(k.label, rival) end
@@ -153,7 +166,7 @@ function ns.CheckDeps(always)
     -- PathLab: who draws the way to a step.
     local route = ns.Route
     if route and route.Loaded() then
-      if route.Double() and not route.Sorted() then out[#out + 1] = route.DOUBLE .. ". The Sets tab opens the switch for either one."
+      if route.Double() and not route.Sorted() then out[#out + 1] = route.DOUBLE .. ". Sets (under More) opens the switch for either one."
       elseif ns.OwnGuide() then
         out[#out + 1] = route.API() == nil and "PathLab: its API isn't the one Legwork knows (3 or newer), so Legwork hands it no steps."
           or route.Wanted() and "PathLab draws the way to the step on Legwork's card." or "PathLab: Legwork hands it no steps (Settings)."
@@ -210,7 +223,7 @@ local function newer(a, b)
   local pa, pb = {}, {}
   for n in tostring(a or ""):gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
   for n in tostring(b or ""):gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
-  for i = 1, 3 do if (pa[i] or 0) ~= (pb[i] or 0) then return (pa[i] or 0) > (pb[i] or 0) end end
+  for i = 1, math.max(#pa, #pb) do if (pa[i] or 0) ~= (pb[i] or 0) then return (pa[i] or 0) > (pb[i] or 0) end end
   return false
 end
 -- The connector put newer addon files in place: the game only loads them after a restart.
@@ -240,7 +253,7 @@ function ns.VersionNotes()
       -- The connector already put the new addon files in place; the game loads them on a restart.
       out.mismatch = ("Legwork %s is installed. Quit and start the game to load it (you're still running %s)."):format(lw.connector, mine)
     else
-      out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Install both from the same download, then restart the game."):format(mine, ns.AppName(), lw.connector)
+      out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Quit and start %s, then the game, and they match again."):format(mine, ns.AppName(), lw.connector, ns.AppName())
     end
   end
   if lw and lw.ready and Set.On("updates") and newer(lw.ready, lw.connector or mine) then
@@ -285,7 +298,7 @@ function ns.AutoLog()
   end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
-    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off on the Settings tab: kick icon, then My guides.")
+    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in Settings (under More): kick icon, then My guides.")
   elseif not want and weLogged then
     pcall(LoggingCombat, false); weLogged = false
   end
@@ -294,6 +307,32 @@ end
 -- Events only the quiet helpers listen to (Helpers.lua): they never refresh the guide.
 local HELPER_EVENT = {}
 for _, e in ipairs(ns.Helpers and ns.Helpers.EVENTS or {}) do HELPER_EVENT[e] = true end
+
+-- Says and plays a plan that arrived, after a loading screen or without one (Live.lua). True when there was one.
+function ns.NewPlan(now)
+  local newest = P.Plans()[1]
+  local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
+  local plan, done, total = P.Evaluate()
+  if waits then
+    UI.Toast(("%s is saved. Click the kick icon, then My guides, to play it."):format(newest.goal or "A new plan"))
+    P.MarkSeen(newest)
+    return true
+  elseif plan and P.IsNew(plan) then
+    P.MarkSeen(plan)
+    local msg = ("new guide, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done)
+    local function play()
+      if ns.Play(plan, true) then
+        UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar."))
+        if ns.OwnGuide() then UI.Refresh() end
+      else
+        UI.Toast(msg)
+      end
+    end
+    if now then play() else C_Timer.After(1, play) end
+    return true
+  end
+  return false
+end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -333,24 +372,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
-    local newest = P.Plans()[1]
-    local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
-    local plan, done, total = P.Evaluate()
-    if waits then
-      UI.Toast(("%s is saved. Click the kick icon, then My guides, to play it."):format(newest.goal or "A new plan"))
-      P.MarkSeen(newest)
-    elseif plan and P.IsNew(plan) then
-      P.MarkSeen(plan)
-      local msg = ("new guide, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done)
-      C_Timer.After(1, function()
-        if ns.Play(plan, true) then
-          UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar."))
-          if ns.OwnGuide() then UI.Refresh() end
-        else
-          UI.Toast(msg)
-        end
-      end)
-    end
+    if ns.Live then pcall(ns.Live.Login) end
+    ns.NewPlan()
     UI.Refresh()
     -- After a Sync from the window, open it again where the player was, and say what to do next.
     local ui = LegworkDB.ui or {}
@@ -463,7 +486,7 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
-  elseif cmd == "ask" then ns.Window.Show("plans"); print("|cffffd14dLegwork:|r ask " .. ns.AppName() .. ", then press Sync. Guide me finds keys, attunements and quest chains in game.")
+  elseif cmd == "ask" then ns.Window.Show("plans"); print("|cffffd14dLegwork:|r ask " .. ns.AppName() .. ", then press Load my plan. Guide me finds keys, attunements and quest chains in game.")
   elseif cmd == "next" then ns.Window.Show("plans"); ns.Window.Guide("what next")
   elseif cmd == "guide" or cmd == "g" then
     ns.Window.Show("plans")

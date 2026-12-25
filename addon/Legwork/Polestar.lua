@@ -3,7 +3,11 @@
 -- ticks the steps as you play. (A player can set Polestar to Not used in Settings: then nothing here
 -- runs and Legwork's own step card and arrow show the guide.)
 -- Only Polestar's public API v1 is used (docs/API.md in Polestar's repository):
---   Lookup.RegisterPlanner, Lookup.BuildGuide, RegisterGuide, Engine.SetGuide and On.
+--   Lookup.RegisterPlanner, Lookup.BuildGuide, RegisterGuide, Engine.SetGuide, API.ReplaceSteps and On.
+-- Both keep one list of what's done:
+--   Legwork to Polestar   Polestar leaves a boss kill for you to tick. Legwork sees the boss die, and gives
+--                         Polestar the guide again without that step (B.Follow).
+--   Polestar to Legwork   what you tick or skip in Polestar's window counts in Legwork too (B.Seen).
 -- Legwork's code here is its own: no Polestar code, data, art or text is copied.
 local ADDON, ns = ...
 local C, P = ns.C, ns.Plan
@@ -245,23 +249,112 @@ function B.Step(step)
   return { goals = goals, note = str(step.why) and step.why or nil }
 end
 
-function B.Steps(plan)
-  local out = {}
-  for _, s in ipairs(plan.steps or {}) do
-    if type(s) == "table" then out[#out + 1] = B.Step(s) end
+-- A step that waits for a boss, and the boss is dead (since the plan was saved).
+local function slain(plan, s)
+  local d = type(s.done) == "table" and s.done or {}
+  local boss = d.t == "boss"
+  for _, sub in ipairs(d.t == "all" and type(d.of) == "table" and d.of or {}) do
+    if type(sub) == "table" and sub.t == "boss" then boss = true end
   end
-  return out
+  if not boss then return false end
+  local ok, dead = pcall(P.Test, plan, d)
+  return ok and dead == true
 end
 
--- Polestar calls this with a plan's key: the guide, built from the plan in the inbox (no quest state
--- read here, so the same plan builds the same guide at every load).
+-- The steps for Polestar and, in the same order, the ids of the plan's steps they stand for. Steps whose boss
+-- is dead are left out, except the ones in keep. When nothing is left, one step stays that is done already
+-- (being level 1 or more), so the guide ends by itself: Polestar takes no empty list. That is the third value.
+function B.Steps(plan, keep)
+  local out, ids, last = {}, {}, nil
+  for _, s in ipairs(plan.steps or {}) do
+    if type(s) == "table" then
+      if slain(plan, s) and not (keep and keep[s.id]) then last = s
+      else out[#out + 1] = B.Step(s); ids[#ids + 1] = s.id or false end
+    end
+  end
+  if #out > 0 or not last then return out, ids, false end
+  return { { goals = { { t = "level", level = 1, text = str(last.text) and last.text or nil } } } }, { last.id or false }, true
+end
+
+-- Polestar calls this with a plan's key: the guide, built from the plan in the inbox.
 function B.Build(key)
   local plan = planFor(key)
   if not plan then return nil, "Legwork has no plan for this guide any more" end
-  local steps = B.Steps(plan)
+  local steps, ids, over = B.Steps(plan)
   if #steps == 0 then return nil, "noguide" end
+  B.sent[B.GuideId(plan)], B.over[B.GuideId(plan)] = ids, over
   local title = tostring(plan.goal or "Legwork guide"):sub(1, 64)
   return { title = title, steps = steps, category = "Legwork", why = B.WHY }
+end
+
+-- ---------- one list of what's done ----------
+B.sent = {}      -- guide id -> the ids of the plan's steps, in the order Polestar has them
+local shown      -- the guide in Polestar's active tab
+local at = {}    -- guide id -> { i = the step it shows (its place in B.sent), ids = that list }, this session
+B.over = {}      -- guide id -> true: Polestar was told that nothing is left
+local soon = false
+-- Polestar allows no changes from inside its own messages, so whatever follows happens a moment later.
+local function later()
+  if soon then return end
+  soon = true
+  C_Timer.After(0, function() soon = false; if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end end)
+end
+
+-- Legwork to Polestar: a boss of the guide died, so the guide goes to Polestar again without that step. A boss
+-- step you ticked there yourself is behind you and stays where it is. Called from Legwork's own events.
+function B.Follow(plan)
+  if ns.OwnGuide and ns.OwnGuide() then return false end
+  local ps = plan and plan.id and B.API()
+  local gid = ps and B.GuideId(plan)
+  local had = gid and B.sent[gid]
+  if not had or type(ps.API.ReplaceSteps) ~= "function" then return false end
+  local behind = {}
+  for i = 1, math.min(((at[gid] or {}).i or 1) - 1, #had) do behind[had[i]] = true end
+  local steps, ids, over = B.Steps(plan, behind)
+  local same = #ids == #had
+  for i, id in ipairs(ids) do if had[i] ~= id then same = false end end
+  if #steps == 0 or same and not over or over and B.over[gid] then return false end
+  B.sent[gid] = ids -- first: Polestar answers with its messages while it does this
+  local ok, res, why = pcall(ps.API.ReplaceSteps, gid, steps)
+  if ok and res then B.over[gid] = over; return true end
+  B.sent[gid] = had
+  if ok and why == "busy" then later() end
+  return false
+end
+
+-- Polestar to Legwork: the step Polestar shows. Every step before it that no event can prove (a stop, a
+-- walk, a plain line, a boss) was ticked or skipped there. Quest steps keep their own tests.
+function B.Seen(gid, index)
+  local plan = B.PlanOf(gid)
+  local ids = plan and B.sent[gid]
+  if not ids then return false end
+  if type(index) ~= "number" then
+    -- No step: the guide is done, but only when it showed one before (at login it shows none for a moment).
+    if at[gid] == nil then return false end
+    index = #ids + 1
+  end
+  if at[gid] and at[gid].i == index and at[gid].ids == ids then return false end
+  at[gid] = { i = index, ids = ids }
+  local by, there = {}, {}
+  for _, s in ipairs(plan.steps or {}) do if type(s) == "table" and s.id then by[s.id] = s end end
+  for i = 1, math.min(index - 1, #ids) do
+    local s = by[ids[i]]
+    if s and (P.Passable(s) or type(s.done) == "table" and s.done.t == "boss") then there[s.id] = true end
+  end
+  P.Follow(plan, there)
+  return true
+end
+
+-- The guide you had open before Legwork's took its tab comes back when Legwork's is done.
+function B.Back()
+  local m = LegworkDB and LegworkDB.polestar
+  local back = type(m) == "table" and m.back
+  if not back then return false end
+  m.back = nil
+  local ps = B.API()
+  if not ps or shown ~= m.guide then return false end -- you moved on by yourself
+  local ok, res = pcall(ps.Engine.SetGuide, back)
+  return ok and res and true or false
 end
 
 -- ---------- registering and playing ----------
@@ -275,8 +368,18 @@ function B.Hook()
     if type(ps.On) == "function" then
       -- The guide Polestar shows: when it's a Legwork plan, that plan is the one Legwork follows too.
       pcall(ps.On, "GUIDE_CHANGED", function(guideId)
+        shown = guideId
         local plan = B.PlanOf(guideId)
         if plan and P.Active() and P.Active().id ~= plan.id then P.SetActive(plan.id) end
+      end)
+      pcall(ps.On, "STEP_CHANGED", function(index)
+        if shown and B.Seen(shown, index) then later() end
+      end)
+      pcall(ps.On, "TABS_CHANGED", function(tabs, active)
+        local t = type(tabs) == "table" and tabs[active]
+        if type(t) ~= "table" then return end
+        shown = t.guideId
+        if type(t.stepIndex) == "number" and B.Seen(t.guideId, t.stepIndex) then later() end
       end)
     end
   end
@@ -322,13 +425,17 @@ function B.Play(plan, quiet)
     say(("Polestar couldn't take %s (%s). Please tell us on Legwork's GitHub."):format(goal, err or "?"))
     return false
   end
+  local before = shown
   local ok, res = pcall(B.API().Engine.SetGuide, gid)
   if not (ok and res) then
     say(("Polestar couldn't open %s. Is Polestar's guide pack switched on?"):format(goal))
     return false
   end
   P.SetActive(plan.id)
-  LegworkDB.polestar = { plan = plan.id, guide = gid, t = time() }
+  local was = type(LegworkDB.polestar) == "table" and LegworkDB.polestar or {}
+  local back = was.back
+  if type(before) == "string" and not B.PlanOf(before) and not before:find("^lookup/") then back = before end
+  LegworkDB.polestar = { plan = plan.id, guide = gid, t = time(), back = back }
   if not quiet then say(("playing %s in Polestar."):format(goal)) end
   return true
 end

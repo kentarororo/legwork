@@ -1,5 +1,5 @@
 # Legwork installer for Windows. Installs or updates Legwork and adds it to your AI apps
-# (Codex, Gemini CLI, Cursor, VS Code, Windsurf, LM Studio). Run it again to update.
+# (Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin, LM Studio). Run it again to update.
 #
 #   irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
 #

@@ -2,7 +2,7 @@
 -- which chores Legwork may do for you. It opens by itself once, the first time you play with it, and from
 -- then on from the kick icon (by the minimap, on your screen, in the addon menu). Nothing to type.
 --
--- Three buttons on top fill in the ticks: Just my guide, A few helpers (how Legwork starts), Everything.
+-- Two buttons on top fill in the ticks: Just my guide, and My guide and helpers (how Legwork starts).
 -- They never touch the chores: those act for you, so each one is yours to tick.
 --
 -- A tick is no new switch: it uses the ones Legwork has. Polestar's extras, PathLab's panel and the minimap
@@ -62,23 +62,31 @@ local extras = switch("fullpolestar", "Polestar", "Polestar's extras",
 extras.get = function() return loaded("Polestar") and not ns.Screen.PolestarLite() end
 extras.of = "Polestar"
 extras.can = function() return loaded("Polestar") and Sets.IsOn("Polestar") end
-local panel = switch("travelpanel", "PathLab", "Travel buttons", "PathLab's panel with buttons that take you to the nearest services. Off: PathLab only draws the way when you click a place.", function() return loaded("Pathlab") end)
-panel.of = "Pathlab"
-panel.get = function() return ns.Screen.PanelOpen() end
+-- PathLab is on for everyone until the player unticks it: its buttons go at once, the addon with Done.
+local routes = addon("travelpanel", "Pathlab", "PathLab", "Routes and travel buttons",
+  "Click a place on your map and PathLab draws the way there, on paths you can walk. Its buttons take you to the nearest vendor, trainer, mailbox and more. Off: the whole addon rests.")
+do
+  local set = routes.set
+  routes.set = function(on)
+    local ok = set(on)
+    if ok then Set.Toggle("travelpanel", on) end
+    return ok
+  end
+end
 local overlay = switch("dungeonmap", "Dungeon Maps", "Map on screen inside dungeons",
   "A see-through map that follows you, with the bosses. Off: your map key still opens the full dungeon map.",
   function() return loaded("DungeonNav") and ns.Dungeon.Position() end)
 overlay.of = "DungeonNav"
 overlay.get = function() return ns.Dungeon.Shown() end
 
--- few: ticked in "A few helpers", which is how Legwork starts.
+-- few: ticked in "My guide and helpers", which is how Legwork starts.
 Ch.LIST = {
   { head = "ON MY SCREEN" },
   guide,
   addon("ofa", "OneForAll", "OneForAll", "Dungeon tracker and loot feed", "OneForAll's windows: bosses and quests while you're in a dungeon, what you looted, and more on tooltips. Off: the whole addon rests. Guide me still uses its quest chains."),
   addon("score", "TacoTip", "TacoTip", "Gear score on tooltips", "Point at a player to see gear score, item level and talents."),
   addon("lfg", "LFGForever", "LFG Forever", "Group finder", "Find a dungeon or raid group from the game's own Group Finder window. Off: Find a group puts a line in your chat box instead."),
-  overlay, extras, panel,
+  routes, overlay, extras,
   switch("addonbuttons", "all of them", "Other addons' minimap buttons", "The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip. Off: you open them from Legwork's own window.",
     function() return ns.Screen.HasButtons() end),
   switch("floating", "Legwork", "Kick icon on my screen", "A second kick icon that you can drag anywhere. The one by the minimap stays."),
@@ -89,13 +97,12 @@ Ch.LIST = {
 }
 guide.few = true
 for _, r in ipairs(Ch.LIST) do
-  if r.key == "ofa" or r.key == "score" or r.key == "lfg" then r.few = true end
+  if r.key == "ofa" or r.key == "score" or r.key == "lfg" or r.key == "travelpanel" then r.few = true end
   if r.key == "selljunk" or r.key == "repair" or r.key == "autoquest" then r.chore = true end
 end
 Ch.PRESETS = {
   { id = "guide", label = "Just my guide", want = function(r) return r == guide end },
-  { id = "few",   label = "A few helpers", want = function(r) return r.few == true end },
-  { id = "all",   label = "Everything",    want = function() return true end },
+  { id = "few",   label = "My guide and helpers", want = function(r) return r.few == true end },
 }
 
 -- ---------- ticks ----------
@@ -103,7 +110,7 @@ function Ch.Find(key) for _, r in ipairs(Ch.LIST) do if r.key == key then return
 local function can(r) return not r.can or r.can() and true or false end
 -- Its addon isn't in the AddOns folder. (Polestar has two lines: only the first one says so.)
 local function gone(r) local f = r.folder or r.of; return f ~= nil and r ~= extras and Kit.Missing(f) and f or nil end
--- The travel buttons and the dungeon map, when their addon is switched off or set to Not used: the tick
+-- The dungeon map, when its addon is switched off or set to Not used: the tick
 -- switches the addon on too.
 local function asleep(r)
   if not r.of or r == extras then return nil end
@@ -124,6 +131,7 @@ function Ch.Tick(key, on)
   local missing, off = r and gone(r), r and asleep(r)
   if not (r and (missing or off or r.has() and can(r))) then return false end
   if busy() then print(L .. "not in a fight. Try again after it."); return false end
+  Ch.Answered()
   if missing then
     local ok = Kit.Ask(missing)
     if ok and r.of then Set.Toggle(r.key, true) end -- ticked: it is on when the addon arrives
@@ -148,15 +156,16 @@ function Ch.Preset(id)
   local p
   for _, x in ipairs(Ch.PRESETS) do if x.id == id then p = x end end
   if not p then return false end
+  Ch.Answered()
   -- The switch behind it all: a new addon Legwork comes with starts the way the player likes it.
-  if Set.On("calm") ~= (id ~= "all") then Set.Toggle("calm", id ~= "all") end
+  if not Set.On("calm") then Set.Toggle("calm", true) end
   for _, r in ipairs(Ch.LIST) do
     if r.key and not r.chore and r.has() and can(r) and (r.get() and true or false) ~= p.want(r) then r.set(p.want(r)) end
   end
   UI.Refresh(); Ch.Refresh()
   return true
 end
--- Which of the three the ticks match right now, or nil for the player's own mix.
+-- Which of the two the ticks match right now, or nil for the player's own mix.
 function Ch.Matches()
   for _, p in ipairs(Ch.PRESETS) do
     local same = true
@@ -169,6 +178,7 @@ end
 
 -- Done: closes the list, with one loading screen when an addon was switched on or off.
 function Ch.Done()
+  Ch.Answered()
   if not Ch.Waiting() then Ch.Hide(); return "closed" end
   if busy() or inside() then
     Ch.Hide()
@@ -218,14 +228,14 @@ function Ch.Build()
   frame.sub:SetPoint("TOPLEFT", PAD, -42); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
   frame.sub:SetText("Pick one, or tick your own. The kick icon opens this again.")
   frame.presets = {}
-  local w = (W - 2 * PAD - 12) / 3
+  local w = (W - 2 * PAD - 6) / 2
   for i, p in ipairs(Ch.PRESETS) do
     local b = UI.Button(frame, p.label, function() Ch.Preset(p.id) end, nil, 26)
     b:SetWidth(w); b:SetPoint("TOPLEFT", PAD + (i - 1) * (w + 6), -62)
     b.on = b:CreateTexture(nil, "BORDER"); b.on:SetAllPoints(); b.on:SetColorTexture(1, 0.82, 0.3, 0.22); b.on:Hide()
     frame.presets[p.id] = b
   end
-  frame.more = UI.Button(frame, "My guides", function() Ch.Hide(); ns.Window.Show("home") end, "Your guide, What next?, and every addon as a button.", 24)
+  frame.more = UI.Button(frame, "My guides", function() Ch.Answered(); Ch.Hide(); ns.Window.Show("home") end, "Your guide, What next?, and every addon as a button.", 24)
   frame.more:SetPoint("BOTTOMLEFT", PAD, 12)
   frame.done = UI.Button(frame, "Done", function() Ch.Done() end, nil, 24)
   frame.done:SetPoint("BOTTOMRIGHT", -PAD, 12)
@@ -279,8 +289,6 @@ end
 
 function Ch.Show()
   Ch.Build()
-  LegworkDB.choose = LegworkDB.choose or {}
-  LegworkDB.choose.shown = LegworkDB.choose.shown or time()
   frame:Show()
   Ch.Refresh()
 end
@@ -291,22 +299,57 @@ function Ch.Frame() return frame end
 
 -- The kick icon, wherever it was clicked. The Legwork window and this list are never open together.
 function Ch.Icon(button)
-  if button == "RightButton" then ns.Sync(); return end
-  if ns.Window.IsShown() then ns.Window.Hide() elseif Ch.IsShown() then Ch.Hide() else Ch.Show() end
+  if button == "RightButton" then ns.LoadPlan(); return end
+  if ns.Window.IsShown() then ns.Window.Hide() elseif Ch.IsShown() then Ch.Hide() else Ch.Answered(); Ch.Show() end
 end
 
--- The first start: opens by itself, once for the account, at a quiet moment. Closing it any way counts as
--- an answer: Legwork stays as it started and never asks again.
+-- ---------- the first start ----------
+-- Opens by itself at a quiet moment, until the player has answered it: a click on anything in it, or on the
+-- kick icon. Escape is no answer (it closes every window at once), so the list comes back at the next start,
+-- one time. After that it stays behind the kick icon.
+local function memo()
+  LegworkDB.choose = type(LegworkDB.choose) == "table" and LegworkDB.choose or {}
+  return LegworkDB.choose
+end
+function Ch.Answered()
+  local d = memo()
+  d.shown = d.shown or time()
+end
+Ch.TIMES = 2
+
+-- Polestar, PathLab and OneForAll each open a setup window of their own at a first start. One question at a
+-- time: the list waits until the last of them is closed. PathLab's window has no name, but PathLab saves that
+-- its setup is done when the window closes. (It may also never open, so PathLab is waited for two minutes.)
+local EVERY, TRIES, PATHLAB = 2, 300, 60
+local tries, waiting = 0, false
+function Ch.Others()
+  for _, name in ipairs({ "PolestarWelcome", "OneForAllWelcome" }) do
+    local f = _G[name]
+    if type(f) == "table" and f.IsShown and f:IsShown() then return true end
+  end
+  local o = _G.PathlabOptions
+  return tries < PATHLAB and loaded("Pathlab") and type(o) == "table" and o.enabled ~= false and (tonumber(o.setupForm) or 0) < 1
+end
+local function film() return (InCinematic and InCinematic()) or (IsInCinematicScene and IsInCinematicScene()) or false end
+
 function Ch.First()
   if type(LegworkDB) ~= "table" then return false end
-  local d = LegworkDB.choose or {}
-  LegworkDB.choose = d
-  if d.shown or busy() or inside() or ns.Window.IsShown() then return false end
+  local d = memo()
+  if d.shown or Ch.opened or (d.opened or 0) >= Ch.TIMES or busy() or inside() or ns.Window.IsShown() then return false end
   -- Addons just put in the folder load at the next start: the list is worth more then. (Two starts at most.)
   if ns.NewAddons and ns.NewAddons() and (d.waited or 0) < 2 then
     if not Ch.held then Ch.held = true; d.waited = (d.waited or 0) + 1 end
     return false
   end
+  if film() or Ch.Others() then
+    if not waiting and tries < TRIES then
+      waiting, tries = true, tries + 1
+      C_Timer.After(EVERY, function() waiting = false; pcall(Ch.First) end)
+    end
+    return false
+  end
+  Ch.opened = true -- once per login
+  d.opened = (d.opened or 0) + 1
   Ch.Show()
   return true
 end

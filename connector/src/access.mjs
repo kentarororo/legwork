@@ -82,7 +82,7 @@ export function markGreeted(app, env = process.env) { const s = readState(env); 
 export function appOf(clientName = '') {
   const n = String(clientName);
   if (/claude.?code/i.test(n)) return 'Claude Code';
-  return [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini CLI'], [/cursor/i, 'Cursor'], [/vs ?code|visual studio|copilot/i, 'VS Code'], [/windsurf/i, 'Windsurf'], [/lm.?studio/i, 'LM Studio']].find(([re]) => re.test(n))?.[1] || '';
+  return [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/antigravity/i, 'Antigravity'], [/gemini/i, 'Gemini CLI'], [/cursor/i, 'Cursor'], [/vs ?code|visual studio|copilot/i, 'VS Code'], [/devin|windsurf|cascade/i, 'Devin'], [/lm.?studio/i, 'LM Studio']].find(([re]) => re.test(n))?.[1] || '';
 }
 
 // How the player stops the app from asking before every Legwork step.

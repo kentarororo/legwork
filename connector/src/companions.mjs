@@ -14,14 +14,18 @@
 //   - Half a copy left by an app closed in the middle (older versions could) is moved aside, not deleted.
 //   - The ones Legwork needs first, then the smallest first, so one big download holds up as little as possible.
 //   - A folder only appears in AddOns once it is complete.
+//   - A newer copy (the author's next release, put over Legwork's by an addon manager) is never put back
+//     to an older one.
+//   - What was downloaded is kept until it is in place: a try that fails later doesn't start again from zero.
+//   - Two AI apps never do this work at the same time: the second waits, then finds it done.
 //   - Off with the in-game switch "Install partner addons for me", or LEGWORK_NO_COMPANIONS=1.
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { REPO_RAW, homeDir, unzip } from './selfupdate.mjs';
+import { REPO_RAW, homeDir, unzip, pull } from './selfupdate.mjs';
+import { newer } from './version.mjs';
 
 const MARK = '.legwork-installed';
-const newer = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 
 // The list that came with this build ({} when the build carries none).
 export function loadManifest(dir) {
@@ -75,8 +79,8 @@ async function download(file, { fetchFn, base, waits }) {
     let after = 0;
     for (const [url, headers] of routes) {
       try {
-        const r = await fetchFn(url, { signal: AbortSignal.timeout(300000), headers: { 'User-Agent': 'legwork-companions', ...headers } });
-        if (r.ok) return Buffer.from(await r.arrayBuffer());
+        const r = await pull(url, { fetchFn, headers: { 'User-Agent': 'legwork-companions', ...headers } });
+        if (r.ok) return r.buf;
         after = after || Number(r.headers?.get?.('retry-after')) || 0;
         throw new Error(r.status === 429 ? `GitHub is limiting downloads from this connection right now (HTTP 429 for ${file})` : `HTTP ${r.status} for ${file}`);
       } catch (e) { first = first || e; }
@@ -125,11 +129,41 @@ function place(from, addonsDir, folder, note) {
 //   back: { folder: time } the player asked for by name, in seconds: goes in also when the switch is off
 //   waits: seconds between tries of one download
 //   onEach: called with (key, result) as each one is settled
-export async function installCompanions(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir, skip = [], back = {}, onEach, waits = [3, 10, 30] } = {}) {
+export async function installCompanions(addonsDir, opts = {}) {
+  const env = opts.env || process.env;
+  const free = env.LEGWORK_NO_COMPANIONS || !Object.keys(opts.manifest || {}).length ? null : await holdLock(homeDir(env), opts.lockWait);
+  try { return await installAll(addonsDir, opts); } finally { free?.(); }
+}
+// One at a time on this computer. The holder touches the file while it works, so one left by an app that
+// was closed goes stale within half a minute. When the lock can't be made at all, the work goes on without.
+async function holdLock(home, wait = 600000) {
+  const file = path.join(home, 'companions.lock');
+  try { fs.mkdirSync(home, { recursive: true }); } catch { return null; }
+  for (const until = Date.now() + wait; ;) {
+    try {
+      fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
+      const beat = setInterval(() => { try { const n = new Date(); fs.utimesSync(file, n, n); } catch {} }, 5000); beat.unref?.();
+      return () => { clearInterval(beat); try { fs.rmSync(file, { force: true }); } catch {} };
+    } catch (e) {
+      if (e.code !== 'EEXIST') return null;
+      let age = Infinity; try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { continue; }
+      if (age > 30000 || age < -30000) { try { fs.rmSync(file, { force: true }); } catch { return null; } continue; }
+      if (Date.now() > until) return null;
+      await new Promise(r => setTimeout(r, 500));
+    }
+  }
+}
+async function installAll(addonsDir, { manifest = {}, enabled = true, env = process.env, fetchFn = globalThis.fetch, base = REPO_RAW, localDir, skip = [], back = {}, onEach, waits = [3, 10, 30] } = {}) {
   const out = {};
   const settle = (key, r) => { out[key] = r; try { onEach?.(key, r); } catch {} };
   if (env.LEGWORK_NO_COMPANIONS) { for (const k of Object.keys(manifest)) settle(k, { off: true }); return out; }
   const home = homeDir(env);
+  const cacheDir = path.join(home, 'downloads');
+  // Downloads for a release Legwork no longer carries, or older than two weeks.
+  try {
+    const now = new Set(Object.values(manifest).map(c => c.sha256.slice(0, 12)));
+    for (const f of fs.readdirSync(cacheDir)) if (!now.has(f.slice(0, 12)) || Date.now() - fs.statSync(path.join(cacheDir, f)).mtimeMs > 14 * 864e5) fs.rmSync(path.join(cacheDir, f), { force: true });
+  } catch {}
   const state = readState(home);
   const unused = new Set(skip);
   // Left behind by an app that was closed in the middle.
@@ -143,7 +177,7 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
       if (!asked && !enabled) { settle(key, { off: true, present: have || undefined }); continue; }
       const ours = fs.existsSync(path.join(dest, MARK));
       const bad = have != null && (ours ? broken(addonsDir, c) : have === c.version && filesGone(dest, c.folder, c.toc).length > 0);
-      if (have != null && !bad && !(ours && newer(c.version, have))) { settle(key, { present: have, ours: ours || undefined, required: c.required || undefined }); continue; }
+      if (have != null && (newer(have, c.version) || (!bad && !(ours && newer(c.version, have))))) { settle(key, { present: have, ours: ours || undefined, required: c.required || undefined }); continue; }
       // A folder of that name without this addon's .toc. Another game version's copy (it has some .toc) is the
       // player's: leave it alone. With none at all the game can't load it.
       const there = fs.existsSync(dest);
@@ -152,15 +186,21 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
       const get = async file => {
         const at = localDir && path.join(localDir, path.basename(file));
         if (at && fs.existsSync(at)) return fs.readFileSync(at);
-        return download(file, { fetchFn, base, waits });
+        // Kept until this release is in place, under a name that says which release it belongs to.
+        const kept = path.join(cacheDir, `${c.sha256.slice(0, 12)}-${path.basename(file)}`);
+        try { const b = fs.readFileSync(kept); if (b.length) return b; } catch {}
+        const b = await download(file, { fetchFn, base, waits });
+        try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(`${kept}.tmp-${process.pid}`, b); fs.renameSync(`${kept}.tmp-${process.pid}`, kept); } catch {}
+        return b;
       };
+      const forget = () => { try { for (const f of fs.readdirSync(cacheDir)) if (f.startsWith(c.sha256.slice(0, 12))) fs.rmSync(path.join(cacheDir, f), { force: true }); } catch {} };
       const whole = localDir && path.join(localDir, path.basename(c.file));
       if (c.parts && !(whole && fs.existsSync(whole))) {
         const got = [];
         for (let i = 1; i <= c.parts; i++) got.push(await get(`${c.file}.part${i}`));
         buf = Buffer.concat(got);
       } else buf = await get(c.file);
-      if (crypto.createHash('sha256').update(buf).digest('hex') !== c.sha256) throw new Error(`${c.file} has the wrong checksum`);
+      if (crypto.createHash('sha256').update(buf).digest('hex') !== c.sha256) { forget(); throw new Error(`${c.file} has the wrong checksum`); }
       const tmp = path.join(home, `companion-${key}.tmp-${process.pid}`);
       try {
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -184,6 +224,7 @@ export async function installCompanions(addonsDir, { manifest = {}, enabled = tr
         }
       } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }
       const version = tocVersion(dest, c.folder, c.toc);
+      forget();
       state[key] = { version, at: Math.floor(Date.now() / 1000) };
       writeState(home, state);
       settle(key, { installed: version, name: c.name, from: have || undefined, repaired: bad || (there && have == null) || undefined, restart: true, required: c.required || undefined });

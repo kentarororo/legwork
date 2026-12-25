@@ -117,7 +117,7 @@ test('An AI\'s own plan needs a brief and has to say where it came from', () => 
   r = grade([...six, { text: 'Equip it', done: { t: 'gear', id: 5 }, kind: 'gear' }], { brief, sources: [{ url: 'https://example.com/list', what: 'pre-BiS list' }] });
   assert.deepEqual(r.must, []); assert.deepEqual(r.should, []); assert.equal(r.score, 100);
   r = grade(six, { brief: { kind: 'attunement', character: 'Hunter-Realm', guide: 'Onyxia Attunement' }, sources: [{ what: 'guide' }] });
-  assert.ok(r.should.some(m => /own hand-checked guide for this \("Onyxia Attunement"\)/.test(m)));
+  assert.ok(r.should.some(m => /own ready-made guide for this \("Onyxia Attunement"\)/.test(m)));
   assert.equal(r.score, 95);
 });
 

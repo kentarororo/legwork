@@ -56,7 +56,8 @@ const SIZES = [16, 17, 19];
 export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
   const m = LINE.exec(line);
   if (!m) return null;
-  const t = Date.UTC(m[3] ? +m[3] : year, +m[1] - 1, +m[2], +m[4], +m[5], +m[6]) / 1000 + +(`0.${m[7]}`);
+  // The log is written in the computer's own time, so it is read that way: "5 min ago" is right in every zone.
+  const t = new Date(m[3] ? +m[3] : year, +m[1] - 1, +m[2], +m[4], +m[5], +m[6]).getTime() / 1000 + +(`0.${m[7]}`);
   const f = splitCsv(m[8]);
   const ev = f[0];
   const e = { t, ev };

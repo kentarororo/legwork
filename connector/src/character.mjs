@@ -118,7 +118,7 @@ export function askedBack(gameDir) {
 
 export function loadCharacter(gameDir, who) {
   const r = readLegworkDB(gameDir);
-  if (!r || !r.db.chars) throw new Error('No Legwork snapshot yet. Log in with Legwork enabled and press Sync once (kick icon by the minimap, then My guides).');
+  if (!r || !r.db.chars) throw new Error('No Legwork snapshot yet. Log in with Legwork enabled and press Load my plan once (kick icon by the minimap, then My guides).');
   const chars = r.db.chars;
   let key = null;
   if (who) {

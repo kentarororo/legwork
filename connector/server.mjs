@@ -6,7 +6,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { QuestieDB } from './src/db.mjs';
-import { INSTRUCTIONS } from './src/instructions.mjs';
+import { INSTRUCTIONS, RULES } from './src/instructions.mjs';
+import { ensureSlots, liveSays } from './src/live.mjs';
+import { forget, KINDS as NOTE_KINDS, lately, memoryFile, noteSession, notesFor, remember } from './src/memory.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
@@ -22,12 +24,12 @@ import { review as combatReview } from './src/combat.mjs';
 import { VERSION } from './src/version.mjs';
 import { checkAccess, askText, allowTools, appOf, savedFolder, saveFolder, greeted, markGreeted, NO_SCREEN } from './src/access.mjs';
 import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
-import { Gear, SLOT_NAMES } from './src/gear.mjs';
+import { Gear, SLOT_NAMES, groupOf } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
 import { createGuideWatch } from './src/guidewatch.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
-import { loadOneForAll } from './src/oneforall.mjs';
+import { loadOneForAll, bossListFrom } from './src/oneforall.mjs';
 import { findGuide, guideList, fixTypos, notAGoal, coreWords } from './src/guide.mjs';
 import { KINDS, goalKind, questions, BUILD_RULES, REVIEW_RULES, gradePlan, cleanSources } from './src/harness.mjs';
 
@@ -52,12 +54,17 @@ function ctx() {
   // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
   try { ensureInboxAddon(p); } catch {}
   state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), briefs: new Map(), n: 0, addonsDir: p.addons };
-  state.update = updateCheck(state);
+  // Boss lists of the newer dungeons, from the player's own OneForAll (also when it is set to Not used:
+  // that switches its windows off, and reading a list shows nothing).
+  extras.bossList = name => { try { return bossListFrom(loadOneForAll(p.addons), name); } catch { return null; } };
   return state;
 }
 // Daily check for a newer Legwork; when there is one, the game hears about it through the inbox.
 // Downloads it by itself unless the player switched off "Download updates by itself" (or LEGWORK_SELF_UPDATE=0).
-function updateCheck(s, force = false) {
+// Needs only the game folder, not QuestieDB: a Legwork that can't do its work is the one that needs the update.
+const upd = { fetching: null, result: null, last: Promise.resolve({ current: VERSION, available: false }) };
+function updateCheck(s, force = false) { return (upd.last = checkNow(s, force)); }
+function checkNow(s, force) {
   let enabled = true, auto = process.env.LEGWORK_SELF_UPDATE !== '0';
   try { const set = readLegworkDB(s.game)?.db?.settings || {}; enabled = set.updates !== false; if (set.autoupdate === false) auto = false; } catch {}
   return checkUpdate(s.p, { force, enabled }).then(u => {
@@ -67,13 +74,13 @@ function updateCheck(s, force = false) {
       // Fetch it now; it runs the next time the AI app starts the extension.
       if (!u.off && auto) {
         // In the background: nothing waits for the download.
-        s.selfUpdate = s.selfUpdate || fetchUpdate({ running: VERSION }).then(r => {
-          s.selfResult = r;
-          if (r.error) s.selfUpdate = null; // try again at the next check
+        // One download at a time; the next check fetches again when a still newer one is out.
+        upd.fetching = upd.fetching || fetchUpdate({ running: VERSION }).then(r => {
+          upd.result = r; upd.fetching = null;
           appendLog(s.p, { e: 'self_update', ...r });
           if (r.ready) { inboxMeta.ready = r.ready; try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {} }
         });
-        const r = s.selfResult;
+        const r = upd.result;
         if (r?.ready) return { ...u, self: r, text: `Legwork ${r.ready} is downloaded and switches on the next time this app starts (now ${VERSION}).` };
         if (r?.error) return { ...u, self: r };
       }
@@ -96,7 +103,8 @@ function pricesFor(s, ch) {
   let auc = null; try { auc = loadAuctionator(s.game); } catch {}
   return new Prices(auc, ch);
 }
-// Reports for the in-game Legwork window (Gear, Gold, Dungeon tabs), and items the game should look up.
+// What the game keeps from a tool's answer (the gear list it watches loot for, why Guide me found nothing),
+// and items the game should look up.
 function putReport(s, key, kind, rep, lookup) {
   const { inbox } = readInbox(s.p);
   plansOf(inbox, key);
@@ -116,13 +124,25 @@ const fail = e => ({ isError: true, content: [{ type: 'text', text: String(e?.me
 // A first install: the required addons (QuestieDB above all) are still downloading when the first
 // question arrives. Wait for them instead of answering "Questie isn't installed".
 let installing = null;
+const WAIT = Number(process.env.LEGWORK_FIRST_WAIT) || 20000;
 async function settle() {
   if (state || !installing) return;
-  await Promise.race([installing, new Promise(r => setTimeout(r, 240000).unref?.())]);
+  // Not for long: some AI apps give up on a tool after a minute, and then the player sees an error.
+  await Promise.race([installing, new Promise(r => setTimeout(r, WAIT).unref?.())]);
+}
+// Still downloading: not an error, and nothing the player has to do.
+function kitWait() {
+  const m = loadManifest(HERE), left = Object.entries(m).filter(([k, c]) => c.required && !(companions?.[k]?.installed || companions?.[k]?.present));
+  const mb = Math.round(left.reduce((t, [, c]) => t + (c.bytes || 0), 0) / 1e6);
+  return { gettingReady: true, stillDownloading: left.map(([, c]) => c.name), about: mb ? `${mb} MB to go` : undefined,
+    tellThePlayer: `Legwork is getting its game data (${left.map(([, c]) => c.name).join(', ')}, about ${mb} MB). That happens once. Keep this app open; it's usually done in a few minutes.`,
+    next: 'Tell the player that now, in one line. Then call the same tool again in a minute, or when they next write. Don\'t answer their question from memory meanwhile.' };
 }
 const wrap = fn => async args => {
   try { await settle(); return ok(await fn(args || {})); } catch (e) {
-    const miss = /Couldn't find Questie's Forever database/.test(String(e?.message || e)) ? missingNote(companions) : undefined;
+    const none = /Couldn't find Questie's Forever database/.test(String(e?.message || e));
+    if (none && kitBusy) return ok(kitWait());
+    const miss = none ? missingNote(companions) : undefined;
     return fail(miss ? `${e.message} ${miss}` : e);
   }
 };
@@ -136,7 +156,7 @@ const server = new McpServer({ name: 'legwork', version: VERSION }, {
 // What each tool does to the player's things, so AI apps ask only where it matters. A tool not named
 // here writes Legwork's own files in the game folder (plans, reports) and removes nothing.
 const READS = new Set(['get_character', 'from_here', 'find', 'resolve_goal', 'quests_available', 'item_sources', 'combat_review', 'research_brief', 'list_plans']);
-const hints = name => ({ readOnlyHint: READS.has(name), destructiveHint: name === 'archive_plan', openWorldHint: name === 'update_legwork' });
+const hints = name => ({ readOnlyHint: READS.has(name), destructiveHint: name === 'archive_plan' || name === 'forget', openWorldHint: name === 'update_legwork' });
 
 // Every tool is also kept here, so the connector can run the guide tool itself for Guide me in game.
 const TOOLS = new Map();
@@ -155,6 +175,8 @@ function withAsk(name, r) {
   if (!access.ok) return { ...r, content: [{ type: 'text', text: `TELL THE PLAYER THIS FIRST, before anything else:\n${askText(access, clientApp)}\nWhen they say it's done, call connect_game (with the folder if they gave one).` }, ...(r?.content || [])] };
   r = withKit(r);
   const app = clientApp || 'other';
+  // How to use this answer comes with the answer: apps cut long instructions, not results.
+  if (!r?.isError && RULES[name]) r = { ...r, content: [...(r?.content || []), { type: 'text', text: `How to use this: ${RULES[name]}` }] };
   if (r?.isError || told || greeted(app)) return r;
   told = true; markGreeted(app);
   return { ...r, content: [...(r?.content || []), { type: 'text', text: `First time in ${clientApp || 'this app'}: add this to your reply, once: "${allowTools(clientApp)}"` }] };
@@ -204,36 +226,86 @@ server.registerTool('connect_game', {
     return ok({
       ready: true, gameFolder: access.game, canSave: true,
       addons: loading ? 'Installing the addons Legwork works with (about 250 MB the first time, a few minutes).' : companionNote(companions) || missingNote(companions) || 'in place',
-      tellThePlayer: `Legwork can reach your game. ${allowTools(clientApp)} Then start WoW (restart it if it was open), tick what you want in the list that opens, and press Sync.`,
+      tellThePlayer: `Legwork can reach your game. ${allowTools(clientApp)} Then start WoW (restart it if it was open), tick what you want in the list that opens, and press Load my plan.`,
       needs: NO_SCREEN,
     });
   } catch (e) { return fail(e); }
 });
 
+// ---------- what the character wears and carries, by name ----------
+const listOf = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter(Boolean);
+function nameOf(s, names, id) {
+  const own = names && (names[id] || names[String(id)]);
+  if (typeof own === 'string' && own && own !== 'x') return own;
+  let n = null; try { n = s.db.item(id)?.name; } catch {}
+  return n ? String(n) : null;
+}
+function gearOf(s, ch) {
+  const out = {}, empty = [];
+  const worn = new Map(listOf(ch.raw?.gear).filter(g => g.id).map(g => [Number(g.s), g]));
+  if (!worn.size) return 'not saved yet: load a guide in game or log out once';
+  for (const [slot, label] of Object.entries(SLOT_NAMES)) {
+    const g = worn.get(Number(slot));
+    if (!g) { empty.push(label); continue; }
+    const il = Number(g.il) || pole(s)?.items.get(Number(g.id))?.il;
+    const text = `${nameOf(s, { [g.id]: g.n }, g.id) || `item ${g.id}`}${il ? ` (item level ${il})` : ''}`;
+    out[label] = out[label] ? `${out[label]}; ${text}` : text;
+  }
+  // An empty off hand beside a two-hander is no gap.
+  const main = worn.get(16), two = main && groupOf(pole(s)?.items.get(Number(main.id))?.inv ?? main.loc) === 'twohand';
+  const gaps = empty.filter(l => !(l === 'Off hand' && two));
+  if (gaps.length) out.emptySlots = [...new Set(gaps)].join(', ');
+  return out;
+}
+const talentsOf = ch => listOf(ch.raw?.talents).filter(t => t.name).map(t => `${t.name} ${Number(t.n) || 0}`);
+// The items by name, what matters most first: gear, then named things, grey junk last.
+function carried(s, ch, map, names, max = 60) {
+  const items = [...map].map(([id, n]) => {
+    const p = pole(s)?.items.get(id);
+    const name = nameOf(s, names, id);
+    let db = null; try { db = s.db.item(id); } catch {}
+    const gear = !!p?.inv && p.inv !== 18, quest = db?.class === 12;
+    return { text: `${name || `item ${id}`}${n > 1 ? ` x${n}` : ''}`, rank: (name ? 0 : 50) + (p?.q === 0 ? 20 : 0) + (gear ? 0 : quest ? 2 : 5) - (p?.q || 0) };
+  }).sort((a, b) => a.rank - b.rank || a.text.localeCompare(b.text));
+  return { list: items.slice(0, max).map(i => i.text), more: Math.max(0, items.length - max) };
+}
+
 server.registerTool('get_character', {
   title: 'Get character',
-  description: "The player's character as of their last Sync: level, race/class, zone, quests in log, completed count, professions, money, bags. Defaults to the last character they played.",
-  inputSchema: { character: z.string().optional().describe('Name or Name-Realm; defaults to the last one played') },
-}, wrap(async ({ character }) => {
+  description: "The player's character as last saved: level, XP and rested XP, race/class, zone, worn gear by slot, what's in the bags (by name), talents, quests in log, completed count, professions, reputations, money, and what Legwork remembers about the player. Defaults to the last character they played. detail: \"bags\" or \"bank\" lists every item.",
+  inputSchema: { character: z.string().optional().describe('Name or Name-Realm; defaults to the last one played'), detail: z.enum(['bags', 'bank']).optional().describe('The full list of one of them') },
+}, wrap(async ({ character, detail }) => {
   const { game, db } = ctx();
   const ch = loadCharacter(game, character);
-  const up = await ctx().update;
+  if (detail) {
+    const from = detail === 'bank' ? ch.bank : ch.bags;
+    const all = carried(ctx(), ch, from, detail === 'bank' ? ch.raw?.bankNames : ch.raw?.names, 400);
+    return { character: ch.key, snapshot: ago(detail === 'bank' ? ch.bankTime : ch.time), [detail]: all.list, more: all.more || undefined, note: detail === 'bank' && !ch.bankTime ? 'The bank is not known yet: open it once in game.' : undefined };
+  }
+  const up = await upd.last;
+  const xpMax = Number(ch.raw?.xpMax) || 0, xp = Number(ch.raw?.xp) || 0;
+  const pack = carried(ctx(), ch, ch.bags, ch.raw?.names);
+  noteSession(ch);
+  const known = notesFor(ch.key), days = lately(ch.key);
   return {
     startingPoint: standing(ch),
+    remembered: known.length ? known : undefined, lately: days.length ? days : undefined,
     updateAvailable: up.available ? up.text : undefined,
-    character: ch.key, level: ch.level, race: ch.race, class: ch.classFile, faction: ch.faction,
+    character: ch.key, level: ch.level, xp: xpMax > 0 ? `${xp} of ${xpMax} (${Math.floor(100 * xp / xpMax)}%)${Number(ch.raw?.rested) > 0 ? `, rested for ${ch.raw.rested} more` : ''}` : undefined, race: ch.race, class: ch.classFile, faction: ch.faction,
     zone: [ch.zone, ch.subzone].filter(Boolean).join(' / '), hearth: ch.hearth,
     gold: +(ch.money / 10000).toFixed(2), snapshot: ago(ch.time),
     questsCompleted: ch.completed.size,
     questLog: [...ch.log.values()].map(q => ({ id: q.id, name: q.title, level: q.level || ctx().db.quest(q.id)?.questLevel || undefined, ready: q.complete || undefined })),
     weaponSkills: ch.skills.some(s => WEAPON_SKILL.test(s.name)) ? ch.skills.filter(s => WEAPON_SKILL.test(s.name)).map(s => `${s.name} ${s.rank}/${s.max}`) : undefined,
     professions: ch.skills.filter(s => (s.max >= 75 && !WEAPON_SKILL.test(s.name)) || /smith|tailor|leather|alchem|enchant|engineer|herb|mining|skinning|cooking|fishing|first aid/i.test(s.name)).map(s => `${s.name} ${s.rank}/${s.max}`),
-    bagItems: ch.bags.size, bankKnown: ch.bankTime ? `bank seen ${ago(ch.bankTime)}` : 'bank not seen yet (open it once in game)',
+    talents: talentsOf(ch), talentPointsToSpend: Number(ch.raw?.unspent) > 0 ? Number(ch.raw.unspent) : undefined,
+    gear: gearOf(ctx(), ch),
+    bags: pack.list.length ? pack.list : 'empty, or not saved yet', bagsMore: pack.more ? `${pack.more} more kinds: call get_character with detail "bags"` : undefined,
+    bankKnown: ch.bankTime ? `bank seen ${ago(ch.bankTime)}` : 'bank not seen yet (open it once in game)',
     otherCharacters: ch.others.filter(k => k !== ch.key),
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
     role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
-    gearKnown: Object.keys(ch.raw?.gear || {}).length || 'not yet: press Sync in game once',
     recorded: { mobsLooted: Object.keys(ch.loot).length, professionsOpened: Object.keys(ch.recipes), bossKills: Object.keys(ch.bossKills).length },
     reputations: (ch.reps || []).filter(r => r && r.name && Number(r.value) !== 0).slice(0, 40).map(r => `${r.name}: ${standingName(Number(r.value) || 0)} (${Number(r.value) || 0})`),
     addonInstall: addonNote(),
@@ -331,7 +403,7 @@ function summary(r, ch, draft_id) {
 
 // Where the player stands, worked out by the connector on every call that plans something, so the
 // answer always starts from the player's real place and progress whether or not the AI thought to check.
-const STALE_MIN = 20;
+const STALE_MIN = 180; // three hours: a session's worth of play since the last save
 function standing(ch) {
   const age = ch.time ? Math.round((Date.now() / 1000 - ch.time) / 60) : null;
   const ready = [...ch.log.values()].filter(q => q.complete).map(q => q.title);
@@ -350,14 +422,14 @@ function standing(ch) {
     activePlan: plan,
     snapshot: ago(ch.time),
     staleSnapshot: age == null || age > STALE_MIN
-      ? `This snapshot is ${ago(ch.time)}. Before listing steps, tell the player to press Sync in game (or ask where they are) because the steps start from where the snapshot says they were.`
+      ? `The last save is ${ago(ch.time)}, and the steps start from where they were then. Answer now and say so in a few words; if they have played since, pressing Load my plan in game saves where they are.`
       : undefined,
   };
 }
 
 server.registerTool('from_here', {
   title: 'What to do from where the player is',
-  description: "Start here for any \"what now\", \"where am I at\" or \"step by step from here\" question. One call checks the player's place and progress: level, zone, quests in the log and which are ready to hand in (with a route to hand them in), the active plan and how far along it is, and quests they can pick up now near their level. Answer from this; then use resolve_goal for a specific goal.",
+  description: "Start here for any \"what now\", \"where am I at\" or \"step by step from here\" question. One call checks the player's place and progress: level, zone, quests in the log and which are ready to hand in (with a route to hand them in), the active plan and how far along it is, and quests they can pick up now near their level. Also what the player told an AI before about how they play, and what they did the last days. Answer from this; for a specific goal, call guide.",
   inputSchema: { character: z.string().optional() },
 }, wrap(({ character }) => {
   const s = ctx();
@@ -369,12 +441,14 @@ server.registerTool('from_here', {
   const log = [...ch.log.values()].map(q => `${q.title} (level ${q.level || '?'})${q.complete ? ': ready to hand in' : ''}`);
   const draft = t.steps.length ? keepDraft(t, ch, { goal: 'hand in my finished quests', kind: 'turn_ins' }) : undefined;
   appendLog(s.p, { e: 'from_here', ready: t.quests.length, log: ch.log.size });
+  noteSession(ch);
+  const known = notesFor(ch.key), days = lately(ch.key);
   return {
     startingPoint: standing(ch),
+    remembered: known.length ? known : undefined, lately: days.length ? days : undefined,
     questLog: log,
     handIns: t.quests.length ? { quests: t.quests, firstSteps: t.steps.slice(0, 6).map(x => x.text), draft_id: draft } : undefined,
     canPickUpNow: near.map(q => `${q.name} (level ${q.level}), from ${q.giver || "?"}${q.at ? ` ${q.at}` : ""}`),
-    next: 'Lead with startingPoint.openWith. If staleSnapshot is set, say it first. For a goal, call resolve_goal; to save the hand-in route, save_plan with handIns.draft_id.',
   };
 }));
 
@@ -392,6 +466,31 @@ server.registerTool('resolve_goal', {
   const r = resolve(goal, kind, ch);
   appendLog(ctx().p, { e: 'resolve', goal: String(goal).slice(0, 120), kind, steps: r.steps.length, gaps: (r.dataGaps || []).slice(0, 10), travel: r.steps.filter(x => x.kind === 'travel').length });
   return summary(r, ch, keepDraft(r, ch, { goal, kind }));
+}));
+
+server.registerTool('remember', {
+  title: 'Remember something about how the player plays',
+  description: 'Keeps one lasting thing the player told you about how they play, for every later chat and every AI app: a goal ("wants Rhok\'delar"), how long they play ("about an hour on weekday evenings"), what they like or avoid ("no dungeons with strangers"). It is one short line in a plain text file on their computer. Call it when they say such a thing, not for what the game already saves (level, gear, quests) and never for anything private.',
+  inputSchema: {
+    text: z.string().max(400).describe('One short line, in plain words'),
+    kind: z.enum(NOTE_KINDS).optional().describe('goal, time (how long and when they play), likes, dislikes, or note'),
+    character: z.string().optional().describe('Name or Name-Realm when it is about one character; leave out when it is about the player'),
+    replaces: z.string().optional().describe('The old line this one replaces, when something changed'),
+  },
+}, wrap(({ text, kind, character, replaces }) => {
+  const who = character ? loadCharacter(ctx().game, character).key : undefined;
+  const n = remember({ text, kind, character: who, replaces });
+  return { remembered: `${n.kind}: ${n.text}`, for: n.who, file: memoryFile() };
+}));
+
+server.registerTool('forget', {
+  title: 'Forget something about the player',
+  description: 'Removes a line from what Legwork remembers about how the player plays, when they ask or when it is no longer true. "everything" clears it, only when they ask for exactly that.',
+  inputSchema: { text: z.string().describe('The line, or a few words from it; "everything" for all of it') },
+}, wrap(({ text }) => {
+  const r = forget(text);
+  if (r.which) return { forgot: [], whichOne: r.which.map(n => n.text), next: 'More than one line fits. Ask which, and call forget with its full text.' };
+  return r.forgot.length ? { forgot: r.forgot.map(n => n.text) } : { forgot: [], note: `Nothing like that is remembered. Everything Legwork remembers is in ${memoryFile()}.` };
 }));
 
 server.registerTool('quests_available', {
@@ -452,14 +551,14 @@ server.registerTool('gear_upgrades', {
     alreadyYours: r.alreadyYours, alreadyYoursNote: r.alreadyYours ? 'Better by these weights and already in their bags or bank: tell the player about these first. The weights are rough, so say "try it on", not "this is better".' : undefined,
     upgrades: r.upgrades.map(({ src, ...u }) => u),
     statsFrom: pole(s) ? `the game's item cache and Polestar (${pole(s).size} items)` : "the game's item cache (Polestar not installed)",
-    waitingForStats: r.waitingForStats ? `${r.waitingForStats} possible items have no stats yet: they were sent to the game to look up. After the next Sync, ask again for a fuller list.` : undefined,
-    draft_id: draft, shownInGame: 'Gear tab of the Legwork window after the next Sync.',
+    waitingForStats: r.waitingForStats ? `${r.waitingForStats} possible items have no stats yet: they were sent to the game to look up. After the next loading screen, ask again for a fuller list.` : undefined,
+    draft_id: draft, lootNote: 'When one of these drops or comes up for a roll, the game says so in one chat line.',
   };
 }));
 
 server.registerTool('gold_plan', {
   title: 'Gold, farming and professions',
-  description: "Ways to make gold from the character's real state and the player's own Auctionator prices: what in the bags to sell at the auction house, the best gathering nodes for their skill (with the zone and pace), the mobs they've looted that pay best per kill, and profitable crafts plus the cheapest skill-ups from recipes they've opened. Says how fresh the prices are. Also shows in the in-game Legwork window (Gold tab). Returns a draft_id for a gathering route when there is one.",
+  description: "Ways to make gold from the character's real state and the player's own Auctionator prices: what in the bags to sell at the auction house, the best gathering nodes for their skill (with the zone and pace), the mobs they've looted that pay best per kill, and profitable crafts plus the cheapest skill-ups from recipes they've opened. Says how fresh the prices are. Returns a draft_id for a gathering route when there is one.",
   inputSchema: { focus: z.enum(['all', 'sell', 'gather', 'farm', 'craft']).optional(), character: z.string().optional() },
 }, wrap(({ focus = 'all', character }) => {
   const s = ctx();
@@ -472,7 +571,7 @@ server.registerTool('gold_plan', {
       { a: 'First', b: 'Install Auctionator', c: 'It records auction house prices. Legwork reads them to price your bags, nodes and crafts.' },
       { a: 'Then', b: 'Full Scan', c: 'Open the auction house, press Full Scan in Auctionator, wait for it to finish, then press Gold again.' },
     ] });
-    return { character: ch.key, prices: fresh.text, sell: [], gather: [], shownInGame: 'Gold tab says to install Auctionator and Full Scan.', next: 'Install Auctionator, open the auction house and press Full Scan, then Sync and ask again.' };
+    return { character: ch.key, prices: fresh.text, sell: [], gather: [], next: 'Install Auctionator, open the auction house and press Full Scan, then press Load my plan and ask again.' };
   }
   const gold = new Gold(s.planner, pr);
   const want = k => focus === 'all' || focus === k;
@@ -501,17 +600,17 @@ server.registerTool('gold_plan', {
   }
   appendLog(s.p, { e: 'gold', focus, priceAge: fresh.ageDays });
   return {
-    character: `${ch.key}, level ${ch.level}`, prices: fresh.text, pricesStale: fresh.stale ? 'Prices are more than 3 days old: open the auction house, Full Scan in Auctionator, then Sync.' : undefined,
+    character: `${ch.key}, level ${ch.level}`, prices: fresh.text, pricesStale: fresh.stale ? 'Prices are more than 3 days old: open the auction house, Full Scan in Auctionator, then press Load my plan.' : undefined,
     sell, gather: gather?.map(({ center, zoneId, itemId, ...g }) => g), farm,
-    farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork records what each mob drops as you loot. Farm a little, Sync, and ask again.' : undefined,
-    craft, craftNote: craft && !Object.keys(ch.recipes).length ? 'Open each profession window once in game, then Sync, so Legwork knows your recipes.' : undefined,
-    draft_id: draft, shownInGame: 'Gold tab of the Legwork window after the next Sync.',
+    farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork records what each mob drops as you loot. Farm a little, press Load my plan, and ask again.' : undefined,
+    craft, craftNote: craft && !Object.keys(ch.recipes).length ? 'Open each profession window once in game, then press Load my plan, so Legwork knows your recipes.' : undefined,
+    draft_id: draft,
   };
 }));
 
 server.registerTool('dungeon_brief', {
   title: 'Dungeon brief and route',
-  description: "Everything for a dungeon run from this character's state: level fit, the quests to pick up first (and their chains), the route inside as boss order with the quest objectives slotted in before the boss that needs them, the drops from each boss that are upgrades for this character, hand-ins after, and tips. Inside a dungeon each boss ticks off when it dies. Also shows in the in-game Legwork window (Dungeon tab). Returns a draft_id to save it as a plan.",
+  description: "Everything for a dungeon run from this character's state: level fit, the quests to pick up first (and their chains), the route inside as boss order with the quest objectives slotted in before the boss that needs them, the drops from each boss that are upgrades for this character, hand-ins after, and tips. Inside a dungeon each boss ticks off when it dies. Returns a draft_id to save it as a plan.",
   inputSchema: { dungeon: z.string().describe('A dungeon, with its wing or side when the group runs only that part: "Stratholme undead", "SM library", "Dire Maul north"'), character: z.string().optional() },
 }, wrap(({ dungeon, character }) => {
   const s = ctx();
@@ -527,7 +626,7 @@ server.registerTool('dungeon_brief', {
   for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : ({ ready: 'ready to hand in', in_log: 'in your log', todo: 'pick up first' }[q.status] || '') });
   putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
   appendLog(s.p, { e: 'dungeon', d: r.dungeon, steps: r.steps.length, bosses: (r.bossOrder || []).length });
-  return { ...summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' })), shownInGame: 'Dungeon tab of the Legwork window after the next Sync.' };
+  return summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' }));
 }));
 
 server.registerTool('combat_review', {
@@ -630,9 +729,17 @@ function storePlan(s, charKey, plan) {
   const r = readInbox(s.p);
   const inbox = r.inbox;
   const mine = plansOf(inbox, charKey).filter(p => p.id !== plan.id);
-  inbox.plans[charKey] = [plan, ...mine].slice(0, 8);
+  // Room for eight. The oldest goes, never the one being played, and never without saying so.
+  const active = readLegworkDB(s.game)?.db?.active?.[charKey];
+  const out = [];
+  while (mine.length > 7) {
+    let i = mine.length - 1; while (i > 0 && mine[i].id === active) i--;
+    out.push(...mine.splice(i, 1));
+  }
+  inbox.plans[charKey] = [plan, ...mine];
   const w = writeInbox(s.p, inbox);
-  return { restoredNote: inboxNote(r), created: w.created, fit: fit.out, setup: fit.setup };
+  const full = out.length ? `Legwork keeps eight plans per character, so ${out.map(p => `"${p.goal}"`).join(' and ')} made room for this one. Tell the player.` : '';
+  return { restoredNote: [inboxNote(r), full].filter(Boolean).join(' ') || undefined, created: w.created, fit: fit.out, setup: fit.setup };
 }
 const StepSchema = z.object({
   id: z.string().optional(), text: z.string(), why: z.string().optional(), leg: z.string().optional(), group: z.boolean().optional(),
@@ -863,7 +970,7 @@ server.registerTool('research_brief', {
   const knows = {};
   // Legwork's own guide for it, if it has one: then there is little to research.
   let g = null; try { g = findGuide(goal, { ofa: oneForAll(s), db: s.db, planner: s.planner, ch }); } catch {}
-  if (g) knows.guide = `"${g.title}" from ${g.source} (${g.items.length} quests, hand-checked). Call guide with this goal: it is saved as it stands. Research only what the player wants on top of it.`;
+  if (g) knows.guide = `"${g.title}" from ${g.source} (${g.items.length} quests, ready-made). Call guide with this goal: it is saved as it stands. Research only what the player wants on top of it.`;
   // Quests and items the goal's words match, with where this character stands on each.
   const seen = new Set(); const quests = [];
   for (const term of [goal, coreWords(goal)]) {
@@ -880,6 +987,14 @@ server.registerTool('research_brief', {
   const items = s.db.search('Item', coreWords(goal) || goal, 6);
   if (items.length) knows.items = items;
   if (dungeons.length) knows.dungeons = dungeons;
+  // A zone named in the goal ("38 to 45 in Riverglades"): what this character can pick up there now.
+  const said = ` ${goal.toLowerCase().replace(/[^a-z' ]+/g, ' ')} `;
+  const zone = [...s.zones.names.values()].filter(n => n.length > 4 && said.includes(` ${n.toLowerCase().replace(/^the /, '')} `)).sort((a, b) => b.length - a.length)[0];
+  if (zone && !dungeons.length) {
+    const lv = (goal.match(/\b\d{1,2}\b/g) || []).map(Number).filter(n => n > 0 && n <= 60);
+    const there = s.planner.available(ch, { zone, minLevel: lv.length ? Math.min(...lv, ch.level) - 3 : undefined, maxLevel: lv.length > 1 ? Math.max(...lv) : undefined, limit: 15 });
+    if (there.length) knows.zone = { name: zone, canPickUpNow: there, note: 'More open up as these are handed in. quests_available with this zone gives the list again later.' };
+  }
   if (k === 'gear') {
     try {
       const r = gearFor(s, ch).upgrades(ch, { limit: 8 });
@@ -891,7 +1006,7 @@ server.registerTool('research_brief', {
     const words = goal.toLowerCase().split(/[^a-z']+/).filter(w => w.length > 3);
     const reps = (ch.reps || []).filter(r => r.name && words.some(w => String(r.name).toLowerCase().includes(w)));
     knows.reputations = (reps.length ? reps : (ch.reps || []).slice(0, 12)).map(r => `${r.name}: ${standingName(r.value)} (${r.value})`);
-    if (!(ch.reps || []).length) knows.reputations = ['The snapshot has no reputations yet: ask the player to press Sync.'];
+    if (!(ch.reps || []).length) knows.reputations = ['The snapshot has no reputations yet: ask the player to press Load my plan.'];
   }
   if (k === 'profession') knows.professions = (ch.skills || []).filter(x => !WEAPON_SKILL.test(x.name || '')).map(x => `${x.name}: ${x.rank || 0}${x.max ? ` of ${x.max}` : ''}`).slice(0, 14);
   const id = `brief-${slug(goal).slice(0, 24)}-${++s.n}`;
@@ -949,7 +1064,7 @@ function withEvidence(planSrc, rv, accept) {
 
 server.registerTool('save_plan', {
   title: 'Save plan to the game',
-  description: 'Saves a plan so it plays in game on the next Sync: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name. Steps you wrote are reviewed against the game\'s data first: a plan with a mustFix problem is not saved and comes back with the fix for each (see review in the result). For a plan of your own with six or more steps, call research_brief first and pass its brief_id and your sources.',
+  description: 'Saves a plan so it plays in game when the player presses Load my plan: Polestar shows it as a guide (steps, arrow, map pins) and ticks the steps as quests complete. Pass draft_id from resolve_goal, optionally with steps to replace the draft\'s steps (after reordering or trimming) and a shorter goal name. Steps you wrote are reviewed against the game\'s data first: a plan with a mustFix problem is not saved and comes back with the fix for each (see review in the result). For a plan of your own with six or more steps, call research_brief first and pass its brief_id and your sources.',
   inputSchema: {
     draft_id: z.string().optional(), goal: z.string().optional().describe('Short title shown on the bar, e.g. "Onyxia attunement"'),
     steps: z.array(StepSchema).optional(), character: z.string().optional(),
@@ -987,7 +1102,7 @@ server.registerTool('save_plan', {
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
     warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list), review: rv.out, fit: r.fit,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Sync in the Legwork window (or right-click the kick icon); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
+    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Load my plan in the Legwork window (or right-click the kick icon); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
   };
 }));
 
@@ -1100,12 +1215,12 @@ server.registerTool('plan_from_quests', {
     firstSteps: list.slice(0, 6).map(x => x.text), skipped: skipped.length ? skipped : undefined, warnings: check.warnings,
     needsClick: needsClick(list), review: rv.out, fit: r.fit,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: 'Press Sync in game to load it.',
+    next: 'Press Load my plan in game to load it.',
   };
 }));
 
 // ---------- guide: the one way in ----------
-// OneForAll's hand-checked guides first (read from the player's own install), then Questie's quest chains.
+// OneForAll's ready-made guides first (read from the player's own install), then Questie's quest chains.
 // Saved straight away (it plays in Polestar after the next Sync): no draft, no planning questions.
 // Read every time: loadOneForAll keeps its own cache keyed to the .toc's date, so installing or
 // updating OneForAll while the app runs is picked up (0.14.0 remembered "not installed" forever).
@@ -1163,7 +1278,7 @@ function runGuide0(goal, ch, sw) {
   if (TURN_INS.test(goal) && goal.length < 60) {
     // The dashboard's "Hand in" button: every finished quest in the log, in the quickest order.
     const r = s.planner.turnIns(ch);
-    if (!r.steps.length) return { found: true, source: `Questie ${s.db.version}`, done: 'No finished quests in your log as of your last Sync.' };
+    if (!r.steps.length) return { found: true, source: `Questie ${s.db.version}`, done: 'No finished quests in your log as of your last save.' };
     const saved = saveGuide(s, ch, { title: 'Hand in finished quests', steps: r.steps, sw, src: { goal: 'hand in my finished quests', kind: 'turn_ins', via: 'questie' } });
     if (!saved) return null;
     return { found: true, source: `Questie ${s.db.version}`, saved: saved.plan.goal, fit: saved.r.fit, character: ch.key, steps: saved.list.length,
@@ -1205,7 +1320,7 @@ function runGuide0(goal, ch, sw) {
 
 server.registerTool('guide', {
   title: 'Guide me to a goal',
-  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s hand-checked guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step as a guide that plays in Polestar after the next Sync: every quest step gets its NPC or mob, its place and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find). Needs OneForAll - Forever installed (required, like Questie and Polestar): when the result has missing, tell the player to install it and stop.',
+  description: 'The first tool for any "how do I get / do X" (an attunement, a dungeon key, a class quest like Summon Warhorse, a quest chain, a reward item, a quest by name). Looks in OneForAll\'s ready-made guides first (read from the player\'s own install), then Questie\'s quest data, and saves the step-by-step as a guide that plays in Polestar when the player presses Load my plan: every quest step gets its NPC or mob, its place and a check that ticks it. Returns found false when neither has it: then search the web for the steps, and build the plan with plan_from_quests (quest ids from find). Needs OneForAll - Forever installed (required, like Questie and Polestar): when the result has missing, tell the player to install it and stop.',
   inputSchema: {
     goal: z.string().describe('What the player wants, in their words, e.g. "Onyxia attunement", "Scholomance key", "Summon Warhorse", "Rhok\'delar"'),
     character: z.string().optional(),
@@ -1226,7 +1341,7 @@ server.registerTool('guide', {
     next: 'Call research_brief with this goal (kind levelling) first. If the player wants to follow a RestedXP (or other) guide: get its steps for their level range, then build the plan with plan_from_quests in the guide\'s order, with brief_id and sources.',
   };
   const r = runGuide(goal, ch, sw);
-  if (r) return { startingPoint: standing(ch), ...r, next: 'Press Sync in game to load it.' };
+  if (r) return { startingPoint: standing(ch), ...r, next: 'Press Load my plan in game to load it.' };
   const ofa = oneForAll(s);
   return {
     found: false, startingPoint: standing(ch),
@@ -1265,13 +1380,13 @@ server.registerTool('replan', {
     fit: w.fit,
     handInsAdded: r.handInsAdded, alsoReady: r.alsoReady, lockedUntil: r.quests?.filter(q => q.lockedUntil).map(q => `${q.name} at ${q.lockedUntil}`),
     note: [old.src.edited ? 'The first version had hand edits; this one is straight from the data.' : null, w.restoredNote].filter(Boolean).join(' ') || undefined,
-    next: 'Press Sync in game to load it.',
+    next: 'Press Load my plan in game to load it.',
   };
 }));
 
 server.registerTool('list_plans', {
   title: 'List saved plans',
-  description: 'Plans saved for each character, with step counts and how far along they are as of the last Sync.',
+  description: 'Plans saved for each character, with step counts and how far along they are as of the last save.',
   inputSchema: {},
 }, wrap(() => {
   const s = ctx(); const { inbox, restored } = readInbox(s.p);
@@ -1289,7 +1404,7 @@ server.registerTool('list_plans', {
 
 server.registerTool('archive_plan', {
   title: 'Remove a plan',
-  description: 'Removes a saved plan from the game (takes effect on the next Sync).',
+  description: 'Removes a saved plan from the game (takes effect when the player presses Load my plan).',
   inputSchema: { plan_id: z.string(), character: z.string().optional() },
 }, wrap(({ plan_id, character }) => {
   const s = ctx(); const { inbox } = readInbox(s.p);
@@ -1302,7 +1417,7 @@ server.registerTool('archive_plan', {
   }
   if (!removed) throw new Error(`No plan "${plan_id}".`);
   writeInbox(s.p, inbox);
-  return `Removed ${plan_id}. Sync in game to update.`;
+  return `Removed ${plan_id}. It leaves the game with the next Load my plan.`;
 }));
 
 server.registerTool('feedback_report', {
@@ -1388,12 +1503,12 @@ const KIT_DOES = {
   DungeonNav: 'maps inside dungeons, with bosses and loot: the map key opens the map, Shift+M its see-through overlay',
   TacoTip: 'gear score and item level in tooltips when you point at a player; Legwork starts it with the rest of its extras off',
   LFGForever: 'finds groups; the Find a group button on a dungeon step opens it',
-  OneForAll: 'hand-checked chains for attunements, keys and class quests (Guide me builds from them), and its own in-game windows, such as the Dungeon tracker that opens inside a dungeon with the bosses and the dungeon\'s quests',
+  OneForAll: 'ready-made chains for attunements, keys and class quests (Guide me builds from them), and its own in-game windows, such as the Dungeon tracker that opens inside a dungeon with the bosses and the dungeon\'s quests',
   QuestieDB: 'quest, NPC and drop data for every plan (data only; it shows nothing in game)',
 };
 server.registerTool('settings', {
   title: 'See or change Legwork\'s setup',
-  description: 'How Legwork is set up for this player, and the way to change it when they ask ("stop selling my greys", "I don\'t want Polestar", "hide the minimap button", "too much on my screen", "repair for me", "I tank"). With no arguments: every switch with its state, the addons Legwork comes with and whether each is used, and who does each job in game right now (guide steps, arrow, route, dungeon maps, groups, flight times, selling, repairs). Pass set, use or role to change things. A change takes effect the next time the player presses Sync, and the game says what changed. Change only what the player asked for, and tell them what you changed.',
+  description: 'How Legwork is set up for this player, and the way to change it when they ask ("stop selling my greys", "I don\'t want Polestar", "hide the minimap button", "too much on my screen", "repair for me", "I tank"). With no arguments: every switch with its state, the addons Legwork comes with and whether each is used, and who does each job in game right now (guide steps, arrow, route, dungeon maps, groups, flight times, selling, repairs). Pass set, use or role to change things. A change takes effect the next time the player presses Load my plan, and the game says what changed. Change only what the player asked for, and tell them what you changed.',
   inputSchema: {
     character: z.string().optional(),
     set: z.record(z.boolean()).optional().describe('Switches to turn on (true) or off (false), by key: { "selljunk": true, "minimap": false }. Keys come from this tool\'s own list.'),
@@ -1457,9 +1572,9 @@ server.registerTool('settings', {
   const arr = v => (Array.isArray(v) ? v : Object.values(v || {}));
   return {
     changed: changed?.length ? changed : undefined,
-    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Sync in the Legwork window (or right-click the kick icon); the game then says what changed. They can change it back by clicking the kick icon by the minimap.' : undefined,
-    waitingForSync: !changed && want ? 'Earlier changes are saved and take effect at the player\'s next Sync.' : undefined,
-    whoDoesWhat: setup ? arr(setup.who).map(w => `${w.job}: ${w.who}${w.note ? ` (${w.note})` : ''}`) : 'Not known yet: the player needs Legwork 0.24.0 in game and one Sync.',
+    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Load my plan in the Legwork window (or right-click the kick icon); the game then says what changed. They can change it back by clicking the kick icon by the minimap.' : undefined,
+    waiting: !changed && want ? 'Earlier changes are saved and take effect at the player\'s next loading screen.' : undefined,
+    whoDoesWhat: setup ? arr(setup.who).map(w => `${w.job}: ${w.who}${w.note ? ` (${w.note})` : ''}`) : 'Not known yet: the player needs Legwork 0.24.0 in game and one press of Load my plan.',
     asOf: setup && ch ? ago(ch.time) : undefined,
     doneTwice: setup && arr(setup.twice).length ? arr(setup.twice) : undefined,
     addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), whyNot: fs.existsSync(path.join(s.addonsDir, c.folder)) ? undefined : whyMissing(c.folder, c.page), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
@@ -1471,12 +1586,27 @@ server.registerTool('settings', {
   };
 }));
 
+// The trial of plans without a loading screen: a message goes into the five small addons, and the button in
+// game says how long it took to arrive.
+function liveTest(s) {
+  const made = ensureSlots(s.addonsDir);
+  const { inbox } = readInbox(s.p);
+  inbox.test = { t: Math.floor(Date.now() / 1000) };
+  writeInbox(s.p, inbox);
+  appendLog(s.p, { e: 'live_test', made: made || undefined });
+  return {
+    sent: true, needsRestart: made || undefined, soFar: liveSays(readLegworkDB(s.game)?.db),
+    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs five small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the kick icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
+  };
+}
+
 server.registerTool('doctor', {
   title: 'Check the setup',
-  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails.',
-  inputSchema: {},
-}, wrap(async () => {
+  description: 'Checks the WoW folder, Questie data, both Legwork addon folders, versions, the plan backup and the latest character snapshots. Repairs what it safely can (restores lost plans, recreates the inbox folder). Use when anything fails. test: "live" sends a test message to try showing plans without a loading screen.',
+  inputSchema: { test: z.enum(['live']).optional().describe('"live": the player asked to test live delivery') },
+}, wrap(async ({ test } = {}) => {
   const a = recheck();
+  if (test === 'live') return liveTest(ctx());
   const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)',
     folderAccess: a.ok ? `ok: can read and save in ${a.game}` : `PROBLEM (${a.why}${a.code ? ` ${a.code}` : ''}${a.where ? ` at ${a.where}` : ''}, running as ${a.program})`,
     toolPermission: allowTools(clientApp) };
@@ -1492,6 +1622,7 @@ server.registerTool('doctor', {
     r.legworkAddon = toc ? `installed, version ${toc}` : 'MISSING: copy the Legwork folder into Interface/AddOns';
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
+    r.plansWithoutLoadingScreen = ensureSlots(s.addonsDir) ? 'just set up: works after the game restarts once' : liveSays(readLegworkDB(s.game)?.db);
     r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
     // The guide sources, each found / loaded / failed.
     const ofa = oneForAll(s);
@@ -1512,16 +1643,16 @@ server.registerTool('doctor', {
       r.prices = f.ok ? f.text + (f.stale ? ' OLD: do a full Auctionator scan.' : '') : f.text;
     } catch {}
     const pl = pole(s);
-    r.itemStats = pl ? `Polestar item data: ${pl.size} items` : 'from the game only (items are looked up after each Sync)';
+    r.itemStats = pl ? `Polestar item data: ${pl.size} items` : 'from the game only (items are looked up after each loading screen)';
     const lw = readLegworkDB(s.game);
-    r.snapshots = lw ? Object.fromEntries(Object.entries(lw.db.chars || {}).map(([k, c]) => [k, `level ${c.level}, ${ago(c.time)}, addon ${c.addonVersion || 'before 0.3.0'}`])) : 'none yet: log in and press Sync once';
+    r.snapshots = lw ? Object.fromEntries(Object.entries(lw.db.chars || {}).map(([k, c]) => [k, `level ${c.level}, ${ago(c.time)}, addon ${c.addonVersion || 'before 0.3.0'}`])) : 'none yet: log in and press Load my plan once';
     // Only the character played last says which addon runs now: an alt keeps the version it was last played with (#5).
     const played = lw ? (lw.db.chars || {})[lw.db.lastChar] || Object.values(lw.db.chars || {}).sort((a, b) => (b.time || 0) - (a.time || 0))[0] : null;
     const synced = played?.addonVersion ? [played.addonVersion] : [];
-    const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last sync came from addon ${v}`))].filter(Boolean);
+    const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last save came from addon ${v}`))].filter(Boolean);
     const up = await updateCheck(s);
     r.updates = up.off ? 'update check switched off' : up.error ? up.error : up.text || 'not checked yet';
-    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. Install the matching Legwork-addon.zip (replace the Legwork folder) and restart the game.` : `all ${VERSION}`;
+    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. The player quits and starts this app, then the game: Legwork puts the matching addon in by itself.` : `all ${VERSION}`;
     const ib = readInbox(s.p);
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));
@@ -1555,7 +1686,7 @@ server.registerPrompt('what_next', {
 server.registerPrompt('check', {
   title: 'Answer what I asked in game',
   description: 'Answer what I asked in the Legwork window in game.',
-}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I asked for a guide in the Legwork window in game. Call get_character and deal with everything under askedInGame (each names the tool to call), then tell me to press Sync.' } }] }));
+}, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'I asked for a guide in the Legwork window in game. Call get_character and deal with everything under askedInGame (each names the tool to call), then tell me to press Load my plan.' } }] }));
 
 server.registerPrompt('rotation', {
   title: 'Review my rotation',
@@ -1585,7 +1716,7 @@ server.registerPrompt('dungeon', {
 }, ({ dungeon }) => ({ messages: [{ role: 'user', content: { type: 'text', text: `Brief me on ${dungeon}: call dungeon_brief, tell me the level fit, which quests to grab first, the boss order and which drops are upgrades for me, then save it as a Legwork plan.` } }] }));
 
 // The AI app's name goes into the inbox, so the game can name it ("ask Claude instead").
-const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/windsurf/i, 'Windsurf'], [/lm ?studio/i, 'LM Studio']];
+const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/antigravity/i, 'Antigravity'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/devin|windsurf|cascade/i, 'Devin'], [/lm ?studio/i, 'LM Studio']];
 let watcher = null;
 server.server.oninitialized = () => {
   try { markGood(VERSION); } catch {}
@@ -1621,11 +1752,9 @@ function startGuideWatch() {
     lockFile: path.join(path.dirname(s.p.mirror), 'Legwork-guide.lock'),
     log: o => appendLog(s.p, o),
   });
-  const tick = force => watcher.check(force).catch(() => {});
+  const tick = force => watcher.check(force).then(r => { if (!r?.unchanged && !r?.busy) noteSession(loadCharacter(s.game)); }).catch(() => {});
   tick(true); // asks made while the app was closed
   setInterval(() => tick(false), 3000).unref?.();
-  // The AI app can stay open for days: look for updates again (the check itself runs once a day).
-  setInterval(() => { try { s.update = updateCheck(s); } catch {} }, 6 * 3600 * 1000).unref?.();
 }
 
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
@@ -1702,6 +1831,7 @@ function bringIn() {
     if (game) {
       const p = s ? s.p : paths(game);
       ensureInboxAddon(p);
+      try { ensureSlots(p.addons); } catch {}
       readInbox(p); // restores lost plans from the backup
       const a = installAddon(p, path.join(HERE, 'addon'));
       if (s) s.addon = a;
@@ -1711,6 +1841,9 @@ function bringIn() {
         appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
       }
       startKit(game, p);
+      updateCheck({ game, p });
+      // The AI app can stay open for days: look again (the check itself runs once a day).
+      setInterval(() => { try { updateCheck({ game, p }); } catch {} }, 6 * 3600 * 1000).unref?.();
     }
   } catch { broughtIn = false; } // tried again at the next look (recheck)
 }

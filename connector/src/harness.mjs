@@ -36,7 +36,7 @@ const BY_KIND = {
     { ask: 'Which dungeons give more than one item?', with: 'dungeon_brief for each (it lists this character\'s upgrades by boss).', because: 'One run that covers three slots beats three runs.' },
   ],
   attunement: [
-    { ask: 'Every quest of the chain in order, in this character\'s faction\'s version?', with: 'guide first (OneForAll\'s hand-checked chains), else resolve_goal on the last quest or the key item.', because: 'Horde and Alliance versions share names and differ in every step.' },
+    { ask: 'Every quest of the chain in order, in this character\'s faction\'s version?', with: 'guide first (OneForAll\'s ready-made chains), else resolve_goal on the last quest or the key item.', because: 'Horde and Alliance versions share names and differ in every step.' },
     { ask: 'What must the player carry, buy or have killed before starting?', with: 'resolve_goal (items needed), item_sources for each.', because: 'A chain that stops for a missing item in the wrong zone costs an hour.' },
   ],
   reputation: [
@@ -157,7 +157,7 @@ export function gradePlan({ list, ch, planner, brief, sources = [], grounded = f
       const named = sources.filter(x => x && (x.url || x.what));
       if (!named.length) must.push('Nothing says where these steps came from. Pass sources: [{ url, what }] for each page you used, or { what: "Legwork tools: resolve_goal on each quest" } when the order came from the tools alone.');
       else if (['gear', 'profession', 'levelling'].includes(brief.kind) && !named.some(x => x.url) && !brief.guide) should.push(`No web page among the sources. ${brief.kind === 'gear' ? 'Pre-BiS lists are community lists' : 'Routes like this are community knowledge'}: cite the one you used, or tell the player this comes from Legwork's own data alone.`);
-      if (brief.guide) should.push(`Legwork has its own hand-checked guide for this ("${brief.guide}"). Call guide and add only what it lacks, instead of rebuilding it.`);
+      if (brief.guide) should.push(`Legwork has its own ready-made guide for this ("${brief.guide}"). Call guide and add only what it lacks, instead of rebuilding it.`);
       if (brief.kind === 'gear' && !list.some(st => testsOf(st).some(t => t.t === 'gear' || t.t === 'item'))) should.push('A gear plan with no item steps: give each item a step with done {t:"gear", id} so it ticks when equipped.');
     }
   }

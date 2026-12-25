@@ -1,5 +1,5 @@
 -- Legwork: quiet helpers. Small chores that popular addons do, written here from scratch: each one is a
--- switch on the Settings tab, says what it did in one chat line at most, and opens no window. The ones
+-- switch in Settings (under More), says what it did in one chat line at most, and opens no window. The ones
 -- that act for you (sell, repair, quests) are off until you turn them on, and holding Shift skips them
 -- once. None of them moves you, casts, targets or deletes anything.
 local ADDON, ns = ...
@@ -200,7 +200,7 @@ function H.On(event, ...)
   else ok, err = pcall(H.OnQuest, event) end
   if not ok and not failed[event] then
     failed[event] = true
-    print(L .. "a helper stopped with an error; turn it off on the Settings tab and tell your AI app: " .. tostring(err))
+    print(L .. "a helper stopped with an error; turn it off in Settings (under More) and tell your AI app: " .. tostring(err))
     if ns.Journal then ns.Journal.Add("helper_error", { e = event, err = tostring(err) }) end
   end
 end

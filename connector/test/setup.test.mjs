@@ -51,7 +51,7 @@ test('setup: only apps that are installed, the addon into the game, and lines fo
   fs.mkdirSync(appDir, { recursive: true });
   fs.cpSync(new URL('../../addon', import.meta.url), path.join(appDir, 'addon'), { recursive: true });
   const r = setup({ appDir, node: '/usr/bin/node', wowPath: path.join(home, 'World of Warcraft'), home, platform: 'linux', env: {} });
-  assert.deepEqual(r.apps, ['Codex', 'Cursor']);
+  assert.deepEqual(r.apps, ['Codex and ChatGPT desktop', 'Cursor']);
   assert.ok(!fs.existsSync(path.join(home, '.gemini')), 'no folder made for an app that is not installed');
   assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork', 'Legwork.toc')));
   assert.ok(fs.existsSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Inbox')));
@@ -85,7 +85,7 @@ test('what the player chose for Legwork in an app survives an update; a yes to t
 
 test('setup asks for the yes in each app, and only writes "always allow" after one', () => {
   const run = allowTools => {
-    const home = tmp(); fs.mkdirSync(path.join(home, '.codex')); fs.mkdirSync(path.join(home, '.gemini'));
+    const home = tmp(); fs.mkdirSync(path.join(home, '.codex')); fs.mkdirSync(path.join(home, '.gemini')); fs.writeFileSync(path.join(home, '.gemini', 'settings.json'), '{}');
     fs.mkdirSync(path.join(home, 'World of Warcraft', '_forever_', 'Interface', 'AddOns'), { recursive: true });
     const appDir = path.join(home, 'Legwork', 'app'); fs.mkdirSync(appDir, { recursive: true });
     const r = setup({ appDir, wowPath: path.join(home, 'World of Warcraft'), home, platform: 'linux', env: {}, allowTools });

@@ -56,7 +56,7 @@ test('a folder that says no is told apart from a game that isn\'t there, with st
 });
 
 test('every app gets its own words, and none is told to use chat commands or screen control', () => {
-  const names = { 'claude-ai': 'Claude', 'claude-code': 'Claude Code', 'codex-mcp-client': 'Codex', ChatGPT: 'ChatGPT', 'gemini-cli-mcp-client': 'Gemini CLI', 'cursor-vscode': 'Cursor', 'Visual Studio Code': 'VS Code', 'windsurf-client': 'Windsurf', 'lmstudio-mcp-bridge': 'LM Studio', whatever: '' };
+  const names = { 'claude-ai': 'Claude', 'claude-code': 'Claude Code', 'codex-mcp-client': 'Codex', ChatGPT: 'ChatGPT', 'gemini-cli-mcp-client': 'Gemini CLI', 'cursor-vscode': 'Cursor', 'Visual Studio Code': 'VS Code', 'windsurf-client': 'Devin', 'antigravity-client': 'Antigravity', 'lmstudio-mcp-bridge': 'LM Studio', whatever: '' };
   for (const [n, app] of Object.entries(names)) { assert.equal(appOf(n), app); assert.match(allowTools(app), /tool/); }
   assert.match(allowTools('Claude'), /"Always allow", not "Allow once"/);
 });
@@ -107,7 +107,9 @@ test('a folder that opens up later is picked up; a first answer in a new app say
     const d = await call('doctor');
     assert.match(JSON.parse(d.content[0].text).folderAccess, /^ok/);
     assert.match(d.content.at(-1).text, /First time in Codex/);
-    assert.equal((await call('doctor')).content.length, 1);
+    const again = (await call('doctor')).content;
+    assert.ok(!again.some(c => /First time in/.test(c.text)));
+    assert.match(again.at(-1).text, /^How to use this: /, 'what to do with an answer comes with it');
   } finally { await client.close(); }
 });
 
@@ -118,9 +120,9 @@ test('every tool says what it does to the player\'s things', { timeout: 60000 },
     const by = Object.fromEntries(tools.map(t => [t.name, t.annotations]));
     for (const t of tools) for (const k of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) assert.equal(typeof t.annotations?.[k], 'boolean', `${t.name} ${k}`);
     assert.equal(by.get_character.readOnlyHint, true); assert.equal(by.save_plan.readOnlyHint, false);
-    assert.deepEqual(tools.filter(t => t.annotations.destructiveHint).map(t => t.name), ['archive_plan']);
+    assert.deepEqual(tools.filter(t => t.annotations.destructiveHint).map(t => t.name), ['forget', 'archive_plan']);
     const listed = JSON.parse(fs.readFileSync(path.join(here, '..', 'manifest.json'), 'utf8'));
     assert.deepEqual(listed.tools.map(t => t.name).sort(), tools.map(t => t.name).sort());
-    assert.equal(listed.user_config.wow_path.required, true);
+    assert.equal(listed.user_config.wow_path.required, false, 'most players have the game in the usual place; Claude would refuse to switch Legwork on without it');
   } finally { await client.close(); }
 });

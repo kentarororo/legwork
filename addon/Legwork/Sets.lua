@@ -10,6 +10,7 @@ ns.Sets = Sets
 
 -- Legwork and its inbox stay on, whatever a set says.
 local KEEP = { [ADDON] = true, Legwork_Inbox = true }
+for i = 1, 5 do KEEP["Legwork_Live" .. i] = true end -- plans without a loading screen (Live.lua)
 Sets.MAX = 12
 
 local function who() return UnitName and UnitName("player") or nil end

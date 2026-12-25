@@ -33,6 +33,13 @@ export const FIELDS = {
   Object: ['name', 'questStarts', 'questEnds', 'spawns', 'zoneID', 'factionID', 'waypoints'],
 };
 
+// Quests the game has and Questie doesn't list yet, by what they ask for (seen in play, #5). Questie's own
+// row wins as soon as it has one.
+const MISSING = { Quest: {
+  96087: { name: 'In Demand - Plague Records', startedBy: [[227853]], finishedBy: [[227853]], requiredLevel: 60, questLevel: 60,
+    objectives: { 3: [[272023, null, 0], [272024, null, 0], [272025, null, 0]] }, exclusiveTo: [96075, 96076, 96088], zoneOrSort: 33, questFlags: 32768, specialFlags: 1 },
+} };
+
 export class QuestieDB {
   constructor(tocPath) {
     this.path = tocPath;
@@ -60,6 +67,7 @@ export class QuestieDB {
     if (!this._ids[entity]) {
       const b = Buffer.from(this.raw(`X-${entity}-IDS`) || '', 'base64');
       let list; try { list = decode(zlib.inflateSync(b)); } catch { list = decode(zlib.inflateRawSync(b)); }
+      if (MISSING[entity]) { const have = new Set(list); for (const id of Object.keys(MISSING[entity])) if (!have.has(+id)) list.push(+id); }
       this._ids[entity] = list;
     }
     return this._ids[entity];
@@ -69,7 +77,7 @@ export class QuestieDB {
     const c = this.cache[entity];
     if (c.has(id)) return c.get(id);
     const s = this.raw(`X-${entity}-${id}-S`);
-    if (!s) { c.set(id, null); return null; }
+    if (!s) { const m = MISSING[entity]?.[id]; const v = m ? { id, ...m } : null; c.set(id, v); return v; }
     const row = decode(Buffer.from(s, 'base64'));
     const out = { id };
     const names = FIELDS[entity];
@@ -91,7 +99,7 @@ export class QuestieDB {
   object(id) { return this.get('Object', id); }
   name(entity, id) {
     const s = this.raw(`X-${entity}-${id}-S`);
-    if (!s) return null;
+    if (!s) return MISSING[entity]?.[id]?.name ?? null;
     const row = decode(Buffer.from(s, 'base64'));
     return row[1] ?? row['1'] ?? null;
   }

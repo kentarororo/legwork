@@ -21,7 +21,7 @@ const TEMPLATE_FACTION = { 414: 576 };
 const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i] ?? t[String(i)]);
 const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
 import { addTravel, toWorld as worldOf } from './travel.mjs';
-import { bossesFor, QUEST_ITEMS } from './bosses.mjs';
+import { bossesFor } from './bosses.mjs';
 import { WINGS, WING_QUESTS, wingsOf } from './zones.mjs';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -630,7 +630,7 @@ export class Planner {
     const steps = mergeSteps(schedule(ready, new Map(), startOf(ch), ch.world));
     annotate(steps, new Map(), ch, this.travelCtx(ch));
     return { goal: 'Hand in finished quests', quests: ready.map(s => s.qn), steps,
-      notes: ready.length ? [] : ['No finished quests in the log as of the last Sync.'] };
+      notes: ready.length ? [] : ['No finished quests in the log as of the last save.'] };
   }
 
   // "What next?" with no AI: finished hand-ins, the quests already in the log that fit (not group
@@ -700,7 +700,7 @@ export class Planner {
       if (q && areaIds.has(Number(q.zoneOrSort))) continue;
       const name = q?.name || l.title || `quest ${id}`;
       const lines = list(l.objectives).filter(o => o && typeof o.text === 'string');
-      const items = new Set([...list(at(q?.objectives, 3)).map(o => Number(Array.isArray(o) ? o[0] : o)), ...(QUEST_ITEMS[id] || [])].filter(Boolean));
+      const items = new Set([...list(at(q?.objectives, 3)).map(o => Number(Array.isArray(o) ? o[0] : o))].filter(Boolean));
       if (!q && !items.size) {
         for (const o of lines) {
           if (o.done) continue;
@@ -765,20 +765,35 @@ export class Planner {
     const seen = new Set();
     const pickups = [], inside = [], after = [];
     const locked = new Map(); // level -> steps
+    // A quest opened by another quest's hand-in can't be picked up before it. When that hand-in comes
+    // after the run, the new quest is for the next run.
+    const later = []; // steps for a second (or third) run
+    const endsAt = new Map(); // quest -> { run, phase } of its hand-in
     for (const { q, pre, gate } of quick) {
       const isLocked = gate > ch.level;
       for (const p of [...pre, q]) {
         if (seen.has(p.id)) continue; seen.add(p.id);
         const r = this.stepsForQuest(p, ch);
-        let floor = 0; // a quest's steps never move to an earlier phase than its previous step
+        // A quest's steps never move to an earlier phase than its previous step, or than the hand-ins it needs.
+        let run = 1, floor = 0;
+        for (const x of (allDeps.get(p.id) || []).map(id => endsAt.get(id)).filter(Boolean)) {
+          if (x.run > run || (x.run === run && x.phase > floor)) { run = x.run; floor = x.phase; }
+        }
+        if (floor === 2) {
+          // Opened after the run. Something left to do inside means going in again.
+          if (r.steps.some(s => s.inst === d.name)) { run += 1; floor = 0; }
+        }
         for (const s of r.steps) {
           if (s.kind === 'level') continue;
           if (isLocked) { if (!locked.has(gate)) locked.set(gate, []); locked.get(gate).push(s); continue; }
-          // Prerequisite quests are finished before the run; only the dungeon's own quests wait for the hand-in leg.
-          const want = s.inst === d.name ? 1 : s.kind === 'end' && p.id === q.id ? 2 : 0;
+          // Prerequisite quests are finished before the run; only the dungeon's own quests, and quests done
+          // inside, wait for the hand-in leg.
+          const want = s.inst === d.name ? 1 : s.kind === 'end' && (p.id === q.id || floor === 1) ? 2 : 0;
           floor = Math.max(floor, want);
-          [pickups, inside, after][floor].push(s);
+          if (run > 1) later.push(Object.assign(s, { run }));
+          else [pickups, inside, after][floor].push(s);
         }
+        endsAt.set(p.id, { run, phase: floor });
       }
     }
     // One wing ("SM Library"): only the quests for that wing's bosses.
@@ -791,8 +806,15 @@ export class Planner {
       const inW = new Set(wingBosses.map(lc));
       const notHere = new Set(Object.entries(WING_QUESTS[d.name] || {}).filter(([w]) => w !== d.wing).flatMap(([, n]) => n));
       elsewhere = s => { if (notHere.has(s.qn)) return true; const t = (s.tg || []).map(lc).filter(x => allB.has(x)); return t.length > 0 && !t.some(x => inW.has(x)); };
-      for (const s of inside) if (elsewhere(s)) other.set(s.q, s.qn);
-      for (const arr of [pickups, inside, after]) for (let i = arr.length - 1; i >= 0; i--) if (other.has(arr[i].q)) arr.splice(i, 1);
+      for (const s of [...inside, ...later]) if (elsewhere(s)) other.set(s.q, s.qn);
+      // A quest that needs one of those falls out with it.
+      for (let more = true; more;) {
+        more = false;
+        for (const s of [...pickups, ...inside, ...after, ...later]) {
+          if (!other.has(s.q) && (allDeps.get(s.q) || []).some(x => other.has(x))) { other.set(s.q, s.qn); more = true; }
+        }
+      }
+      for (const arr of [pickups, inside, after, later]) for (let i = arr.length - 1; i >= 0; i--) if (other.has(arr[i].q)) arr.splice(i, 1);
       if (other.size) notes.push(`Left out, they need another wing: ${[...new Set(other.values())].join(', ')}.`);
     }
     // Quests in the log from elsewhere that want something in here. In one wing, only that wing's part.
@@ -817,7 +839,7 @@ export class Planner {
     const pk = schedule(pickups, allDeps, start, ch.world);
     const from = entWp || pk.filter(s => s.wp).pop()?.wp || start;
     const route = this.bossRoute(d, ch, new Set([...inside, ...[...locked.values()].flat()].flatMap(x => x.tg || []).map(t => String(t).toLowerCase())));
-    const ins = route.bosses.length ? this.interleave(route.bosses, schedule(inside, allDeps, from, ch.world)) : schedule(inside, allDeps, from, ch.world);
+    const ins = route.bosses.length ? this.interleave(route.bosses, schedule(inside, allDeps, from, ch.world), allDeps) : schedule(inside, allDeps, from, ch.world);
     const af = schedule(after, allDeps, from, ch.world);
     if (ent) {
       ins.unshift({ kind: 'enter', id: `d${d.id}-enter`, zone: this.z.name(ent.zone), text: `Go to the ${d.name} entrance in ${this.z.name(ent.zone)} (${ent.x}, ${ent.y})`,
@@ -833,7 +855,14 @@ export class Planner {
       ls.forEach(s => (s.leg = leg));
       lockedSteps.push({ kind: 'level', id: `lvl${lvl}`, leg, text: `Reach level ${lvl}`, why: `These quests unlock at ${lvl}; you're ${ch.level}.`, done: { t: 'level', n: lvl } }, ...ls);
     }
-    const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...lockedSteps];
+    const again = [];
+    for (const run of [...new Set(later.map(s => s.run))].sort((a, b) => a - b)) {
+      const rs = mergeSteps(schedule(later.filter(s => s.run === run), allDeps, from, ch.world));
+      rs.forEach(s => { s.leg = run === 2 ? 'Next run' : `Run ${run}`; delete s.run; });
+      again.push(...rs);
+    }
+    if (again.length) notes.push(`Needs another run of ${d.name}, because they open only after a hand-in: ${[...new Set(again.flatMap(s => (s.qs || [s.q])).map(id => this.qname(id)))].join(', ')}.`);
+    const steps = [...mergeSteps(pk), ...mergeSteps(ins), ...mergeSteps(af), ...again, ...lockedSteps];
     annotate(steps, allDeps, ch, this.travelCtx(ch));
     this.repSteps(ch); // fills repNeeded with the fastest sources
     for (const g of this.repNeeded() || []) notes.push(`Left out quests from ${g.npcs.join(', ')}: they won't talk to you until you're Neutral with ${g.faction} (${g.short.toLocaleString('en-US')} rep to go).`);
@@ -876,17 +905,25 @@ export class Planner {
       facts = { ...facts, bosses: [...inList, ...wing.filter(b => !inList.includes(b))] };
     }
     const inDungeon = id => this.npcIn(id, areaIds);
-    let order = [], source, maybe = [];
+    let order = [], source, maybe = [], listed;
     if (facts) {
       source = 'the game client\'s boss order';
       for (const name of facts.bosses) {
         const ids = this.db.search('Npc', name, 8).filter(r => r.name.toLowerCase() === name.toLowerCase()).map(r => r.id);
         order.push({ name, ids: ids.filter(inDungeon).length ? ids.filter(inDungeon) : ids });
       }
+    } else if ((listed = this.x.bossList?.(d.name))) {
+      // A newer dungeon: OneForAll's list, read from the player's own copy.
+      source = 'OneForAll\'s boss list';
+      facts = listed.min ? { min: listed.min, max: listed.max } : null;
+      for (const b of listed.bosses) {
+        if (b.side && ch.faction && b.side !== ch.faction) continue;
+        order.push({ name: b.name, ids: b.id ? [b.id] : [], drops: b.drops, extra: b.extra });
+      }
     } else {
-      // Not in the shipped list (a newer dungeon): Questie's boss-rank NPCs, lowest level first.
+      // Not in any list (a newer dungeon): Questie's boss-rank NPCs, lowest level first.
       source = 'Questie (boss-rank NPCs, lowest level first: the real order may differ)';
-      const seen = new Map();
+      const found = new Map();
       const cands = [];
       for (const id of this.db.ids('Npc')) {
         const n = this.db.npc(id);
@@ -897,31 +934,29 @@ export class Planner {
       // named elites (one or two spawns) that drop something.
       const spawnCount = n => Object.values(n.spawns && !Array.isArray(n.spawns) ? n.spawns : {}).reduce((t, p) => t + list(p).length, 0);
       const bossRank = cands.filter(([, n]) => n.rank === 3);
-      let pool = bossRank;
-      if (!pool.length) {
-        // Newer dungeons often mark bosses only as elite. Take the elites your quests need something from;
-        // other one-of-a-kind elites are listed as "maybe bosses" without a step.
-        const named = cands.filter(([id, n]) => (n.rank === 1 || n.rank === 2) && spawnCount(n) <= 1);
+      if (!bossRank.length) {
+        // An elite isn't a boss. Newer dungeons often mark bosses only as elite, so say the list is
+        // unknown, and name the one-of-a-kind elites that drop something as a hint.
+        const named = cands.filter(([, n]) => (n.rank === 1 || n.rank === 2) && spawnCount(n) <= 1);
         const first = n => n.name.split(' ')[0];
         const shared = new Map(); for (const [, n] of named) shared.set(first(n), (shared.get(first(n)) || 0) + 1);
-        pool = named.filter(([, n]) => questTargets.has(n.name.toLowerCase()));
-        maybe = named.filter(([id, n]) => !questTargets.has(n.name.toLowerCase()) && shared.get(first(n)) === 1 && this.dropsOf(id).length).map(([, n]) => n.name);
-        source = 'Questie (the elites your quests need, lowest level first: the real order may differ)';
+        maybe = named.filter(([id, n]) => questTargets.has(n.name.toLowerCase()) || (shared.get(first(n)) === 1 && this.dropsOf(id).length)).map(([, n]) => n.name);
+        source = 'unknown: no boss list for this dungeon yet, so the plan has only the quests';
       }
-      for (const [id, n] of pool) {
-        if (!seen.has(n.name)) seen.set(n.name, { name: n.name, ids: [], lvl: n.maxLevel || n.minLevel || 0 });
-        seen.get(n.name).ids.push(id);
+      for (const [id, n] of bossRank) {
+        if (!found.has(n.name)) found.set(n.name, { name: n.name, ids: [], lvl: n.maxLevel || n.minLevel || 0 });
+        found.get(n.name).ids.push(id);
       }
-      order = [...seen.values()].sort((a, b) => a.lvl - b.lvl);
+      order = [...found.values()].sort((a, b) => a.lvl - b.lvl);
     }
     const loot = [];
     const bosses = order.map((b, i) => {
-      const drops = [];
+      const drops = [...(b.drops || [])];
       for (const id of b.ids) for (const itemId of this.dropsOf(id)) drops.push(itemId);
       const ups = this.gear ? this.gear.lootUpgrades(ch, [...new Set(drops)], b.ids) : [];
       for (const u of ups) loot.push({ ...u, boss: b.name });
       const why = ups.length ? `For you: ${ups.slice(0, 3).map(u => `${u.name} (${u.slot}${u.rate != null ? `, ${u.rate}%` : ''})`).join(', ')}.` : undefined;
-      return { kind: 'boss', id: `d${d.id}-b${i + 1}`, boss: b.name, text: `Kill ${b.name}`, why, inst: d.name, leg: d.name, tg: [b.name], done: { t: 'boss', name: b.name, ...(b.ids?.length ? { ids: b.ids.slice(0, 8).map(Number) } : {}) } };
+      return { kind: 'boss', id: `d${d.id}-b${i + 1}`, boss: b.name, text: `Kill ${b.name}`, why: [b.extra ? 'Rare or optional: it may not be there.' : '', why || ''].filter(Boolean).join(' ') || undefined, inst: d.name, leg: d.name, tg: [b.name], done: { t: 'boss', name: b.name, ...(b.ids?.length ? { ids: b.ids.slice(0, 8).map(Number) } : {}) } };
     });
     // Level range: shipped facts, else estimated from the bosses' own levels.
     const lvls = order.map(b => b.lvl).filter(Boolean);
@@ -938,6 +973,7 @@ export class Planner {
       'Inside a dungeon the game gives addons no distances, so the guide lists the bosses in order.',
       'For boss mechanics, BigWigs or DBM (with their Forever packs) warn you in the fight.',
     ];
+    if (!order.length) tips.unshift('The boss list isn\'t known. Tell the player so; don\'t name a boss order from memory.');
     if (maybe.length) tips.unshift(`Other named elites inside (some may be bosses): ${[...new Set(maybe)].slice(0, 10).join(', ')}.`);
     return { bosses, order: order.map(b => b.name), source, levels: lv, fit, loot: loot.slice(0, 8), tips };
   }
@@ -962,15 +998,22 @@ export class Planner {
     return this._dropIdx.get(Number(npcId)) || [];
   }
   // Quest steps inside go right after the boss they need; the rest (trash objectives) come first.
-  interleave(bosses, steps) {
+  interleave(bosses, steps, deps = new Map()) {
     const names = bosses.map(b => b.boss.toLowerCase());
     // A step that needs several bosses goes after the last of them.
-    const at = s => { const i = Math.max(...(s.tg || []).map(t => names.indexOf(String(t).toLowerCase())).filter(i => i >= 0)); return Number.isFinite(i) ? i : -1; };
+    const own = s => { const i = Math.max(...(s.tg || []).map(t => names.indexOf(String(t).toLowerCase())).filter(i => i >= 0)); return Number.isFinite(i) ? i : -1; };
+    // Never before the same quest's previous step, nor before the hand-ins it needs.
+    const place = new Map(), last = new Map();
+    for (const s of steps) {
+      const i = Math.max(own(s), last.get(s.q) ?? -1, ...(deps.get(s.q) || []).map(p => last.get(p) ?? -1));
+      place.set(s, i); if (s.q != null) last.set(s.q, i);
+    }
+    const at = s => place.get(s);
     const before = steps.filter(s => at(s) < 0);
     const out = [...before];
     bosses.forEach((b, i) => {
       out.push(b);
-      for (const s of steps) if (at(s) === i) { out.push(s); b.why = [b.why, `Your quest needs it: ${s.text}.`].filter(Boolean).join(' '); }
+      for (const s of steps) if (at(s) === i) { out.push(s); if (own(s) === i) b.why = [b.why, `Your quest needs it: ${s.text}.`].filter(Boolean).join(' '); }
     });
     return out;
   }
@@ -1107,8 +1150,8 @@ function annotate(steps, deps, ch, travel) {
   }
   const res = travel ? addTravel(steps, ch, travel) : { mode: 'none', added: 0 };
   if (travel?.notes) {
-    if (res.mode === 'none' && ch?.world) travel.notes.push('Flights: Legwork doesn\'t know your flight points yet. Open any flight map once (talk to a flight master), then Sync, so plans can include flights.');
-    else if (res.mode === 'questie') travel.notes.push('Flights are estimated from Questie\'s flight masters. Open any flight map once, then Sync, for exact flight points; real flight times are learned as you fly.');
+    if (res.mode === 'none' && ch?.world) travel.notes.push('Flights: Legwork doesn\'t know your flight points yet. Open any flight map once (talk to a flight master), then press Load my plan, so plans can include flights.');
+    else if (res.mode === 'questie') travel.notes.push('Flights are estimated from Questie\'s flight masters. Open any flight map once, then press Load my plan, for exact flight points; real flight times are learned as you fly.');
   }
   if (res.mode !== 'none') return;
   // No flight network yet: the old hint, by name only.

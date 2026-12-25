@@ -81,6 +81,26 @@ function sandbox() {
   return L;
 }
 
+const nameKey = s => String(s || '').toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]/g, '');
+// Each dungeon's bosses in OneForAll's order: names, npc ids, what they drop, and which are rare or optional.
+function slimBosses(reg) {
+  const out = new Map();
+  if (!reg || typeof reg !== 'object') return out;
+  for (const [name, d] of Object.entries(reg)) {
+    if (!Array.isArray(d?.bosses)) continue;
+    const bosses = d.bosses.filter(b => b && typeof b.name === 'string').map(b => ({
+      name: b.name, id: Number(b.npcID) || undefined, extra: !!(b.rare || b.optional) || undefined,
+      side: typeof b.factionOnly === 'string' ? b.factionOnly : undefined,
+      drops: Array.isArray(b.loot) ? b.loot.map(l => Number(Array.isArray(l) ? l[0] : l?.[1])).filter(Boolean) : [],
+    }));
+    const lv = /(\d+)\s*-\s*(\d+)/.exec(String(d.level || ''));
+    if (bosses.length) out.set(nameKey(name), { name, min: lv ? +lv[1] : undefined, max: lv ? +lv[2] : undefined, bosses });
+  }
+  return out;
+}
+// The boss list of one dungeon, or null when OneForAll isn't there or doesn't have it.
+export const bossListFrom = (ofa, dungeon) => ofa?.bosses?.get(nameKey(dungeon)) || null;
+
 const cache = new Map();
 export function loadOneForAll(addonsDir, { keys = OFA_KEYS } = {}) {
   const found = findOneForAll(addonsDir);
@@ -102,8 +122,10 @@ export function loadOneForAll(addonsDir, { keys = OFA_KEYS } = {}) {
   const data = {};
   lua.lua_getglobal(L, to_luastring('__FLT'));
   for (const k of keys) { lua.lua_getfield(L, -1, to_luastring(k)); data[k] = toJS(L, -1); lua.lua_pop(L, 1); }
-  lua.lua_pop(L, 1);
-  const value = { version, dir: found.dir, data, failed };
+  lua.lua_getfield(L, -1, to_luastring('DUNGEON_REGISTRY'));
+  const bosses = slimBosses(toJS(L, -1));
+  lua.lua_pop(L, 2);
+  const value = { version, dir: found.dir, data, bosses, failed };
   cache.set(found.dir, { mtime, value });
   return value;
 }

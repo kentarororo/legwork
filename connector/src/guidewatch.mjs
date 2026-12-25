@@ -38,8 +38,8 @@ export function createGuideWatch(deps) {
       const out = await deps.callTool('guide', { goal: String(a.arg), character: ch.key });
       let r = null; try { r = JSON.parse(out); } catch {}
       if (r && r.missing) err = `Legwork needs ${r.missing}. It installs it when your AI app starts: restart the app, then the game. (CurseForge has it too.)`;
-      else if (r && r.levellingGuide) err = `Guide me builds one goal at a time, not a whole levelling guide. Ask ${deps.appName?.() || 'your AI app'} to "follow my RestedXP guide from here", then press Sync.`;
-      else if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online, then press Sync.`;
+      else if (r && r.levellingGuide) err = `Guide me builds one goal at a time, not a whole levelling guide. Ask ${deps.appName?.() || 'your AI app'} to "follow my RestedXP guide from here", then press Load my plan.`;
+      else if (r && r.found === false) err = `Nothing for "${String(a.arg).slice(0, 40)}" in OneForAll or Questie. Ask ${deps.appName?.() || 'your AI app'}: it can look it up online, then press Load my plan.`;
     } catch (e) { err = String(e.message || e).slice(0, 160); }
     deps.log({ e: err ? 'guide_error' : 'guide_button', arg: String(a.arg).slice(0, 60), err: err || undefined });
     if (err && deps.reportError) try { deps.reportError(ch, 'guide', err); } catch {}

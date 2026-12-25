@@ -41,6 +41,10 @@ const CLASS = {
   DRUID: { armor: [1, 2, 8], weapon: [4, 5, 10, 13, 15] },
 };
 
+const FISHING = /\bfishing (pole|rod)\b/i;
+const EARNED_ITEM = /^(High Warlord|Grand Marshal|Field Marshal|Warlord|Marshal|General|Lieutenant General|Champion|Knight-Captain|Knight-Champion|Knight-Lieutenant|Lieutenant Commander|Commander|Legionnaire|Blood Guard|Centurion|Stone Guard|First Sergeant|Senior Sergeant|Sergeant Major|Master Sergeant|Sergeant|Scout|Private|Corporal|Grunt)'s /;
+const EARNED_VENDOR = /quartermaster|supply officer|pvp|battlemaster|honor/i;
+
 // Rough levelling weights per role, per point (primary stat = 1). Weapon damage per second is "dps".
 // They rank pieces; they are not a simulation. The player can pick a role in Settings or pass their own.
 export const WEIGHTS = {
@@ -203,7 +207,10 @@ export class Gear {
       const fr = String(npc?.friendlyToFaction || '');
       if (fr && ch.faction && !fr.includes(ch.faction[0])) continue;
       const l = this.p.where('npc', v);
-      if (l) best.push({ kind: 'vendor', id: v, name: l.name, loc: l, effort: 1, text: `sold by ${l.name}${this.p.placeText(l)}` });
+      if (!l) continue;
+      // Rank and reputation vendors: Questie knows who sells it, not what they ask for.
+      const gate = EARNED_ITEM.test(it.name || '') ? 'needs a PvP rank' : EARNED_VENDOR.test(npc?.subName || '') ? 'may need honor, a PvP rank or reputation' : null;
+      best.push({ kind: 'vendor', id: v, name: l.name, loc: l, effort: gate ? 5 : 1, gate: gate || undefined, text: `sold by ${l.name}${this.p.placeText(l)}${gate ? ` (${gate}: check in game)` : ''}` });
     }
     for (const n of list(it.npcDrops).slice(0, 30)) {
       const npc = this.db.npc(n);
@@ -234,7 +241,7 @@ export class Gear {
     for (const id of itemIds) {
       if (wornIds.has(Number(id)) || ch.bags?.has(Number(id)) || ch.bank?.has(Number(id))) continue; // already yours
       const it = this.db.item(id); const inf = this.info(id);
-      if (!it || !inf || !inf.group) continue;
+      if (!it || !inf || !inf.group || FISHING.test(it.name || '')) continue;
       if (!this.canUse(ch, inf, inf.cls ?? it.class, inf.sub ?? it.subClass).ok) continue;
       if ((inf.req || 0) > ch.level + 5) continue;
       const s = score(inf.st, w, inf.group);
@@ -263,6 +270,7 @@ export class Gear {
       const req = it.requiredLevel || 0;
       if (req > ch.level + ahead) continue;
       if ((it.itemLevel || 0) < Math.max(5, ch.level - 12)) continue;
+      if (FISHING.test(it.name || '')) continue; // a tool, not a weapon
       if (!list(it.questRewards).length && !list(it.npcDrops).length && !list(it.vendors).length) continue;
       if (ch.bags.has(id) || ch.bank.has(id) || Object.values(eq).some(e => e.id === id)) continue;
       const use = this.canUse(ch, {}, it.class, it.subClass);
@@ -298,7 +306,7 @@ export class Gear {
     for (const u of out) { counts[u.slot] = (counts[u.slot] || 0) + 1; if (counts[u.slot] <= perSlot) picked.push(u); }
     return {
       role: `${ROLE_NAMES[r.role]} (${r.why})`, weights: w,
-      gearKnown: hasGear ? `${Object.keys(eq).length} equipped items` : 'none: press Sync in game once so Legwork can read your gear',
+      gearKnown: hasGear ? `${Object.keys(eq).length} equipped items` : 'none: press Load my plan in game once so Legwork can read your gear',
       alreadyYours: hasGear && yours.list.length ? yours.list.slice(0, 8) : undefined,
       upgrades: picked.slice(0, opts.limit ?? 15), considered,
       waitingForStats: lookup.length,

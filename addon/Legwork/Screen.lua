@@ -2,13 +2,14 @@
 -- your screen: a button on the minimap, a panel, pop-ups, a map over the dungeon. Each is fine alone;
 -- together they are too much. With the switch "calm" on (the default) the kit starts small: your guide and
 -- its arrow, your dungeon tracker, one Legwork button. Everything else is one tick away in the What's on
--- list behind the kick icon (Choose.lua). calm is the starting point; the switches fullpolestar, travelpanel,
+-- list behind the kick icon (Choose.lua). calm is the starting point; the switches fullpolestar,
 -- addonbuttons, dungeonmap and floating follow it until the player ticks one of them.
 --
 -- What it does, each thing once, so a choice you make afterwards stays:
 --   Polestar     asks it for its own Lite Mode with its own command, /polestar lite (guide window, arrow,
 --                routes, dungeons and attunements stay; its extras rest). /polestar full brings them back.
---   PathLab      closes its services panel with its own command, /pathlab services.
+--   PathLab      stays on, with its services panel: PathLab is part of Legwork's start. Its own switch,
+--                travelpanel, closes the panel with PathLab's command, /pathlab services.
 --   minimap      hides the buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip while you play. Only
 --                hidden, never changed: they are back the moment calm is off. OneForAll's button is left
 --                alone (its author asks other addons not to touch its frames), and when OneForAll already
@@ -108,7 +109,7 @@ function X.Pathlab()
   if not Set.On("travelpanel") then
     if d.pathlab then return nil end
     if not panelOpen() then d.pathlab = "theirs"; return nil end
-    if command("/pathlab", "services") and not panelOpen() then d.pathlab = "legwork"; return "calm" end
+    if command("/pathlab", "services") and not panelOpen() then d.pathlab = "legwork"; return "off" end
   elseif d.pathlab then
     local ours = d.pathlab == "legwork"
     d.pathlab = nil
@@ -184,7 +185,7 @@ function X.Sync()
   X.waiting = nil
   local out = {}
   if X.Polestar() then out[#out + 1] = X.On() and "Polestar plays your guide in its Lite Mode" or "Polestar is back in its Full Mode" end
-  if X.Pathlab() then out[#out + 1] = X.On() and "PathLab's services panel is closed" or "PathLab's services panel is open" end
+  if X.Pathlab() then out[#out + 1] = Set.On("travelpanel") and "PathLab's services panel is open" or "PathLab's services panel is closed" end
   X.Buttons() -- after Polestar: switching its mode shows its button again
   if ns.Window and ns.Window.UpdateFloating then ns.Window.UpdateFloating() end
   return out

@@ -37,7 +37,7 @@ function S.Who()
   else
     add("Guide steps", "Polestar")
     add("Arrow to your step", "Polestar")
-    if R and R.Double() and not R.Sorted() then add("Route on your map", "Polestar and PathLab", "two lines: the Sets tab sorts it out")
+    if R and R.Double() and not R.Sorted() then add("Route on your map", "Polestar and PathLab", "two lines: Sets (under More) sorts it out")
     else add("Route on your map", "Polestar", R and R.Loaded() and R.Opt("guides") == false and "PathLab keeps to its own click keys" or nil) end
   end
   if loaded("DungeonNav") then add("Maps inside dungeons", "Dungeon Maps Navigation", ns.Dungeon and ns.Dungeon.Hint() or nil)

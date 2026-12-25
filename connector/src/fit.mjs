@@ -46,7 +46,8 @@ const flyTo = st => /^(fly to|fly from .+? to|take the flight to) [^.,(]+/i.test
 const hearthTo = st => /^(hearth|use your hearthstone)\b.* to [^.,(]+/i.test(bare(st?.text));
 const place = wp => !!wp && num(wp.m) && num(wp.x) && num(wp.y) && wp.x >= 0 && wp.x <= 1 && wp.y >= 0 && wp.y <= 1;
 
-// Can the bridge turn this one test into a Polestar goal that Polestar ticks by itself?
+// Can the bridge turn this one test into a Polestar goal that ticks by itself? (A boss: Polestar would wait for a
+// click, but the addon sees the boss die and takes the step out of Polestar's guide, addon/Legwork/Polestar.lua.)
 function polestarGoal(st, d) {
   const t = d?.t;
   if ((st.mode === 'fly' || stopKind(st) === 'fly') && flyTo(st)) return 'fly';

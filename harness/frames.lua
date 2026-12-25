@@ -13,6 +13,8 @@ local function mock(kind)
     if k == "Show" then return function(self) self._shown = true end end
     if k == "Hide" then return function(self) self._shown = false end end
     if k == "IsShown" then return function(self) return self._shown end end
+    if k == "IsVisible" then return function(self) return self._shown end end
+    if k == "HookScript" then return function(self, ev, fn) local old = self._scripts[ev]; self._scripts[ev] = function(...) if old then old(...) end fn(...) end end end
     if k == "SetShown" then return function(self, v) self._shown = not not v end end
     if k == "GetStringHeight" then return function(self) local _, n = tostring(self._text or ""):gsub("\n", ""); return 12 * (n + 1) end end
     if k == "SetAttribute" then return function(self, a, v) local at = rawget(self, "_attr") or {}; rawset(self, "_attr", at); at[a] = v end end
@@ -27,7 +29,7 @@ local function mock(kind)
     return function() return t end
   end })
 end
-function CreateFrame(kind, name) local f = mock(kind); FRAMES[#FRAMES + 1] = f; if name then _G[name] = f end; return f end
+function CreateFrame(kind, name, parent) local f = mock(kind); rawset(f, "_parent", parent); FRAMES[#FRAMES + 1] = f; if name then _G[name] = f end; return f end
 TIMERS = {}
 C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end }
 function RUN_TIMERS() local n = 0; while #TIMERS > 0 do local fn = table.remove(TIMERS, 1); fn(); n = n + 1; if n > 50 then break end end end

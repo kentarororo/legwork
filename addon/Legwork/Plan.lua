@@ -85,6 +85,20 @@ local function progress(plan)
   return pr
 end
 
+-- What Polestar showed as behind you, for the steps nothing in the game can test (you ticked or skipped them
+-- in Polestar's window). Set whole each time, so stepping back in Polestar brings them back here too.
+function P.Follow(plan, ids)
+  progress(plan).there = ids and next(ids) and ids or nil
+end
+-- Is this one test true right now? For the bridge to Polestar.
+function P.Test(plan, t)
+  log = log or C.QuestLog()
+  return test(t, plan) and true or false
+end
+local function marked(pr, step)
+  return pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] or (type(pr.there) == "table" and pr.there[step.id]) or false
+end
+
 -- How many steps of a plan are still open, without ticking anything ("be somewhere" steps count as open
 -- unless they were already ticked). Only for plans other than the one you follow.
 function P.OpenSteps(plan)
@@ -93,7 +107,7 @@ function P.OpenSteps(plan)
   local pr, n = progress(plan), 0
   for _, step in ipairs(plan.steps or {}) do
     local t = step.done and step.done.t
-    if not (pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id]) and (WHERE_LATE[t] or not test(step.done, plan)) then n = n + 1 end
+    if not marked(pr, step) and (WHERE_LATE[t] or not test(step.done, plan)) then n = n + 1 end
   end
   return n
 end
@@ -227,7 +241,7 @@ end
 -- current: this step is the first open one, so "be somewhere" tests may count.
 function P.IsDone(plan, step, current)
   local pr = progress(plan)
-  if pr.manual[step.id] or pr.skipped[step.id] or pr.passed[step.id] then return true end
+  if marked(pr, step) then return true end
   local t = step.done and step.done.t
   if WHERE[t] and not current then return false end
   local ok = test(step.done, plan)
@@ -463,7 +477,7 @@ function P.Evaluate()
       if not pr.doneAt[step.id] then
         pr.doneAt[step.id] = time()
         if not starting and ns.Journal then
-          local how = pr.skipped[step.id] and "skip" or pr.passed[step.id] and "passed" or pr.manual[step.id] and not (step.done and WHERE[step.done.t]) and "manual" or "auto"
+          local how = pr.skipped[step.id] and "skip" or (pr.passed[step.id] or type(pr.there) == "table" and pr.there[step.id]) and "passed" or pr.manual[step.id] and not (step.done and WHERE[step.done.t]) and "manual" or "auto"
           ns.Journal.Add("step", { plan = plan.id, step = step.id, how = how, secs = pr.curSince and (time() - pr.curSince) or nil })
         end
       end
@@ -480,6 +494,7 @@ end
 
 function P.ToggleManual(plan, step)
   local pr = progress(plan)
+  if type(pr.there) == "table" then pr.there[step.id] = nil end
   if pr.passed[step.id] or pr.skipped[step.id] then
     -- Unticking a passed or skipped step brings it back.
     pr.passed[step.id], pr.skipped[step.id], pr.manual[step.id] = nil, nil, nil

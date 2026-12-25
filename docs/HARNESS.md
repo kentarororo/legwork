@@ -31,7 +31,7 @@ Layers 1 to 4 were there before 0.22.0. Layers 5, 6 and 8 came with 0.22.0, and 
 
 - **The kind of goal**, read from the words: gear, attunement, reputation, profession, levelling, dungeon or chain.
 - **The character**, so nothing is assumed: level, race, class, faction, role, gold, professions, flight points known, quests done.
-- **What Legwork already knows**: its own hand-checked guide if it has one (then the brief says to use it and research only what's on top), quests that match with their ids and whether this character can take each one, matching items, the character's best gear upgrades for a gear goal, their standing for a reputation goal, their skills for a profession goal.
+- **What Legwork already knows**: its own ready-made guide if it has one (then the brief says to use it and research only what's on top), quests that match with their ids and whether this character can take each one, matching items, the character's best gear upgrades for a gear goal, their standing for a reputation goal, their skills for a profession goal.
 - **Questions to answer first**, each with the tool that answers it and why it matters to the player. For a gear goal: which slots are weakest (`gear_upgrades`), where each item comes from and how likely (`item_sources`), whose list this is (a web page, passed in `sources`), which dungeons give more than one item (`dungeon_brief`).
 - **The rules a plan must follow** to play well: build with quest ids, one action per step, don't write travel, name the dungeon on dungeon steps.
 - **How the save will be reviewed**, so nothing in the review is a surprise.

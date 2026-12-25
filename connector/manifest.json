@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.28.1",
+  "version": "0.29.0",
   "description": "Turns your AI into a smart assistant for WoW Forever. It sees your character as it stands, researches from the game's own data, and puts the plan in your game as a guide that ticks itself off. One install brings the addons it works with, and you change the setup by asking.",
-  "long_description": "Legwork gives your AI app your character (level, place, quests, bags, gear, professions, reputations) from the snapshot the Legwork addon saves when you press Sync, and the game's data from QuestieDB and OneForAll. Ask for a goal: it works out the chain, where every NPC is, what to kill or loot and which steps need a group, checks the plan against the game's data and against the addon that will play it for you, and saves it; after the next Sync it plays in your game (in Polestar, or on Legwork's own step card). It also finds gear upgrades for your role, briefs dungeons, plans gold from your own Auctionator prices and reviews your rotation from the combat log. The first time it runs it installs its own addon and the addons it works with that you don't have (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip: each its author's own release, unchanged, about 250 MB). Ask it to change the setup: \"sell my greys for me\", \"I don't want Polestar\". It never plays for you. From the internet it fetches only its own files from its GitHub repository; nothing about you is sent.",
+  "long_description": "Legwork gives your AI app your character (level, place, quests, bags, gear, professions, reputations) from the snapshot the Legwork addon saves when you press Load my plan, and the game's data from QuestieDB and OneForAll. Ask for a goal: it works out the chain, where every NPC is, what to kill or loot and which steps need a group, checks the plan against the game's data and against the addon that will play it for you, and saves it; when the player presses Load my plan it plays in your game (in Polestar, or on Legwork's own step card). It also finds gear upgrades for your role, briefs dungeons, plans gold from your own Auctionator prices and reviews your rotation from the combat log. The first time it runs it installs its own addon and the addons it works with that you don't have (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip: each its author's own release, unchanged, about 250 MB). Ask it to change the setup: \"sell my greys for me\", \"I don't want Polestar\". It never plays for you. From the internet it fetches only its own files from its GitHub repository; nothing about you is sent.",
   "author": {
     "name": "The Legwork authors"
   },
@@ -25,8 +25,8 @@
     "wow_path": {
       "type": "directory",
       "title": "Your World of Warcraft folder",
-      "description": "Pick the folder WoW is installed in, usually C:\\Program Files (x86)\\World of Warcraft on Windows or /Applications/World of Warcraft on a Mac. Legwork reads your character there and saves its addons and your plans into it.",
-      "required": true
+      "description": "Leave this empty unless WoW is in an unusual place: Legwork looks in the usual ones by itself. To set it, pick the folder WoW is installed in. Legwork reads your character there and saves its addons and your plans into it.",
+      "required": false
     }
   },
   "tools": [
@@ -36,7 +36,7 @@
     },
     {
       "name": "get_character",
-      "description": "Your character as of the last Sync"
+      "description": "Your character as of the last save"
     },
     {
       "name": "from_here",
@@ -65,6 +65,14 @@
     {
       "name": "replan",
       "description": "Work a plan out again from where you are now"
+    },
+    {
+      "name": "remember",
+      "description": "Keep what you say about how you play, for every later chat"
+    },
+    {
+      "name": "forget",
+      "description": "Drop a line from what it remembers"
     },
     {
       "name": "quests_available",
@@ -153,7 +161,7 @@
     {
       "name": "check",
       "description": "Work out the guide I asked for in the Legwork window in game.",
-      "text": "I asked for a guide in the Legwork window in game. Call get_character and deal with everything under askedInGame (each names the tool to call), then tell me to press Sync."
+      "text": "I asked for a guide in the Legwork window in game. Call get_character and deal with everything under askedInGame (each names the tool to call), then tell me to press Load my plan."
     },
     {
       "name": "gear",

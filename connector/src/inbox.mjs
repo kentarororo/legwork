@@ -2,15 +2,17 @@
 // A copy goes to WTF/Legwork-plans.json too, so reinstalling the addon can never lose them.
 import fs from 'fs';
 import path from 'path';
+import { newer } from './version.mjs';
 import { parseAssignments, toLua } from './lua.mjs';
 import { VERSION } from './version.mjs';
+import { writeSlots } from './live.mjs';
 
 // What the addon shows about versions: the connector's own, and the newest on GitHub when known.
 export const meta = { latest: null, url: null, app: null, addonUpdated: null, ready: null, installed: null };
 
 // The inbox addon's .toc. Catalog.lua is listed now (an empty placeholder) so the guide catalogue can
 // arrive later without another game restart: the game only picks up files a .toc listed at startup.
-const TOC = `## Interface: 16001
+const TOC = `## Interface: 16001, 16002
 ## Title: Legwork Inbox
 ## Notes: Plans written by the Legwork connector. Managed by the connector; you never need to edit it.
 ## Version: ${VERSION}
@@ -61,8 +63,10 @@ export function ensureInboxAddon(p) {
 
 function writeLua(p, inbox) {
   const tmp = p.inbox + '.tmp';
-  fs.writeFileSync(tmp, '-- Written by the Legwork connector. Loaded by the game on /reload.\nLegwork_Inbox = ' + toLua(inbox) + '\n', 'utf8');
+  const lua = toLua(inbox);
+  fs.writeFileSync(tmp, '-- Written by the Legwork connector. Loaded by the game on /reload.\nLegwork_Inbox = ' + lua + '\n', 'utf8');
   renameRetry(tmp, p.inbox);
+  writeSlots(path.dirname(p.inboxDir), lua, renameRetry); // and for the button that needs no loading screen
 }
 
 export function writeInbox(p, inbox) {
@@ -105,7 +109,6 @@ export function plansOf(inbox, key) {
 // Installs or updates the Legwork addon folder from the copy inside the extension, so the player never
 // has to replace folders by hand (or ends up with an old addon next to a new connector).
 // Only ever touches Interface/AddOns/Legwork; plans live in Legwork_Inbox and are never written here.
-const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b || '0').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 export function installAddon(p, bundledDir) {
   if (process.env.LEGWORK_NO_ADDON_INSTALL) return { skipped: 'LEGWORK_NO_ADDON_INSTALL is set' };
   const src = path.join(bundledDir, 'Legwork');

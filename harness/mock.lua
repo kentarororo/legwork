@@ -20,10 +20,18 @@ C_AddOns = {
   IsAddOnLoaded = function(n) return addonState(n) == "loaded" end,
   GetAddOnInfo = function(n)
     local st = addonState(n)
-    return n, n, "", st ~= "missing", st == "missing" and "MISSING" or (st == "installed" and "DISABLED" or nil)
+    return n, n, "", st ~= "missing", st == "missing" and "MISSING" or (st == "installed" and "DISABLED" or st == "old" and "INTERFACE_VERSION" or st == "demand" and "DEMAND_LOADED" or nil)
   end,
   GetAddOnMetadata = function(_, field) if field == "Version" then return STATE.version or "0.4.0" end end,
   EnableAddOn = function(n) STATE.enabled = n end,
+  -- A LoadOnDemand addon: STATE.disk[name] is what its file does right now.
+  LoadAddOn = function(n)
+    STATE.loads = (STATE.loads or 0) + 1
+    if addonState(n) ~= "demand" then return nil, "MISSING" end
+    STATE.addons[n] = "loaded"
+    if STATE.disk and STATE.disk[n] then STATE.disk[n]() end
+    return true
+  end,
 }
 function date(fmt) return os.date(fmt, STATE.now or os.time()) end
 function IsInInstance() return STATE.instance ~= nil, STATE.instance and (STATE.instanceType or "party") or "none" end
@@ -47,6 +55,7 @@ C_QuestLog = {
 C_Container = {
   GetContainerNumSlots = function(b) return b == 0 and #STATE.bags or 0 end,
   -- a bag entry is { itemId, count, quality }; quality 0 is grey
+  GetContainerItemLink = function(_, s) local it = STATE.bags[s]; local n = it and (STATE.links or {})[it[1]]; return n and ("|Hitem:" .. it[1] .. "::|h[" .. n .. "]|h") or nil end,
   GetContainerItemInfo = function(b, s) local it = STATE.bags[s]; if it then return { itemID = it[1], stackCount = it[2], quality = it[3], isLocked = it.locked, hasNoValue = it.noValue } end end,
   UseContainerItem = function(b, s) local it = STATE.bags[s]; if STATE.onUse then STATE.onUse(b, s) end; USED[#USED + 1] = it and it[1] or false end,
 }
@@ -108,7 +117,7 @@ function DUMP_SV(name) return name .. " = " .. ser(_G[name], "") .. "\n" end
 -- 0.5.0: gear, item info, talents, loot, trade skills, combat log.
 -- STATE.gear = { [slot] = itemId }; STATE.items = { [id] = { loc, il, req, cls, sub, stats } }
 local function idOf(x) return type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)")) end
-function GetInventoryItemLink(_, slot) local id = (STATE.gear or {})[slot]; return id and ("|Hitem:" .. id .. "::|h[x]|h") or nil end
+function GetInventoryItemLink(_, slot) local id = (STATE.gear or {})[slot]; return id and ("|Hitem:" .. id .. "::|h[" .. ((STATE.links or {})[id] or "x") .. "]|h") or nil end
 function GetItemInfo(x)
   local id = idOf(x); local it = (STATE.items or {})[id]
   if not it then return nil end

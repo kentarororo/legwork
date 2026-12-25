@@ -78,12 +78,62 @@ function PS.RegisterGuide(def)
   PS.guides[def.id] = def
   return true
 end
+-- What the docs say about ticks, in small: a step is done when its goals are. Quest and level goals read the
+-- game; a bare kill, a task and a stop are ticked by the player (PS.tick) or skipped. The step shown is the
+-- first one not done. PS.view is the player looking at another step.
+local inside = false
+local function send(msg, ...) inside = true; local ok, e = pcall(fire, msg, ...); inside = false; if not ok then error(e, 0) end end
+local ticks = {} -- guide id -> goal key -> true
+local function key(st) local g = st.goals[1]; return table.concat({ g.t, tostring(g.quest or g.target or g.item or g.location or g.text or g.level or "") }, ":") end
+local function has(list, id) for _, q in ipairs(list or {}) do if q == id then return true end end return false end
+local function done(id, st)
+  if (ticks[id] or {})[key(st)] then return true end
+  for _, g in ipairs(st.goals) do
+    local ok = false
+    if g.t == "turnin" then ok = has(MOCK.completed, g.quest)
+    elseif g.t == "accept" then ok = has(MOCK.completed, g.quest); for _, q in ipairs(MOCK.log or {}) do if q.id == g.quest then ok = true end end
+    elseif g.t == "level" then ok = (MOCK.level or 0) >= g.level end
+    if not ok then return false end
+  end
+  return true
+end
+local function live(id) for i, st in ipairs(PS.guides[id].steps) do if not done(id, st) then return i end end end
+local seen = {}
+function PS.eval()
+  local id = PS.shown
+  if not id then return end
+  local now = live(id)
+  if seen[id] ~= (now or 0) then
+    seen[id] = now or 0
+    send("STEP_CHANGED", now); send("TABS_CHANGED", { { guideId = id, stepIndex = now } }, 1)
+  end
+end
+function PS.tick(id) id = id or PS.shown; ticks[id] = ticks[id] or {}; ticks[id][key(PS.guides[id].steps[live(id)])] = true; PS.eval() end
+function PS.untick(id) ticks[id or PS.shown] = {}; PS.eval() end
+function PS.live() return PS.shown and live(PS.shown) end
 -- SetGuide: shows a registered guide; GUIDE_CHANGED when the active guide changes.
 function PS.Engine.SetGuide(id)
   PS.log[#PS.log + 1] = "set"
   if not PS.guides[id] then return false end
-  if PS.shown ~= id then PS.shown = id; fire("GUIDE_CHANGED", id) end
+  if PS.shown ~= id then PS.shown = id; seen[id] = nil; send("GUIDE_CHANGED", id); PS.eval() end
   return true
 end
-PS.fire = fire
+-- ReplaceSteps: same guide, new steps. Done steps before the live one that the new list leaves out stay on top.
+function PS.API.ReplaceSteps(id, steps)
+  PS.log[#PS.log + 1] = "replace"
+  if inside then return false, "busy" end
+  local g = PS.guides[id]
+  if not g then return false, "unknown guide" end
+  if type(steps) ~= "table" or #steps == 0 then return false, "no steps" end
+  local err = PS.check({ id = id, pack = "lookup", title = "x", steps = steps })
+  if err then return false, err end
+  local new, all = {}, {}
+  for _, st in ipairs(steps) do new[key(st)] = true end
+  for i = 1, (live(id) or #g.steps + 1) - 1 do if not new[key(g.steps[i])] then all[#all + 1] = g.steps[i] end end
+  for _, st in ipairs(steps) do all[#all + 1] = st end
+  g.steps = all
+  if PS.shown == id then seen[id] = nil; send("GUIDE_CHANGED", id); PS.eval() end
+  return true
+end
+PS.fire = send
 Polestar = PS

@@ -51,6 +51,10 @@ export class Zones {
     const { name, wing } = dungeonQuery(q);
     const all = []; const seen = new Set();
     for (const d of this.dungeons.values()) { if (!seen.has(d.id)) { seen.add(d.id); all.push(d); } }
+    // Forever rebuilt a few old places under the same name (Hyjal Summit is a new raid in Mount Hyjal, not
+    // the Caverns of Time one). The Forever area wins; the old one, with its old entrance, is left out.
+    const rebuilt = new Set(all.filter(d => d.id >= FOREVER_AREAS).map(d => norm(d.name)));
+    for (let i = all.length - 1; i >= 0; i--) if (all[i].id < FOREVER_AREAS && rebuilt.has(norm(all[i].name))) all.splice(i, 1);
     const words = s => norm(s).split(' ').filter(Boolean);
     const want = words(name);
     if (!want.length) return [];
@@ -74,12 +78,13 @@ export class Zones {
   }
 }
 
+const FOREVER_AREAS = 16000; // area ids new in Forever start above this
 const norm = s => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').trim();
 const initials = s => norm(s).split(' ').map(w => w[0]).join('');
 // Short names players use (game facts).
 const ALIASES = {
   rfc: 'Ragefire Chasm', wc: 'Wailing Caverns', dm: 'Deadmines', vc: 'Deadmines', sfk: 'Shadowfang Keep', bfd: 'Blackfathom Deeps',
-  stocks: 'Stormwind Stockade', stockade: 'Stormwind Stockade', gnomer: 'Gnomeregan', rfk: 'Razorfen Kraul', rfd: 'Razorfen Downs',
+  stocks: 'Stockade', stockade: 'Stockade', 'stormwind stockade': 'Stockade', gnomer: 'Gnomeregan', rfk: 'Razorfen Kraul', rfd: 'Razorfen Downs',
   sm: 'Scarlet Monastery', scarlet: 'Scarlet Monastery', uld: 'Uldaman', ulda: 'Uldaman', zf: "Zul'Farrak", mara: 'Maraudon',
   st: "Temple of Atal'Hakkar", 'sunken temple': "Temple of Atal'Hakkar", sunken: "Temple of Atal'Hakkar", 'temple of atal hakkar': "Temple of Atal'Hakkar", brd: 'Blackrock Depths', lbrs: 'Blackrock Spire', ubrs: 'Blackrock Spire',
   brs: 'Blackrock Spire', dme: 'Dire Maul', dmw: 'Dire Maul', dmn: 'Dire Maul', scholo: 'Scholomance', strat: 'Stratholme', strath: 'Stratholme',

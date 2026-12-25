@@ -3,18 +3,12 @@
 // Off with the Settings switch "Check for updates" in game, or LEGWORK_NO_UPDATE_CHECK=1.
 import fs from 'fs';
 import path from 'path';
-import { VERSION } from './version.mjs';
+import { VERSION, newer } from './version.mjs';
+export { newer };
 
 export const VERSION_URL = 'https://raw.githubusercontent.com/kentarororo/legwork/main/connector/src/version.mjs';
 export const DOWNLOAD_URL = 'https://github.com/kentarororo/legwork#install-about-5-minutes';
 const DAY = 24 * 3600 * 1000;
-
-// a > b for "x.y.z" versions.
-export function newer(a, b) {
-  const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
-  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
-  return false;
-}
 
 const cacheFile = p => path.join(p.game, 'WTF', 'Legwork-update.json');
 export function readCache(p) { try { return JSON.parse(fs.readFileSync(cacheFile(p), 'utf8')); } catch { return null; } }
@@ -29,7 +23,8 @@ export async function checkUpdate(p, { force = false, enabled = true, fetchFn = 
   };
   const cache = readCache(p);
   if (!enabled || process.env.LEGWORK_NO_UPDATE_CHECK) return { ...out(cache), off: true };
-  if (!force && cache?.checked && now - cache.checked < DAY) return out(cache);
+  // A check "in the future" (the computer's clock was wrong once) counts as none.
+  if (!force && cache?.checked && cache.checked <= now + 600e3 && now - cache.checked < DAY) return out(cache);
   if (!fetchFn) return out(cache);
   try {
     const r = await fetchFn(VERSION_URL, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': 'legwork-update-check' } });

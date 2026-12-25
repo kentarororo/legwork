@@ -1,4 +1,4 @@
-// "Guide me to X": OneForAll's hand-checked guides first, then Questie. Finds the guide and turns it into
+// "Guide me to X": OneForAll's ready-made guides first, then Questie. Finds the guide and turns it into
 // the ordered list that plan_from_quests builds a plan from (quest steps get targets, arrows and ticks).
 // No AI and no route planning: the order is OneForAll's own.
 

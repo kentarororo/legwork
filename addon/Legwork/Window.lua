@@ -3,7 +3,7 @@
 -- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- A player can set any partner addon to Not used (right-click its tile, or Settings): with Polestar
 -- not used, guides show on Legwork's own step card (Card.lua) and the Guides tab lists the steps.
--- Legwork never answers questions in game: ask your AI app, then press Sync. Guide me needs no AI: the
+-- Legwork never answers questions in game: ask your AI app, then press Load my plan. Guide me needs no AI: the
 -- connector finds the guide (OneForAll, then Questie) after your Sync, and it loads at the Sync after that.
 -- Every reload comes from your click or key (ReloadUI only works from one).
 local ADDON, ns = ...
@@ -12,7 +12,9 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "sets", label = "Sets" }, { id = "settings", label = "Settings" } }
+local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "more", label = "More" } }
+-- Behind More: each opens from its line there, and More stays lit.
+local UNDER_MORE = { sets = true, settings = true }
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
 
@@ -26,7 +28,7 @@ end
 local loadedAt = time()
 function Win.LoadedAt() return loadedAt end
 
--- An ask nobody answered in this long is dropped, so the Guide tab never waits forever.
+-- An ask nobody answered in this long is dropped, so the Guides tab never waits forever.
 local STALE = 15 * 60
 
 -- ---------- asks ----------
@@ -53,6 +55,14 @@ function Win.Pending(kind)
   return a
 end
 
+-- Asked since the last loading screen (a guide, or an addon), so only a loading screen sends it.
+function Win.Unsent()
+  for _, a in pairs(asks()) do if type(a) == "table" and (a.t or 0) >= loadedAt then return true end end
+  return ns.Kit ~= nil and ns.Kit.Waiting() or ns.Sets ~= nil and ns.Sets.Pending() > 0
+end
+-- Nothing saved for this character yet: the first press has to save it.
+function Win.LoadingFirst() return LegworkDB.lastSync == nil end
+
 -- A guide the connector couldn't find: its reason, if it's newer than the newest plan.
 function Win.GuideError()
   local r = report("guide")
@@ -70,7 +80,7 @@ function Win.Ask(kind, arg)
   asks()[kind] = { t = t, arg = arg }
   if ns.Journal then ns.Journal.Add("ask", { kind = kind, arg = arg }) end
   if busy() then
-    say(IsInInstance and IsInInstance() and "saved. Press Sync once you're out of the dungeon to send it." or "saved. Press Sync after the fight to send it.")
+    say(IsInInstance and IsInInstance() and "saved. Press Load my plan once you're out of the dungeon to send it." or "saved. Press Load my plan after the fight to send it.")
     Win.Refresh(); return true
   end
   leaveOpen("plans")
@@ -80,12 +90,18 @@ end
 
 function Win.Tabs() local t = {} for i, x in ipairs(TABS) do t[i] = x.id end return t end
 
--- One line for the Guide tab: a Guide me on its way.
+-- One line for the Guides tab: a Guide me on its way.
 function Win.Waiting()
   local pend = Win.Pending("guide")
   if not pend then return nil end
-  if (pend.t or 0) >= loadedAt then return "Saved. Press Sync to send it." end
-  return "Finding your guide. Press Sync in a few seconds to load it."
+  if (pend.t or 0) >= loadedAt then return "Saved. Press Load my plan to send it." end
+  return "Your guide is on its way. Press Load my plan to show it."
+end
+
+-- The Load my plan button, when a loading screen is needed after all.
+local function loadNow()
+  leaveOpen(frame.tab)
+  ns.Sync()
 end
 
 -- ---------- building blocks ----------
@@ -178,8 +194,10 @@ function Win.Build()
   frame.ver:SetPoint("LEFT", frame.title, "RIGHT", 6, -1)
   frame.close = UI.Button(frame, "Close", function() Win.Hide() end)
   frame.close:SetPoint("TOPRIGHT", -PAD, -11)
-  frame.sync = UI.Button(frame, "Sync", function() leaveOpen(frame.tab); ns.Sync() end,
-    "Saves your character for " .. ns.AppName() .. " and loads any plan it sent. One short loading screen.")
+  frame.sync = UI.Button(frame, "Load my plan", function()
+      if not (Win.Unsent() or Win.LoadingFirst()) and ns.Live.Open() then return end
+      loadNow()
+    end, "Shows what " .. ns.AppName() .. " made for you, and saves your character for it. Sometimes takes one short loading screen.")
   frame.sync:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
   frame.whatson = UI.Button(frame, "What's on", function() Win.Hide(); ns.Choose.Show() end,
     "One short list: tick what you want on your screen and what Legwork may do for you.")
@@ -204,7 +222,7 @@ function Win.Build()
   if frame.hint.SetMaxLines then frame.hint:SetMaxLines(2) end
   frame.ask = UI.Button(frame, "Guide me", function() Win.AskTab() end, nil, 22)
   frame.ask:SetPoint("BOTTOMRIGHT", -PAD, 10)
-  -- What the player wants a guide for, on the Guide tab's footer.
+  -- What the player wants a guide for, on the Guides tab's footer.
   frame.edit = textBox(frame, "LegworkWindowGuide", false)
   -- "What next?": hand-ins, quests in your log and a few pick-ups near you, from your own progress.
   frame.nextBtn = UI.Button(frame, "What next?", function() Win.Guide("what next") end,
@@ -287,7 +305,7 @@ function DRAW.plans()
   setRows(list)
   frame.ask:SetLabel("Guide me")
   local err = Win.GuideError()
-  frame.hint:SetText(status("guide", err) or ("Steps come from %s, and play in %s. For anything else, ask %s, then press Sync."):format(
+  frame.hint:SetText(status("guide", err) or ("Steps come from %s, and play in %s. For anything else, ask %s, then press Load my plan."):format(
     Set.Uses("OneForAll") and "OneForAll, then Questie" or "Questie", ns.OwnGuide() and "Legwork's own step card" or "Polestar", ns.AppName()))
   frame.edit.Placeholder()
 end
@@ -301,7 +319,7 @@ Win.ADDONS = {
     without = "Your guides show on Legwork's own step card, with its arrow, and on the Guides tab" },
   { name = "Questie", folder = "Questie", slash = "/questie", need = "Required", what = "Quest data for every plan (can stay off)", data = true,
     without = "Its tile is hidden. Legwork still reads Questie's quest data files, so leave it installed (it can stay switched off)" },
-  { name = "OneForAll - Forever", folder = "OneForAll", slash = "/ofa", need = "Required", what = "Hand-checked chains for Guide me (can stay off)",
+  { name = "OneForAll - Forever", folder = "OneForAll", slash = "/ofa", need = "Required", what = "Ready-made chains for Guide me (can stay off)",
     without = "Guide me builds from Questie's quest chains alone" },
   -- Comes with Legwork (the connector installs the authors' own release, with their permission).
   { name = "Dungeon Maps", folder = "DungeonNav", slash = "/dnav", need = "Included", bundled = true,
@@ -312,7 +330,7 @@ Win.ADDONS = {
     what = "LFG Forever by Artefius: find a dungeon or raid group, filtered by role, class and level, with a raid manager. Also a tab on the game's Group Finder" },
   { name = "PathLab", folder = "Pathlab", slash = "/pathlab", need = "Included", bundled = true,
     without = "Legwork won't install or update it, and hands it no steps",
-    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. Polestar draws your guide's way, so PathLab leaves that alone unless you say otherwise on the Sets tab; without Polestar, Legwork hands it each step's place" },
+    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. Polestar draws your guide's way, so PathLab leaves that alone unless you say otherwise in Sets (under More); without Polestar, Legwork hands it each step's place" },
   { name = "TacoTip", folder = "TacoTip", slash = "/tacotip", need = "Included", bundled = true,
     without = "Legwork won't install or update it",
     what = "TacoTip by AcidBomb, after kebabstorm's: gear score, item level and talents when you point at a player" },
@@ -378,13 +396,13 @@ function Win.MenuAddons()
   return out
 end
 
--- Every tile in order: partners (a missing boss mod only if neither is there), then the rest.
+-- Every tile in order: partners, then the rest.
 function Win.TileList()
   local list = {}
-  local bossMod = C.AddonState("BigWigs") ~= "missing" or C.AddonState("DBM-Core") ~= "missing"
   for _, a in ipairs(Win.ADDONS) do
     local st = C.AddonState(a.folder)
-    if Set.Uses(a.folder) and not (a.need == "Fights" and st == "missing" and (bossMod or a.folder == "DBM-Core")) then list[#list + 1] = a end
+    -- An addon Legwork doesn't come with has no tile until the player has it: nobody needs to go and get one.
+    if Set.Uses(a.folder) and (st ~= "missing" or ns.Kit and ns.Kit.NAMES[a.folder]) then list[#list + 1] = a end
   end
   for _, a in ipairs(Win.MenuAddons()) do if Set.Uses(a.folder) then list[#list + 1] = a end end
   return list
@@ -392,7 +410,7 @@ end
 
 -- "Don't use": the player's own choice, per addon. Legwork hides its tile, stops reminding about it,
 -- hands it nothing, and the connector neither installs it nor builds from it. Nothing is deleted and
--- the addon itself isn't switched off (that's the Sets tab). Settings brings it back.
+-- the addon itself isn't switched off (that's Sets (under More)). Settings brings it back.
 function Win.Partner(folder)
   for _, a in ipairs(Win.ADDONS) do if a.folder == folder then return a end end
 end
@@ -404,9 +422,9 @@ function Win.StopUsing(a)
     or ("%s is hidden from Home."):format(a.name)
   if C.AddonState(a.folder) == "loaded" and not (partner and partner.data) then
     msg = msg .. (a.folder == "Polestar" and " It still loads with the game (and keeps the guide it's showing until a loading screen)" or " It still loads with the game")
-      .. ": switch it off on the Sets tab if you don't want it at all."
+      .. ": switch it off in Sets (under More) if you don't want it at all."
   end
-  say(msg .. " Bring it back on the Settings tab.")
+  say(msg .. " Bring it back in Settings (under More).")
   UI.Refresh(); Win.Refresh()
   return true
 end
@@ -427,12 +445,13 @@ function Win.OpenAddon(a)
   local state = C.AddonState(a.folder)
   if ns.Kit and ns.Kit.Missing(a.folder) then
     if ns.Kit.Ask(a.folder) then
-      say(("%s will be installed. Press Sync, keep %s open for a minute, then quit and start the game."):format(a.name, ns.AppName()))
+      say(("%s will be installed. Press Load my plan, keep %s open for a minute, then quit and start the game."):format(a.name, ns.AppName()))
     end
     Win.Refresh()
     return false
   end
   if state == "missing" then say(("%s isn't installed. Open your AI app once and Legwork puts it in for you (CurseForge has it too), then restart the game."):format(a.name)); return false end
+  if C.OutOfDate(a.folder) then say(("the game sees %s as out of date. %s"):format(a.name, C.LET_OLD)); return false end
   if state ~= "loaded" then
     -- Switched off: switch it on for this character and reload, all from this one click.
     local enable = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
@@ -544,7 +563,7 @@ function DRAW.home()
   h.me:SetText(("Level %s %s%s"):format(tostring(lvl), cls or "", zone ~= "" and (" in " .. zone) or ""))
   local log, ready, n = C.QuestLog(), 0, 0
   for _, q in pairs(log) do n = n + 1; if q.complete then ready = ready + 1 end end
-  h.meSub:SetText(("%d quest%s in your log, %d ready to hand in. Synced %s."):format(n, n == 1 and "" or "s", ready, UI.Ago(LegworkDB.lastSync)))
+  h.meSub:SetText(("%d quest%s in your log, %d ready to hand in. Saved %s."):format(n, n == 1 and "" or "s", ready, UI.Ago(LegworkDB.lastSync)))
   h.handin:SetLabel(ready > 0 and ("Hand in %d"):format(ready) or "Hand in quests")
   h.handin:SetEnabled(ready > 0)
   -- Your guide.
@@ -582,14 +601,30 @@ function DRAW.home()
       b.label:SetText(a.name:gsub(" %- Forever", ""):gsub(" Guides", ""))
       b.state:SetText(st == "loaded" and "|cff66dd66Open|r" or st == "missing" and "|cffff6060Get it|r" or "|cffffd14dSwitch on|r")
       local kit = ns.Kit and ns.Kit.Missing(a.folder) and { ns.Kit.Say(a.folder) } or nil
-      if kit then b.state:SetText(ns.Kit.State(a.folder) == "ready" and "|cffffd14dRestart|r" or ns.Kit.Fresh(a.folder) and "|cffffd14dPress Sync|r" or "|cffff6060Get it|r") end
-      local action = st == "loaded" and "Click to open." or st == "missing" and (kit and ("Comes with Legwork. " .. kit[2]) or "Not installed: click for where to get it.") or "Switched off: click to switch it on (one loading screen)."
+      if kit then b.state:SetText(ns.Kit.State(a.folder) == "ready" and "|cffffd14dRestart|r" or ns.Kit.Fresh(a.folder) and "|cffffd14dLoad my plan|r" or "|cffff6060Get it|r") end
+      local old = C.OutOfDate(a.folder)
+      if old then b.state:SetText("|cffff6060Out of date|r") end
+      local action = st == "loaded" and "Click to open." or st == "missing" and (kit and ("Comes with Legwork. " .. kit[2]) or "Not installed: click for where to get it.") or old and ("The game sees it as out of date, most likely since a patch. " .. C.LET_OLD) or "Switched off: click to switch it on (one loading screen)."
       b.tipLines = { a.name, { (a.need and (a.need .. ". ") or "") .. (a.what ~= "" and (a.what .. ". ") or "") .. action, 1, 1, 1 },
         { "Right-click: don't use it in Legwork (Settings brings it back).", 0.6, 0.6, 0.6, true } }
     end
   end
   local more = #list > per
-  frame.hint:SetText(status("home", Win.GuideError()) or (more and "Scroll for more addons. " or "") .. ("Questions? Ask %s, then press Sync."):format(ns.AppName()))
+  frame.hint:SetText(status("home", Win.GuideError()) or (more and "Scroll for more addons. " or "") .. ("Questions? Ask %s, then press Load my plan."):format(ns.AppName()))
+end
+
+function DRAW.more()
+  frame.head:SetText("More")
+  frame.sub:SetText("Most players only need What's on. These are for when you want to go further.")
+  setRows({
+    { wide = true, b = "What's on: the short list", c = "|cffffd14dOpen|r", onClick = function() Win.Hide(); ns.Choose.Show() end,
+      tip = { "What's on", { "One tick per thing on your screen, and what Legwork may do for you.", 1, 1, 1 } } },
+    { wide = true, goto_ = "sets", b = "Sets: save and switch combinations of addons", c = "|cffffd14dOpen|r", onClick = function() Win.Show("sets") end,
+      tip = { "Sets", { "Name what's on now, and switch back to it with one click. Also turns single addons on or off.", 1, 1, 1 } } },
+    { wide = true, goto_ = "settings", b = "Settings: every switch Legwork has", c = "|cffffd14dOpen|r", onClick = function() Win.Show("settings") end,
+      tip = { "Settings", { ("You can also ask %s to change any of them."):format(ns.AppName()), 1, 1, 1 } } },
+  })
+  frame.hint:SetText(status("more") or "")
 end
 
 function DRAW.settings()
@@ -642,7 +677,7 @@ function DRAW.settings()
     list[#list + 1] = { wide = true, addon = a.folder, b = a.name, c = used and ("|cff7fd47f" .. yes .. "|r") or ("|cff888888" .. no .. "|r"),
       onClick = function() if Set.Uses(a.folder) then Win.StopUsing(a) else Win.UseAgain(a) end end,
       tip = { a.name, { (partner and partner.without and ("Not used: " .. partner.without .. ". ") or "Hidden: its tile leaves Home. ")
-        .. "Nothing is deleted, and the addon isn't switched off: that's the Sets tab.", 1, 1, 1 } } }
+        .. "Nothing is deleted, and the addon isn't switched off: that's Sets (under More).", 1, 1, 1 } } }
   end
   for _, a in ipairs(Win.ADDONS) do line(a, a) end
   for _, folder in ipairs(Set.NotUsed()) do
@@ -655,7 +690,7 @@ end
 -- ---------- Sets: what's on ----------
 -- One loading screen switches to what was picked. Only ever reached from a click on a line here.
 local function reload(msg)
-  if InCombatLockdown and InCombatLockdown() then say("that's saved. Press Sync after the fight for the loading screen."); Win.Refresh(); return end
+  if InCombatLockdown and InCombatLockdown() then say("that's saved. Press Load my plan after the fight."); Win.Refresh(); return end
   say(msg); leaveOpen("sets")
   ns.Sync()
 end
@@ -779,7 +814,7 @@ function Win.SaveSet()
   local set, err = ns.Sets.Save(name)
   if not set then say(err); return false end
   frame.edit.edit:SetText(""); frame.edit.edit:ClearFocus()
-  say(("saved the set %s: what's on right now. Click it on the Sets tab to come back to it."):format(set.name))
+  say(("saved the set %s: what's on right now. Click it in Sets (under More) to come back to it."):format(set.name))
   Win.Refresh()
   return true
 end
@@ -806,14 +841,14 @@ function Win.Refresh()
   if not frame or not frame:IsShown() then return end
   frame.ver:SetText(C.AddonVersion() or "")
   local v = ns.VersionNotes and ns.VersionNotes() or {}
-  local note = v.mismatch and "|cffff6060Addon and connector versions differ: restart your AI app and the game.|r"
+  local note = v.mismatch and "|cffff6060Half of Legwork is older than the other half: restart your AI app, then the game.|r"
     or v.update and ("|cffffd14dNew Legwork out: ask %s: \"update Legwork from github.com/kentarororo/legwork\".|r"):format(ns.AppName())
-  frame.who:SetText(("%s, synced %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
+  frame.who:SetText(("%s, saved %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
   local fighting = InCombatLockdown and InCombatLockdown()
   frame.sync:SetEnabled(not fighting)
-  frame.sync:SetLabel("Sync")
+  frame.sync:SetLabel("Load my plan")
   for _, b in ipairs(tabs) do
-    local on = b.id == frame.tab
+    local on = b.id == frame.tab or b.id == "more" and UNDER_MORE[frame.tab] or false
     b.text:SetTextColor(unpack(on and K.GOLD or K.GREY)); b.line:SetShown(on)
   end
   local t = frame.tab
@@ -830,6 +865,7 @@ end
 
 local TAB_IDS = {}
 for _, t in ipairs(TABS) do TAB_IDS[t.id] = true end
+for id in pairs(UNDER_MORE) do TAB_IDS[id] = true end
 function Win.Show(tab)
   Win.Build()
   if tab == "addons" then tab = "home" end -- 0.16.0's Addons tab is part of Home now
@@ -854,7 +890,9 @@ local mm
 function Win.BuildMinimap()
   if mm or not Minimap then return mm end
   local st = LegworkDB.ui
-  mm = CreateFrame("Button", "LegworkMinimapButton", Minimap)
+  -- Beside the minimap, not inside it: addons that gather the minimap's buttons into a bar (OneForAll does so
+  -- from its first start) take the minimap's own children, and this icon is how you open Legwork.
+  mm = CreateFrame("Button", "LegworkMinimapButton", UIParent)
   mm:SetSize(31, 31); mm:SetFrameStrata("MEDIUM"); mm:SetFrameLevel(8)
   mm:RegisterForClicks("LeftButtonUp", "RightButtonUp"); mm:RegisterForDrag("LeftButton")
   local icon = mm:CreateTexture(nil, "BACKGROUND")
@@ -868,8 +906,12 @@ function Win.BuildMinimap()
     local a = math.rad(st.mmAngle or 200)
     local r = ((Minimap.GetWidth and Minimap:GetWidth() or 140) / 2) + 10
     if r < 80 then r = 80 end
+    -- As big as the minimap makes its own buttons (its size is set in the game's Edit Mode).
+    local own, screen = Minimap.GetEffectiveScale and Minimap:GetEffectiveScale(), UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if own and screen and own > 0 and screen > 0 then mm:SetScale(own / screen) end
     mm:ClearAllPoints(); mm:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
   end
+  Win.PlaceMinimap = place
   place()
   mm:SetScript("OnClick", function(_, button) ns.Choose.Icon(button) end)
   mm:SetScript("OnDragStart", function(self)
@@ -882,19 +924,27 @@ function Win.BuildMinimap()
   end)
   mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   mm:SetScript("OnEnter", function(self)
-    UI.Tip(self, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync. Drag to move.", 1, 1, 1 } })
+    UI.Tip(self, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan. Drag to move.", 1, 1, 1 } })
   end)
   mm:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- It comes and goes with the minimap.
+  if Minimap.HookScript then
+    Minimap:HookScript("OnShow", Win.UpdateMinimap); Minimap:HookScript("OnHide", Win.UpdateMinimap)
+    Minimap:HookScript("OnSizeChanged", place)
+  end
   Win.UpdateMinimap()
   return mm
 end
-function Win.UpdateMinimap() if mm then mm:SetShown(Set.On("minimap")) end end
+function Win.UpdateMinimap()
+  if mm and Win.PlaceMinimap then Win.PlaceMinimap() end
+  if mm then mm:SetShown(Set.On("minimap") and (Minimap.IsVisible == nil or Minimap:IsVisible()) and true or false) end
+end
 
 -- The game's addon menu under the minimap (the .toc names these): Legwork is always listed there,
 -- even with the minimap button switched off or hidden by another addon.
 function Legwork_OnAddonCompartmentClick(_, button) ns.Choose.Icon(button) end
 function Legwork_OnAddonCompartmentEnter(_, row)
-  UI.Tip(row, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync.", 1, 1, 1 } })
+  UI.Tip(row, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan.", 1, 1, 1 } })
 end
 function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
@@ -923,7 +973,7 @@ function Win.BuildFloating()
     st.fbPoint, st.fbX, st.fbY = p, x, y
   end)
   fb:SetScript("OnEnter", function(self)
-    local lines = { "Legwork", { "Click: pick what's on, and open your guides. Right-click: sync. Drag to move.", 1, 1, 1 } }
+    local lines = { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan. Drag to move.", 1, 1, 1 } }
     local v = ns.VersionNotes and ns.VersionNotes() or {}
     if v.update then lines[#lines + 1] = { v.update, 1, 0.82, 0.3, true } end
     UI.Tip(self, lines)
