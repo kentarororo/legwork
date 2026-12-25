@@ -1,40 +1,29 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="ui.css"><style>
-.frame{width:1600px;height:680px;display:grid;grid-template-columns:1fr 640px;gap:40px;padding:60px 80px}
-h1{font-size:92px;letter-spacing:.02em;margin:16px 0 8px}
-.tag{font-size:30px;line-height:1.3;max-width:780px}
-.tag b{color:var(--gold);font-weight:500}
-.ways{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px;max-width:800px}
-.way{background:var(--panel);border:1px solid var(--edge);border-top:3px solid var(--gold);padding:18px 20px}
-.way .k{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-.way h3{font:700 23px 'Cinzel';color:var(--gold);margin:6px 0 6px}
-.way p{font-size:19px;line-height:1.35}
-.way q{color:#f2ede0;quotes:"\201C" "\201D"}
-.pills{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
-.pill{font-size:16px;padding:7px 14px;border:1px solid var(--edge);border-radius:999px;color:var(--mute)}
-.side{align-self:center;display:flex;flex-direction:column;gap:14px}
-.box{background:var(--panel);border:1px solid var(--edge);padding:18px 22px}
-.box .k{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-.box h3{font:700 24px 'Cinzel';color:var(--gold);margin:6px 0 8px}
-.box p{font-size:19px;line-height:1.4}
-.box ol{margin:6px 0 0 22px;font-size:18px;line-height:1.5;color:#e9e3d3}
-.down{text-align:center;color:var(--gold);font-size:30px;line-height:1}
-.down span{display:block;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-top:4px}
-.cap{text-align:center;font-size:15px;color:var(--mute)}
-</style></head><body><div class="frame">
-<div>
- <div class="eyebrow">World of Warcraft: Forever addon · AI connector</div>
- <h1>Legwork</h1>
- <div class="tag">Turns your AI into <b>a smart assistant for WoW</b>. It knows your character, does the research, and puts the plan in your game as a guide that <b>ticks itself off</b>.</div>
- <div class="ways">
-  <div class="way"><div class="k">In your AI app</div><h3>Ask</h3><p><q>What do I need before Blackmaw Hold?</q> <q>Sell my greys for me.</q> Claude, ChatGPT or any MCP app.</p></div>
-  <div class="way"><div class="k">In game, no AI</div><h3>Guide me</h3><p>Type <q>Onyxia attunement</q> on Home. The steps come from OneForAll and QuestieDB.</p></div>
- </div>
- <div class="pills"><span class="pill">One file installs everything</span><span class="pill">Knows your character</span><span class="pill">Plans checked for your game</span><span class="pill">Sets up your addons</span><span class="pill">Never plays for you</span></div>
-</div>
-<div class="side">
- <div class="box"><div class="k">You ask your AI</div><h3>Onyxia attunement</h3><p>14 steps from OneForAll and QuestieDB, starting where your character stands, checked for the addon that plays them.</p></div>
- <div class="down">&#8595;<span>press Load my plan</span></div>
- <div class="box"><div class="k">In your game</div><ol><li>Pick up "Warlord's Command" in Kargath</li><li>Kill Highlord Omokk, Voone and Wyrmthalak</li><li>Hand in to Warlord Goretooth</li></ol><p style="margin-top:8px;color:var(--mute);font-size:17px">Polestar shows the steps, its arrow and map pins, and ticks them as you play.</p></div>
- <div class="cap">Diagram, not a screenshot</div>
-</div>
-</div></body></html>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{height:660px}.art{background-size:1370px auto;background-position:0 58%}
+.shade{background:linear-gradient(90deg,rgba(8,6,4,.9) 0,rgba(8,6,4,.72) 28%,rgba(8,6,4,0) 50%,rgba(8,6,4,0) 62%,rgba(8,6,4,.45) 100%)}
+.brand{left:44px;top:36px;display:flex;align-items:center;gap:18px}
+.brand img{border-radius:14px;border:2px solid var(--gold2)}
+h1{font-size:62px;line-height:1;text-shadow:0 3px 14px #000}
+.tag{left:46px;top:154px;width:520px;font-size:24px;line-height:1.22;font-weight:500;text-shadow:0 2px 8px #000}
+.chat{position:absolute;left:44px;top:208px;width:450px}
+</style></head><body><div class="frame"><div class="art road"></div><div class="shade"></div>
+<div class="abs brand"><img src="art/logo.jpg" width="92" height="92"><h1>Legwork</h1></div>
+<div class="abs tag">Ask your AI. Press one button. Follow the arrow.</div>
+<div class="chat"><div class="cb"><i></i><i></i><i></i><span style="margin-left:6px">Claude, ChatGPT or any AI app</span></div><div class="bd">
+<div class="me">I want to run Blackmaw Hold. What do I need first?</div>
+<div class="tool" id="tl"></div>
+<div class="ai">Five quests to pick up before you go in, so one run counts for all of them. I made you a guide: <b>38 steps</b>, and each one ticks itself. In game, press <b>Load my plan</b>.</div></div></div>
+<div id="a" class="abs" style="left:600px;top:26px;margin-left:-20px;width:260px"></div>
+<div id="m" class="abs" style="right:34px;top:26px"></div>
+<div id="g" class="abs" style="right:34px;top:206px"></div>
+<div class="note">Illustration</div></div>
+<script src="scene.js"></script><script>
+put('#tl', `${logo(22)}<span>Legwork read your level, quests and bags</span>`);
+put('#a', arrow({ t: 'Ogtinc', d: '212 yards', deg: 14, s: 88 }));
+put('#m', mini());
+put('#g', guide({ title: 'Blackmaw Hold prep', count: '1 / 38', pct: 3, steps: [
+ { s: 'done', t: 'Pick up "The Twin Bears"' },
+ { s: 'on', t: 'Pick up "Claws That Rend, Tusks that Gore"', w: 'Ogtinc, Azshara 42, 43' },
+ { t: 'Pick up "Beneath Nordrassil"', w: 'Jediga, Azshara 23, 51' },
+ { t: 'Pick up "Blackmaw Magic"', w: 'Muln Earthfury, Mulgore 33, 23' }, { t: 'Pick up "Blackmaw Counter-Offensive"', w: 'Gorn One Eye, Felwood 65, 3' }] }));
+</script></body></html>

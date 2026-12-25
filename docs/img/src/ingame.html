@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{height:720px}.shade{background:linear-gradient(180deg,rgba(6,6,10,.55) 0,rgba(6,6,10,.1) 25%,rgba(6,6,10,0) 60%,rgba(6,6,10,.75) 100%)}
+.map{position:absolute;left:34px;top:34px;width:396px;padding:9px}
+.map .t{display:flex;justify-content:space-between;font-size:18px;color:var(--gold);padding:0 4px 7px}
+.key{display:flex;gap:18px;font-size:17px;padding:8px 4px 1px;color:#ddd3bf}
+.key i{display:inline-block;width:26px;height:0;border-top:4px solid #ffd45e;vertical-align:middle;margin-right:7px}
+.key i.b{border-top:4px dotted #5fd0ff}
+.tip{position:absolute;left:572px;top:368px;background:rgba(9,10,22,.94);border:1px solid #6d7186;border-radius:5px;padding:10px 14px;font-size:18px;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.dotp{position:absolute}
+.leg{position:absolute;left:34px;right:34px;bottom:36px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.leg div{display:grid;grid-template-columns:30px 1fr;gap:11px;font-size:18px;line-height:1.22;color:#e8dfcc;text-shadow:0 1px 4px #000}
+.leg b{display:block;color:var(--gold);font-size:20px}
+</style></head><body><div class="frame"><div class="art camp"></div><div class="shade"></div>
+<div class="win map"><div class="t"><b>Azshara</b><span>Your map</span></div><svg id="mp" width="376" height="236" viewBox="0 0 376 236" style="display:block"></svg>
+<div class="key"><span><i></i>Polestar's way</span><span><i class="b"></i>PathLab's way</span></div></div>
+<div id="a" class="abs" style="left:448px;top:28px;width:270px"></div>
+<div id="m" class="abs" style="right:34px;top:26px"></div>
+<div id="g" class="abs" style="right:34px;top:206px"></div>
+<div class="tip"><span style="color:#ffd14d">Mirelle</span>, level 55 Warrior<br>Gear score <b style="color:#7ddc7d">1120</b><br>Item level <b>58</b></div>
+<span class="dot dotp" style="left:20px;top:20px">1</span><span class="dot dotp" style="left:626px;top:34px">2</span><span class="dot dotp" style="right:381px;top:194px">3</span><span class="dot dotp" style="left:558px;top:354px">4</span>
+<div class="leg">
+<div><span class="dot">1</span><span><b>Two routes</b>Compare them, or keep one.</span></div>
+<div><span class="dot">2</span><span><b>One arrow</b>Turns to the next step by itself.</span></div>
+<div><span class="dot">3</span><span><b>Your AI's plan</b>Every step ticks as you play.</span></div>
+<div><span class="dot">4</span><span><b>Gear at a glance</b>Point at a player to see it.</span></div></div>
+<div class="note">Illustration</div></div>
+<script src="scene.js"></script><script>
+document.querySelector('#mp').innerHTML = land(376, 236) + `<path d="M118 196C150 150 96 116 150 86S206 74 226 46" fill="none" stroke="#2a1c04" stroke-width="8" opacity=".45"/><path d="M118 196C150 150 96 116 150 86S206 74 226 46" fill="none" stroke="#ffd45e" stroke-width="4.5" stroke-linecap="round"/><path d="M118 196C190 190 178 132 192 110S250 84 226 46" fill="none" stroke="#5fd0ff" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 9"/><circle cx="226" cy="46" r="9" fill="#ffd45e" stroke="#2a1c04" stroke-width="2.5"/><path d="M118 184l9 22-9-6-9 6z" fill="#fff" stroke="#222" stroke-width="1.5"/>`;
+put('#a', arrow({ t: 'Prince Halanox', d: '340 yards', deg: 38, s: 88 }));
+put('#m', mini());
+put('#g', guide({ title: 'Blackmaw Hold prep', count: '5 / 38', pct: 13, steps: [
+ { s: 'done', t: 'Pick up "Blackmaw Counter-Offensive"' },
+ { s: 'on', t: 'Kill Prince Halanox', w: 'Elite, Azshara 66, 19' },
+ { t: 'Hand in "Blackmaw Counter-Offensive"', w: 'Gatekeeper Rageroar, Azshara 42, 20' },
+ { t: 'Hand in "Beneath Nordrassil"', w: 'Nara Wildmane, Thunder Bluff 76, 32' }] }));
+</script></body></html>

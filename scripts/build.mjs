@@ -62,7 +62,7 @@ run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(roo
 
 // Extension: manifest, server, sources and production dependencies.
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
-for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json', 'companions.json']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
+for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json', 'companions.json', 'icon.png']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
 for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, f));
 // So do the small companion zips, as they are: those players get without any download.

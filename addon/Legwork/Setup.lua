@@ -143,7 +143,7 @@ function S.Login()
   S.changed = nil
   if ok and changed and #changed > 0 then
     local app = ns.AppName and ns.AppName() or "your AI app"
-    print(("|cffffd14dLegwork:|r %s changed %d setting%s for you: %s. (Click the kick icon to change them back.)"):format(app, #changed, #changed == 1 and "" or "s", table.concat(changed, "; ")))
+    print(("|cffffd14dLegwork:|r %s changed %d setting%s for you: %s. (Click the orc icon to change them back.)"):format(app, #changed, #changed == 1 and "" or "s", table.concat(changed, "; ")))
   end
   return ok and changed or nil
 end

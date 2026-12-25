@@ -91,7 +91,7 @@ function UI.Refresh()
       if ns.Play then ns.Play(nxt, true) end
       plan, done, total, first = P.Evaluate()
     elseif offer then
-      UI.Toast(("%s is done. Up next: %s, %d steps. Click the kick icon, then My guides, to play it."):format(plan.goal or "That plan",
+      UI.Toast(("%s is done. Up next: %s, %d steps. Click the orc icon, then My guides, to play it."):format(plan.goal or "That plan",
         (offer.goal or "a suggestion"):gsub("^Up next: ", ""), P.OpenSteps(offer)))
     end
     if not nxt and ns.Polestar and not (ns.OwnGuide and ns.OwnGuide()) and ns.Polestar.Back() then

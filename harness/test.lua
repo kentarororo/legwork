@@ -384,9 +384,9 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("minimap button made", LegworkMinimapButton ~= nil)
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  check("0.26.0: the kick icon by the minimap closes the list the first start opened, and opens it again", not ns.Choose.IsShown())
+  check("0.26.0: the orc icon by the minimap closes the list the first start opened, and opens it again", not ns.Choose.IsShown())
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  check("the kick icon opens the list of what's on", ns.Choose.IsShown() and not ns.Window.IsShown())
+  check("the orc icon opens the list of what's on", ns.Choose.IsShown() and not ns.Window.IsShown())
   LegworkChoose:Show(); ns.Choose.Frame().more._scripts.OnClick(ns.Choose.Frame().more)
   check("My guides on that list opens the window", ns.Window.IsShown() and ns.Window.Tab() == "home" and not ns.Choose.IsShown())
   ns.Window.Show("plans")
@@ -597,11 +597,11 @@ do
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
   check("and closes it", not ns.Choose.IsShown())
   local told = 0
-  for _, l in ipairs(PRINTED) do if l:find("click the kick icon by the minimap", 1, true) then told = told + 1 end end
+  for _, l in ipairs(PRINTED) do if l:find("click the orc icon by the minimap", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
   local toc = io.open(dir .. "/Legwork.toc"):read("*a")
-  check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Interface\\Icons\\Ability_Kick", 1, true))
-  check("the logo is the game's own Kick icon", ns.Window.LOGO == "Interface\\Icons\\Ability_Kick")
+  check("toc lists Legwork in the addon menu with its logo", toc:find("## AddonCompartmentFunc: Legwork_OnAddonCompartmentClick", 1, true) and toc:find("Interface\\AddOns\\Legwork\\Logo.tga", 1, true))
+  check("the logo is Legwork's own file, and it ships with the addon", ns.Window.LOGO == "Interface\\AddOns\\Legwork\\Logo.tga" and io.open(dir .. "/Logo.tga", "rb") ~= nil)
   -- The Legwork button on screen: opens the window, drags anywhere, has its own switch.
   check("on-screen Legwork button made, and off on a calm screen", LegworkFloatButton ~= nil and not LegworkFloatButton:IsShown())
   ns.Settings.Toggle("floating", true)
@@ -2404,7 +2404,7 @@ do
   MOCK.instance, MOCK.mapOrigin = nil, nil
 end
 
--- 45m. 0.26.0: What's on. One list of plain names, once at the first start and then behind the kick icon.
+-- 45m. 0.26.0: What's on. One list of plain names, once at the first start and then behind the orc icon.
 do
   local asked, on
   local ALL = { QuestieDB = "installed", OneForAll = "loaded", Polestar = "loaded", Pathlab = "loaded", DungeonNav = "loaded", LFGForever = "loaded", TacoTip = "loaded", Legwork_Inbox = "loaded" }
@@ -2466,7 +2466,7 @@ do
   check("tick: the other minimap buttons", PolestarMinimapButton:IsShown() and LibDBIcon10_TacoTip:IsShown())
   click(ns, "addonbuttons")
   check("untick: they hide again", not PolestarMinimapButton:IsShown())
-  click(ns, "floating"); check("tick: a kick icon on the screen", LegworkFloatButton:IsShown())
+  click(ns, "floating"); check("tick: an orc icon on the screen", LegworkFloatButton:IsShown())
   for _, k in ipairs({ "selljunk", "repair", "autoquest" }) do click(ns, k) end
   check("tick: the three chores", ns.Settings.On("selljunk") and ns.Settings.On("repair") and ns.Settings.On("autoquest"))
   check("no addon switched: Done just closes", ns.Choose.Done() == "closed" and RELOADS == 0)
@@ -2475,7 +2475,7 @@ do
   ns = play({ saved = db, polestar = PolestarDB, pathlab = PathlabOptions, keep = true })
   check("next login: nothing asked, no list", #asked == 0 and not ns.Choose.IsShown() and PathlabOptions.panel == true, table.concat(asked, ", "))
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  check("next login: the kick icon shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
+  check("next login: the orc icon shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
 
   -- A whole addon: off for this character, with one loading screen from Done.
   click(ns, "score")
@@ -2549,8 +2549,8 @@ do
     db = LegworkDB; ns = play({ saved = db })
     check("answered (" .. how .. "): it doesn't ask again", not ns.Choose.IsShown() and db.choose.shown ~= nil)
   end
-  -- The kick icon sits beside the minimap: an addon that gathers the minimap's own buttons can't take it.
-  check("the kick icon isn't a child of the minimap", LegworkMinimapButton._parent == UIParent)
+  -- The orc icon sits beside the minimap: an addon that gathers the minimap's own buttons can't take it.
+  check("the orc icon isn't a child of the minimap", LegworkMinimapButton._parent == UIParent)
   Minimap:Hide(); Minimap._scripts.OnHide(Minimap)
   check("and hides with the minimap", not LegworkMinimapButton:IsShown())
   Minimap:Show(); Minimap._scripts.OnShow(Minimap)

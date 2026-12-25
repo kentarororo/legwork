@@ -1,55 +1,32 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="ui.css"><style>
-.frame{width:1600px;height:1000px;padding:56px 90px;display:grid;grid-template-columns:744px 1fr;gap:80px}
-h2{font-size:40px;margin:10px 0 18px}
-/* Legwork's list at 2x game scale: 372 wide, rows of 22. */
-.pick{width:744px;background:rgba(13,11,10,.96);border:1px solid rgba(158,128,56,.9);box-shadow:0 30px 80px rgba(0,0,0,.6);padding:24px 28px}
-.pick .hd{display:flex;align-items:center;gap:16px}
-.pick .ic{width:46px;height:46px;border:1px solid #000;background:linear-gradient(135deg,#d9c48c,#8a6a34 55%,#5b4424)}
-.pick .ti{font-size:32px;color:var(--gold)}
-.pick .sub{font-size:21px;color:#bfb9ad;margin:10px 0 14px}
-.pick .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
-.pick .btn{height:50px;display:grid;place-items:center;font-size:21px;color:var(--gold);border:1px solid #736648;background:rgba(255,255,255,.06)}
-.pick .btn.on{background:rgba(255,209,77,.24)}
-.pick .g{font-size:18px;color:var(--gold);margin:16px 0 8px}
-.pick .r{display:flex;align-items:center;height:44px;padding:0 8px;font-size:24px;color:#f2ede0}
-.pick .r i{width:28px;height:28px;border:2px solid #99875c;margin-right:20px;position:relative;flex:none}
-.pick .r.y i:after{content:"";position:absolute;left:8px;top:-5px;width:10px;height:23px;border:solid #ffd14d;border-width:0 5px 5px 0;transform:rotate(42deg)}
-.pick .r span{margin-left:auto;font-size:18px;color:#8c877f}
-.pick .ft{display:flex;justify-content:space-between;margin-top:18px}
-.pick .ft .btn{height:46px;padding:0 26px}
-.steps{display:grid;grid-template-columns:34px 1fr;gap:26px 16px;align-content:start;margin-top:34px}
-.steps .k{width:32px;height:32px;border-radius:50%;background:var(--gold);color:var(--bg);font:700 17px 'Cinzel';display:grid;place-items:center}
-.steps h4{font:700 23px 'Alegreya Sans';color:var(--ink)}
-.steps p{font-size:20px;color:var(--mute);line-height:1.3}
-</style></head><body><div class="frame">
-<div class="pick">
- <div class="hd"><div class="ic"></div><div class="ti">What do you want on?</div></div>
- <div class="sub">Pick one, or tick your own. The kick icon opens this again.</div>
- <div class="three"><div class="btn">Just my guide</div><div class="btn on">My guide and helpers</div></div>
- <div class="g">ON MY SCREEN</div>
- <div class="r y"><i></i>Guide window and arrow<span>Polestar</span></div>
- <div class="r y"><i></i>Dungeon tracker and loot feed<span>OneForAll</span></div>
- <div class="r y"><i></i>Gear score on tooltips<span>TacoTip</span></div>
- <div class="r y"><i></i>Group finder<span>LFG Forever</span></div>
-  <div class="r y"><i></i>Routes and travel buttons<span>PathLab</span></div>
- <div class="r"><i></i>Map on screen inside dungeons<span>Dungeon Maps</span></div>
- <div class="r"><i></i>Polestar's extras<span>Polestar</span></div>
- <div class="r"><i></i>Other addons' minimap buttons<span>all of them</span></div>
- <div class="r"><i></i>Kick icon on my screen<span>Legwork</span></div>
- <div class="g">DO IT FOR ME</div>
- <div class="r"><i></i>Sell my grey items<span>Legwork</span></div>
- <div class="r"><i></i>Repair my gear<span>Legwork</span></div>
- <div class="r"><i></i>Take and hand in my guide's quests<span>Legwork</span></div>
- <div class="ft"><div class="btn">My guides</div><div class="btn">Done</div></div>
-</div>
-<div>
- <div class="eyebrow" style="margin-top:20px">In game · the first time you log in</div>
- <h2>Tick what you want</h2>
- <div class="steps">
-  <div class="k">1</div><div><h4>Opens by itself, once</h4><p>Pick one of the two buttons, or tick single lines.</p></div>
-  <div class="k">2</div><div><h4>Then it's behind the kick icon</h4><p>Click the kick icon by the minimap to change a tick. Point at a line to read what it does.</p></div>
-  <div class="k">3</div><div><h4>Chores are yours to hand over</h4><p>The two buttons never touch them. Tick one and Legwork does it for you.</p></div>
-  <div class="k">?</div><div><h4>Rather ask?</h4><p>Your AI app can change the same ticks: "too much on my screen", "sell my greys".</p></div>
- </div>
-</div>
-</div></body></html>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{height:760px}.art.soft{filter:blur(5px) brightness(.55)}
+.win.ch{position:absolute;left:52px;top:36px;width:640px;padding:20px 22px}
+.hd{display:flex;align-items:center;gap:12px;font-size:28px;color:var(--gold);font-weight:700}
+.sb{font-size:18px;color:#c9c1b1;margin:7px 0 13px}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:9px}.pre .btn{font-size:20px;padding:9px}.pre .on{background:#574618}
+.hh{font-size:17px;letter-spacing:.04em;color:var(--gold);margin:15px 0 4px}
+.r{display:grid;grid-template-columns:32px 1fr auto;align-items:center;font-size:20px;padding:4.5px 4px}
+.r .tick{margin:0}.r span{font-size:17.5px;color:#a59d8f}
+.ft{display:flex;justify-content:space-between;margin-top:14px}
+.say{position:absolute;left:742px;right:44px;top:44px}
+.say h2{font-size:40px;line-height:1.12}
+.say p{font-size:22px;line-height:1.32;margin-top:14px;color:#e6dcc8}
+.pt{display:grid;grid-template-columns:30px 1fr;gap:14px;margin-top:24px;font-size:20px;line-height:1.28;color:#e6dcc8}
+.pt b{color:var(--gold)}
+.dotp{position:absolute}
+</style></head><body><div class="frame"><div class="art camp soft"></div>
+<div class="win ch"><div class="hd"><span id="l"></span>What do you want on?</div><div class="sb">Pick one, or tick your own. The orc icon opens this again.</div>
+<div class="pre"><div class="btn">Just my guide</div><div class="btn on">My guide and helpers</div></div><div id="rows"></div>
+<div class="ft"><div class="btn">My guides</div><div class="btn">Done</div></div></div>
+<span class="dot dotp" style="left:36px;top:128px">1</span><span class="dot dotp" style="left:36px;top:352px">2</span><span class="dot dotp" style="left:36px;top:548px">3</span>
+<div class="say"><h2>The one question it asks</h2><p>It opens once, at your first login.</p>
+<div class="pt"><span class="dot">1</span><span><b>One click is enough.</b> Pick a button and press Done.</span>
+<span class="dot">2</span><span><b>Or tick your own.</b> Every addon Legwork brings has its own line, so nothing hides from you.</span>
+<span class="dot">3</span><span><b>Chores stay yours</b> until you tick them. Legwork only ever sells grey items.</span></div>
+<div class="pt" style="margin-top:34px;align-items:center;grid-template-columns:64px 1fr"><span id="big"></span><span>Changed your mind? Click <b>the orc icon by your minimap</b>.</span></div></div>
+<div class="note">Illustration</div></div>
+<script src="scene.js"></script><script>
+const R = ['ON MY SCREEN', [1, 'Guide window and arrow', 'Polestar'], [1, 'Dungeon tracker and loot feed', 'OneForAll'], [1, 'Gear score on tooltips', 'TacoTip'], [1, 'Group finder', 'LFG Forever'], [1, 'Routes and travel buttons', 'PathLab'], [0, 'Map on screen inside dungeons', 'Dungeon Maps'], [0, "Polestar's extras", 'Polestar'], [0, "Other addons' minimap buttons", 'all of them'], [0, 'Orc icon on my screen', 'Legwork'], 'DO IT FOR ME', [0, 'Sell my grey items', 'Legwork'], [0, 'Repair my gear', 'Legwork'], [0, "Take and hand in my guide's quests", 'Legwork']];
+put('#l', logo(34)); put('#big', logo(60));
+put('#rows', R.map(r => typeof r === 'string' ? `<div class="hh">${r}</div>` : `<div class="r"><div class="tick ${r[0] ? 'y' : ''}"></div>${r[1]}<span>${r[2]}</span></div>`).join(''));
+</script></body></html>

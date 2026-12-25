@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{width:1080px;height:640px}.art{background-size:1240px auto;background-position:30% 70%;transform-origin:47% 40%}
+.dim,.black{position:absolute;inset:0;background:#080604}
+.chat{position:absolute;left:300px;top:92px;width:480px}
+.small{position:absolute;left:350px;top:190px;width:380px;padding:18px 20px}
+.cap{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(10,8,6,.92);border-top:1px solid #8f7533;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;padding:0 50px}
+.cap div{display:flex;align-items:center;gap:13px;font-size:24px;color:#fff;opacity:.38;justify-content:center;font-weight:500}.cap .on{opacity:1;color:var(--gold)}
+.cur{position:absolute;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+</style></head><body><div class="frame"><div class="art road" id="bg"></div><div class="dim" id="dim"></div>
+<div id="m" class="abs" style="right:26px;top:20px"></div><div id="a" class="abs" style="left:380px;top:20px;width:300px"></div><div id="g" class="abs" style="right:26px;top:194px"></div>
+<div class="win small" id="w"><div style="display:flex;align-items:center;gap:11px;font-size:27px;color:var(--gold);font-weight:700"><span id="l"></span>Legwork</div><div style="font-size:20px;margin:13px 0 16px;color:#d8d0c0">Level 54 Hunter in Azshara</div><div class="btn" id="b" style="font-size:23px;padding:10px 24px">Load my plan</div></div>
+<div class="chat" id="c"><div class="cb"><i></i><i></i><i></i><span style="margin-left:6px">Your AI app</span></div><div class="bd" style="height:336px"><div class="me" id="q" style="font-size:22px"></div><div class="tool" id="tl"></div><div class="ai" id="ans" style="font-size:22px"></div></div></div>
+<svg class="cur" id="cur" width="34" height="38" viewBox="0 0 30 34"><path d="M3 2v24l7-6 5 11 5-2-5-11h9z" fill="#111" stroke="#fff" stroke-width="2"/></svg>
+<div class="black" id="blk"></div>
+<div class="cap"><div><span class="dot">1</span>Ask your AI</div><div><span class="dot">2</span>Press Load my plan</div><div><span class="dot">3</span>Follow the arrow</div></div></div>
+<script src="scene.js"></script><script>
+// seek(t) draws the scene at t seconds; film.cjs steps it. 14 seconds, loops.
+const $ = id => document.getElementById(id), S = (id, o) => Object.assign($(id).style, o);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), p = (t, a, b) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const Q = 'I want to run Blackmaw Hold. What do I need first?', A = 'Five quests to pick up before you go in, then the run. I made you a guide: 38 steps, and each one ticks itself. Press Load my plan in game.';
+const STEPS = [['Pick up "The Twin Bears"', 'Lorekeeper Nok, Azshara 41, 20', 'Lorekeeper Nok', 120, 16], ['Pick up "Claws That Rend, Tusks that Gore"', 'Ogtinc, Azshara 42, 43', 'Ogtinc', 210, -38], ['Pick up "Beneath Nordrassil"', 'Jediga, Azshara 23, 51', 'Jediga', 305, 52], ['Pick up "Blackmaw Magic"', 'Muln Earthfury, Mulgore 33, 23']];
+put('#l', logo(34)); put('#m', mini()); put('#tl', logo(24) + '<span>Legwork read your level, quests and bags</span>');
+const T = [7.2, 9.4, 11.6]; // when each leg starts; the step ticks at the end of it
+window.LENGTH = 14;
+window.seek = t => {
+  $('q').textContent = Q.slice(0, Math.round(p(t, .2, 1.7) * Q.length)); S('q', { opacity: t > .2 ? 1 : 0 });
+  S('tl', { opacity: p(t, 1.9, 2.2) }); $('ans').textContent = A.slice(0, Math.round(clamp((t - 2.4) / 1.5) * A.length));
+  const out = p(t, 4.9, 5.3); S('c', { opacity: 1 - out, transform: `translateY(${-30 * out}px)` });
+  S('w', { opacity: p(t, 5.2, 5.5) * (1 - p(t, 6.55, 6.65)) });
+  const m = p(t, 5.4, 6.1); S('cur', { opacity: p(t, 5.3, 5.5) * (1 - p(t, 6.55, 6.65)), left: 700 - 160 * m + 'px', top: 470 - 150 * m + 'px', transform: `scale(${t > 6.2 && t < 6.35 ? .85 : 1})` });
+  $('b').className = 'btn' + (t > 6.1 ? ' hot' : '');
+  S('blk', { opacity: p(t, 6.4, 6.6) * (1 - p(t, 6.75, 7.05)) + p(t, 13.75, 14) });
+  S('dim', { opacity: .62 * (1 - p(t, 6.5, 6.6)) });
+  const on = t >= 6.65 ? 1 : 0; for (const x of ['m', 'a', 'g']) S(x, { opacity: on });
+  S('g', { transform: `translateX(${(1 - p(t, 6.75, 7.2)) * 420}px)` });
+  const n = t < T[1] ? 0 : t < T[2] ? 1 : 2, e = STEPS[n], k = clamp((t - T[n] - .2) / 1.7), last = n === 2 ? k * .75 : k;
+  const from = n ? STEPS[n - 1][4] : 60, deg = from + (e[4] - from) * p(t, T[n], T[n] + .45);
+  put('#a', arrow({ t: e[2], d: Math.round(e[3] * (1 - last)) + ' yards', deg, s: 92 }));
+  put('#g', guide({ title: 'Blackmaw Hold prep', count: `${n} / 38`, pct: n * 2.6 + .5, steps: STEPS.map((s, i) => ({ s: i < n ? 'done' : i === n ? 'on' : '', t: s[0], w: i < n ? '' : s[1] })) }));
+  S('bg', { transform: `scale(${1 + .07 * clamp((t - 7) / 7)})` });
+  const c = t < 5 ? 0 : t < 6.9 ? 1 : 2; document.querySelectorAll('.cap>div').forEach((d, i) => d.className = i === c ? 'on' : '');
+};
+seek(0);
+</script></body></html>

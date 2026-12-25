@@ -78,7 +78,7 @@ function D.Hint()
   local map, over = D.MapKey(), D.OverlayKey()
   local a = map and (map .. " opens the map") or "Dungeon Maps' tile on Legwork's Home opens the map"
   if not D.Position() then return a end
-  return a .. ", " .. (over and (over .. " the overlay") or "and the kick icon's list has the overlay")
+  return a .. ", " .. (over and (over .. " the overlay") or "and the orc icon's list has the overlay")
 end
 
 local function ask()
@@ -137,7 +137,7 @@ function D.Enter()
   if not ask() or not D.OverlayOn() then return nil end
   u.dungeonMap = "overlay"
   local over = D.OverlayKey()
-  print(L .. "switched on Dungeon Maps' overlay map for you. " .. (over or "The kick icon's list") .. " hides and shows it, "
+  print(L .. "switched on Dungeon Maps' overlay map for you. " .. (over or "The orc icon's list") .. " hides and shows it, "
     .. (D.MapKey() or "its tile on Home") .. " opens the full map with bosses and loot. It stays the way you leave it.")
   return "overlay"
 end

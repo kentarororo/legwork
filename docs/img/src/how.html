@@ -1,39 +1,20 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
-.frame{width:1600px;height:640px;padding:50px 80px}
-h2{font-size:42px;margin:10px 0 26px}
-.lane{display:grid;grid-template-columns:230px 1fr 50px 1fr 50px 1fr;align-items:stretch;margin-bottom:18px}
-.lab{padding:14px 18px 0 0}
-.lab .k{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-.lab h3{font:700 26px 'Cinzel';color:var(--gold);margin-top:6px}
-.lab p{font-size:16px;color:var(--mute);margin-top:4px;line-height:1.3}
-.s{background:var(--panel);border:1px solid var(--edge);padding:16px 20px;display:flex;gap:14px}
-.n{flex:none;font:700 16px 'Cinzel';color:var(--bg);background:var(--gold);width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
-.s p{font-size:19px;line-height:1.35}
-.s b{color:var(--gold);font-weight:500}
-.s .w{display:block;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:3px}
-.ar{display:grid;place-items:center;color:var(--gold2);font-size:34px}
-.play{margin-left:230px;background:#1b2216;border:1px solid #3b4a2b;border-top:3px solid #9fc27a;padding:16px 22px;font-size:20px;line-height:1.4;color:#dfe8cf}
-.play b{color:#cfe8a8;font-weight:500}
-.foot{margin:18px 0 0 230px;color:var(--mute);font-size:16px;line-height:1.4}
-</style></head><body><div class="frame">
-<div class="eyebrow">How it works</div>
-<h2>Two ways to get a guide</h2>
-<div class="lane">
- <div class="lab"><div class="k">In game, no AI</div><h3>Guide me</h3><p>For keys, attunements, class quests and quest chains.</p></div>
- <div class="s"><div class="n">1</div><p><span class="w">Guides tab</span>Type the goal, e.g. <b>scholo key</b>, and press <b>Enter</b>. One loading screen.</p></div>
- <div class="ar">➜</div>
- <div class="s"><div class="n">2</div><p><span class="w">A few seconds later</span>The connector builds it from <b>OneForAll</b>, then <b>Questie</b>. Press <b>Load my plan</b>.</p></div>
- <div class="ar">➜</div>
- <div class="s"><div class="n">3</div><p><span class="w">In Polestar</span>The guide opens in Polestar, with its arrow to the first step.</p></div>
-</div>
-<div class="lane">
- <div class="lab"><div class="k">In your AI app</div><h3>Ask</h3><p>For anything else: what next, gear, gold, a dungeon, a list to follow.</p></div>
- <div class="s"><div class="n">1</div><p><span class="w">In game</span>Press <b>Load my plan</b> so your AI app sees where you are.</p></div>
- <div class="ar">➜</div>
- <div class="s"><div class="n">2</div><p><span class="w">Claude, ChatGPT, any MCP app</span>Ask in your own words. It answers and <b>saves the plan</b>.</p></div>
- <div class="ar">➜</div>
- <div class="s"><div class="n">3</div><p><span class="w">In game</span>Press <b>Load my plan</b>. The plan opens in Polestar.</p></div>
-</div>
-<div class="play"><b>Then play.</b> Polestar ticks the steps as you pick up, kill, loot, hand in, open a vendor or trainer and take a flight, and its arrow points at each stop. All of this runs in the game, even with your AI app closed.</div>
-<div class="foot">Addons can't go online, so the game and the connector pass notes through two files on your computer (your saved snapshot and Legwork_Inbox). Keep your AI app open in the background for Guide me and Load my plan to pick up new plans.</div>
-</div></body></html>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{height:372px}.row{position:absolute;left:44px;right:44px;top:40px;display:grid;grid-template-columns:1fr 96px 1fr 96px 1fr;align-items:center}
+.k{height:204px;background:rgba(14,12,10,.9);border:1px solid #9e8038;padding:20px 20px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.k b{display:flex;align-items:center;gap:12px;font-size:25px;color:var(--gold);margin-bottom:10px}
+.k p{font-size:20px;line-height:1.32;color:#e6dcc8}
+.w{text-align:center}
+.b{position:absolute;left:44px;right:44px;top:272px;display:grid;grid-template-columns:1fr 1fr;gap:34px;font-size:20px;line-height:1.3;color:#e6dcc8;text-shadow:0 1px 5px #000}
+.b div{display:grid;grid-template-columns:54px 1fr;gap:14px;align-items:center}.b b{color:var(--gold)}
+</style></head><body><div class="frame"><div class="art camp soft"></div><div class="row">
+<div class="k"><b><svg width="38" height="38" viewBox="0 0 38 38"><path d="M4 5h30v21H18l-9 8v-8H4z" fill="#f7f5ef"/><path d="M10 12h18M10 18h12" stroke="#8a8173" stroke-width="2.6"/></svg>Your AI app</b><p>You ask in your own words. It thinks and plans. Claude, ChatGPT, Codex, Gemini, or another app that runs MCP.</p></div>
+<div class="w" id="w1"></div>
+<div class="k"><b><span id="l"></span>Legwork</b><p>Reads your character, looks up the game's data, checks the plan and saves it into the addon.</p></div>
+<div class="w" id="w2"></div>
+<div class="k"><b><svg width="38" height="38" viewBox="0 0 100 100"><path d="M50 6 86 84 50 66Z" fill="#c98f22"/><path d="M50 6 14 84 50 66Z" fill="#ffdf85"/></svg>Your game</b><p>The plan shows as a guide with an arrow, map pins and steps that tick themselves.</p></div></div>
+<div class="b"><div><span id="c1"></span><span><b>To the game:</b> your plan and settings, when you press Load my plan.</span></div><div><span id="c2"></span><span><b>From the game:</b> level, quests, bags, gear and place, saved by the game at each loading screen.</span></div></div></div>
+<script src="scene.js"></script><script>
+const l = (c, d) => `<svg width="54" height="20" viewBox="0 0 54 20"><g transform="${d ? 'rotate(180 27 10)' : ''}"><path d="M2 10h38" stroke="${c}" stroke-width="4" ${d ? 'stroke-dasharray="1 8" stroke-linecap="round"' : ''}/><path d="M38 2l14 8-14 8z" fill="${c}"/></g></svg>`;
+put('#l', logo(38)); put('#c1', l('#ffd45e')); put('#c2', l('#5fd0ff', 1));
+for (const w of ['#w1', '#w2']) put(w, l('#ffd45e') + '<br>' + l('#5fd0ff', 1));
+</script></body></html>

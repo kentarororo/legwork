@@ -1,6 +1,6 @@
 -- Legwork: what's on. One small list of plain names with a tick each: what you want on your screen, and
 -- which chores Legwork may do for you. It opens by itself once, the first time you play with it, and from
--- then on from the kick icon (by the minimap, on your screen, in the addon menu). Nothing to type.
+-- then on from the orc icon (by the minimap, on your screen, in the addon menu). Nothing to type.
 --
 -- Two buttons on top fill in the ticks: Just my guide, and My guide and helpers (how Legwork starts).
 -- They never touch the chores: those act for you, so each one is yours to tick.
@@ -89,7 +89,7 @@ Ch.LIST = {
   routes, overlay, extras,
   switch("addonbuttons", "all of them", "Other addons' minimap buttons", "The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip. Off: you open them from Legwork's own window.",
     function() return ns.Screen.HasButtons() end),
-  switch("floating", "Legwork", "Kick icon on my screen", "A second kick icon that you can drag anywhere. The one by the minimap stays."),
+  switch("floating", "Legwork", "Orc icon on my screen", "A second orc icon that you can drag anywhere. The one by the minimap stays."),
   { head = "DO IT FOR ME" },
   switch("selljunk", "Legwork", "Sell my grey items", "At a vendor, Legwork sells the grey items in your bags. Only grey ones. Hold Shift to skip it once."),
   switch("repair", "Legwork", "Repair my gear", "At a vendor who repairs, with your own gold. Hold Shift to skip it once."),
@@ -182,7 +182,7 @@ function Ch.Done()
   if not Ch.Waiting() then Ch.Hide(); return "closed" end
   if busy() or inside() then
     Ch.Hide()
-    print(L .. "saved. " .. (inside() and "Once you're out of here" or "After the fight") .. ", click the kick icon and press Done again: it takes one loading screen.")
+    print(L .. "saved. " .. (inside() and "Once you're out of here" or "After the fight") .. ", click the orc icon and press Done again: it takes one loading screen.")
     return "later"
   end
   Ch.Hide()
@@ -226,7 +226,7 @@ function Ch.Build()
   frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("What do you want on?")
   frame.sub = UI.Font(frame, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 })
   frame.sub:SetPoint("TOPLEFT", PAD, -42); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
-  frame.sub:SetText("Pick one, or tick your own. The kick icon opens this again.")
+  frame.sub:SetText("Pick one, or tick your own. The orc icon opens this again.")
   frame.presets = {}
   local w = (W - 2 * PAD - 6) / 2
   for i, p in ipairs(Ch.PRESETS) do
@@ -297,7 +297,7 @@ function Ch.IsShown() return frame ~= nil and frame:IsShown() and true or false 
 function Ch.Rows() return rows end
 function Ch.Frame() return frame end
 
--- The kick icon, wherever it was clicked. The Legwork window and this list are never open together.
+-- The orc icon, wherever it was clicked. The Legwork window and this list are never open together.
 function Ch.Icon(button)
   if button == "RightButton" then ns.LoadPlan(); return end
   if ns.Window.IsShown() then ns.Window.Hide() elseif Ch.IsShown() then Ch.Hide() else Ch.Answered(); Ch.Show() end
@@ -305,8 +305,8 @@ end
 
 -- ---------- the first start ----------
 -- Opens by itself at a quiet moment, until the player has answered it: a click on anything in it, or on the
--- kick icon. Escape is no answer (it closes every window at once), so the list comes back at the next start,
--- one time. After that it stays behind the kick icon.
+-- orc icon. Escape is no answer (it closes every window at once), so the list comes back at the next start,
+-- one time. After that it stays behind the orc icon.
 local function memo()
   LegworkDB.choose = type(LegworkDB.choose) == "table" and LegworkDB.choose or {}
   return LegworkDB.choose

@@ -2,7 +2,7 @@
 -- your screen: a button on the minimap, a panel, pop-ups, a map over the dungeon. Each is fine alone;
 -- together they are too much. With the switch "calm" on (the default) the kit starts small: your guide and
 -- its arrow, your dungeon tracker, one Legwork button. Everything else is one tick away in the What's on
--- list behind the kick icon (Choose.lua). calm is the starting point; the switches fullpolestar,
+-- list behind the orc icon (Choose.lua). calm is the starting point; the switches fullpolestar,
 -- addonbuttons, dungeonmap and floating follow it until the player ticks one of them.
 --
 -- What it does, each thing once, so a choice you make afterwards stays:
@@ -198,6 +198,6 @@ function X.Login() return X.Sync() end
 function X.Switch(on)
   if busy() then print(L .. "not in combat. Try again after the fight."); return false end
   Set.Toggle("calm", on)
-  print(L .. (on and "calm screen: your guide and a few helpers." or "everything is on.") .. " Click the kick icon to pick your own.")
+  print(L .. (on and "calm screen: your guide and a few helpers." or "everything is on.") .. " Click the orc icon to pick your own.")
   return true
 end

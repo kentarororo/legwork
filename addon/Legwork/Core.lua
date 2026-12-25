@@ -298,7 +298,7 @@ function ns.AutoLog()
   end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
-    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in Settings (under More): kick icon, then My guides.")
+    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in Settings (under More): orc icon, then My guides.")
   elseif not want and weLogged then
     pcall(LoggingCombat, false); weLogged = false
   end
@@ -314,7 +314,7 @@ function ns.NewPlan(now)
   local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
   local plan, done, total = P.Evaluate()
   if waits then
-    UI.Toast(("%s is saved. Click the kick icon, then My guides, to play it."):format(newest.goal or "A new plan"))
+    UI.Toast(("%s is saved. Click the orc icon, then My guides, to play it."):format(newest.goal or "A new plan"))
     P.MarkSeen(newest)
     return true
   elseif plan and P.IsNew(plan) then
@@ -363,12 +363,12 @@ f:SetScript("OnEvent", function(self, event, ...)
     if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
-      print("|cffffd14dLegwork:|r click the kick icon by the minimap to pick what's on and open your guides.")
+      print("|cffffd14dLegwork:|r click the orc icon by the minimap to pick what's on and open your guides.")
     end
     -- Once: the helpers exist, and the ones that act start off. (Not on a calm screen: fewer lines at login.)
     if not LegworkDB.ui.toldHelpers and not Set.On("calm") then
       LegworkDB.ui.toldHelpers = true
-      print("|cffffd14dLegwork:|r it can sell your grey items, repair, and take and hand in your guide's quests. Click the kick icon and tick what you want.")
+      print("|cffffd14dLegwork:|r it can sell your grey items, repair, and take and hand in your guide's quests. Click the orc icon and tick what you want.")
     end
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.

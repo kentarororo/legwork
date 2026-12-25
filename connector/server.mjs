@@ -1102,7 +1102,7 @@ server.registerTool('save_plan', {
     tickByThemselves: list.filter(x => x.done.t !== 'manual').length,
     warnings: check.warnings, fixedForYou: check.fixed, needsClick: needsClick(list), review: rv.out, fit: r.fit,
     note: r.restoredNote || (r.created ? 'I created the Legwork_Inbox addon folder: restart the game once so it loads.' : undefined),
-    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Load my plan in the Legwork window (or right-click the kick icon); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
+    next: r.created ? 'Restart the game once, then the plan shows.' : `Press Load my plan in the Legwork window (or right-click the orc icon); the guide opens ${r.setup.player === 'polestar' ? 'in Polestar' : r.setup.card ? "on Legwork's own step card" : "on Legwork's Guides tab"}.`,
   };
 }));
 
@@ -1422,7 +1422,7 @@ server.registerTool('archive_plan', {
 
 server.registerTool('feedback_report', {
   title: 'Make a feedback report',
-  description: 'Builds a report of how the player\'s recent plans went (which steps ticked themselves, were ticked by hand, skipped or noted with /lw note, time per step, flights flown, goals asked), without the character\'s name or realm. Saves it to WTF/Legwork-feedback.md and returns it with a link to share it as a GitHub issue. Use when the player says something was wrong, wants to send feedback, or asks for a report. Nothing is sent anywhere: the player decides whether to share it.',
+  description: 'Builds a report of how the player\'s recent plans went (which steps ticked themselves, were ticked by hand, skipped or noted by the player, time per step, flights flown, goals asked), without the character\'s name or realm. Saves it to WTF/Legwork-feedback.md and returns it with a link to share it as a GitHub issue. Use when the player says something was wrong, wants to send feedback, or asks for a report. Nothing is sent anywhere: the player decides whether to share it.',
   inputSchema: { days: z.number().optional().describe('How many days back (default 7)'), character: z.string().optional() },
 }, wrap(({ days = 7, character }) => {
   const s = ctx();
@@ -1572,14 +1572,14 @@ server.registerTool('settings', {
   const arr = v => (Array.isArray(v) ? v : Object.values(v || {}));
   return {
     changed: changed?.length ? changed : undefined,
-    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Load my plan in the Legwork window (or right-click the kick icon); the game then says what changed. They can change it back by clicking the kick icon by the minimap.' : undefined,
+    next: changed?.length ? 'Tell the player what you changed. It takes effect when they press Load my plan in the Legwork window (or right-click the orc icon); the game then says what changed. They can change it back by clicking the orc icon by the minimap.' : undefined,
     waiting: !changed && want ? 'Earlier changes are saved and take effect at the player\'s next loading screen.' : undefined,
     whoDoesWhat: setup ? arr(setup.who).map(w => `${w.job}: ${w.who}${w.note ? ` (${w.note})` : ''}`) : 'Not known yet: the player needs Legwork 0.24.0 in game and one press of Load my plan.',
     asOf: setup && ch ? ago(ch.time) : undefined,
     doneTwice: setup && arr(setup.twice).length ? arr(setup.twice) : undefined,
     addons: Object.values(manifest).map(c => ({ folder: c.folder, name: c.name, does: KIT_DOES[c.folder], inAddOnsFolder: fs.existsSync(path.join(s.addonsDir, c.folder)), whyNot: fs.existsSync(path.join(s.addonsDir, c.folder)) ? undefined : whyMissing(c.folder, c.page), used: !un.has(c.folder), inGame: setup?.addons?.[c.folder] })),
     alsoNotUsed: [...un].filter(f => !folders.has(f)),
-    screen: calm ? 'calm: few windows and buttons; fullpolestar, travelpanel, addonbuttons, dungeonmap and floating are off unless the player ticked them. Switch calm off for everything, or the player clicks the kick icon in game and ticks what they want.' : 'full: every addon shows all it has, except what the player unticked. Switch calm on for a quieter screen, or the player clicks the kick icon in game.',
+    screen: calm ? 'calm: few windows and buttons; fullpolestar, travelpanel, addonbuttons, dungeonmap and floating are off unless the player ticked them. Switch calm off for everything, or the player clicks the orc icon in game and ticks what they want.' : 'full: every addon shows all it has, except what the player unticked. Switch calm on for a quieter screen, or the player clicks the orc icon in game.',
     gearRole: want?.role || cur.roles?.[ch?.key] || 'auto',
     switches: list.map(e => ({ key: e.key, label: e.label, on: state(e), default: startsOff(e) ? 'off' : 'on', what: short(e.help, 200) })),
     rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where: the addon opens from its tile on the Home tab of the Legwork window.',
@@ -1596,7 +1596,7 @@ function liveTest(s) {
   appendLog(s.p, { e: 'live_test', made: made || undefined });
   return {
     sent: true, needsRestart: made || undefined, soFar: liveSays(readLegworkDB(s.game)?.db),
-    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs five small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the kick icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
+    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs five small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the orc icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
   };
 }
 

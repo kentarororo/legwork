@@ -1,4 +1,4 @@
--- Legwork: the Legwork window. Opens from the kick icon's list (Choose.lua, "My guides"), the Escape menu, /lw or a key.
+-- Legwork: the Legwork window. Opens from the orc icon's list (Choose.lua, "My guides"), the Escape menu, /lw or a key.
 -- Tabs: Home (the dashboard: you, your guide, quick actions, every addon as a button), Guides, Settings.
 -- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- A player can set any partner addon to Not used (right-click its tile, or Settings): with Polestar
@@ -869,8 +869,8 @@ _G.LegworkWindow_Toggle = Win.Toggle
 _G.BINDING_NAME_LEGWORK_WINDOW = "Open or close the Legwork window"
 
 -- ---------- minimap button ----------
--- The game's own Kick icon (the Rogue ability), loaded from the game files: nothing of Blizzard's ships with Legwork.
-Win.LOGO = "Interface\\Icons\\Ability_Kick"
+-- Legwork's own logo, the orc with smart glasses (Logo.tga, 128 x 128, made for Legwork: no game art).
+Win.LOGO = "Interface\\AddOns\\Legwork\\Logo.tga"
 local mm
 function Win.BuildMinimap()
   if mm or not Minimap then return mm end

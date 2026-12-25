@@ -181,7 +181,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   return { lines, game, apps: done, entry, access };
 }
 
-const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the kick icon by the minimap), then click My guides and Load my plan.';
+const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the orc icon by the minimap), then click My guides and Load my plan.';
 
 // `node start.mjs setup [--wow <folder>] [--node <path>]`
 export async function runSetup(argv, appDir) {

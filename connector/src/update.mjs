@@ -7,7 +7,7 @@ import { VERSION, newer } from './version.mjs';
 export { newer };
 
 export const VERSION_URL = 'https://raw.githubusercontent.com/kentarororo/legwork/main/connector/src/version.mjs';
-export const DOWNLOAD_URL = 'https://github.com/kentarororo/legwork#install-about-5-minutes';
+export const DOWNLOAD_URL = 'https://github.com/kentarororo/legwork#install';
 const DAY = 24 * 3600 * 1000;
 
 const cacheFile = p => path.join(p.game, 'WTF', 'Legwork-update.json');
