@@ -1,8 +1,8 @@
-![Legwork: ask your AI, press one button, follow the arrow](docs/img/hero.jpg)
+![Legwork: your AI, now your WoW assistant](docs/img/banner.jpg)
 
 **Legwork turns the AI app you already use into an assistant for World of Warcraft: Forever.** It knows your character, plans from the game's own data, and puts the plan on your screen as a guide that ticks itself. Works with Claude, ChatGPT, Codex, Gemini and any other app that runs MCP servers.
 
-**[Download for Claude](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb)** · [Other AI apps](#install) · [Full guide](docs/GUIDE.md) · [Every detail](docs/REFERENCE.md)
+<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb">Download for Claude</a></b> &nbsp;·&nbsp; <a href="#install">Other AI apps</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
 
 ## See it work
 
@@ -59,7 +59,7 @@ The first start downloads the addons (about 250 MB, a few minutes on a slow line
 
 ![What do you want on? One list, one tick each](docs/img/choose.jpg)
 
-Tick what you like and press **Done**. Then click the orc icon, **My guides** and **Load my plan** once, so Legwork can see your character. There are no commands to learn.
+Tick what you like and press **Done**. Then click the orc by your minimap, **My guides** and **Load my plan** once, so Legwork can see your character. There are no commands to learn.
 
 ## The addons it brings
 
@@ -105,4 +105,4 @@ An addon can't go online or read files while you play. So the game saves your ch
 
 Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm.
 
-Legwork is a fan project, not made or endorsed by Blizzard Entertainment or by the authors of the addons it works with. Its code is written with AI (Claude). The pictures on this page are illustrations: the logo and landscapes are AI-made, the windows are drawn to match the real ones, and none of it is Blizzard's art.
+Legwork is a fan project, not made or endorsed by Blizzard Entertainment or by the authors of the addons it works with. Its code is written with AI (Claude). The pictures on this page are illustrations: the orc and the landscapes are AI-made, the windows are drawn to match the real ones, and none of it is Blizzard's art.

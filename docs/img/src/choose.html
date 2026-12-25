@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
-.frame{height:760px}.art.soft{filter:blur(5px) brightness(.55)}
+.frame{height:760px}
 .win.ch{position:absolute;left:52px;top:36px;width:640px;padding:20px 22px}
 .hd{display:flex;align-items:center;gap:12px;font-size:28px;color:var(--gold);font-weight:700}
 .sb{font-size:18px;color:#c9c1b1;margin:7px 0 13px}
@@ -14,7 +14,7 @@
 .pt{display:grid;grid-template-columns:30px 1fr;gap:14px;margin-top:24px;font-size:20px;line-height:1.28;color:#e6dcc8}
 .pt b{color:var(--gold)}
 .dotp{position:absolute}
-</style></head><body><div class="frame"><div class="art camp soft"></div>
+</style></head><body><div class="frame"><div class="art brush"></div>
 <div class="win ch"><div class="hd"><span id="l"></span>What do you want on?</div><div class="sb">Pick one, or tick your own. The orc icon opens this again.</div>
 <div class="pre"><div class="btn">Just my guide</div><div class="btn on">My guide and helpers</div></div><div id="rows"></div>
 <div class="ft"><div class="btn">My guides</div><div class="btn">Done</div></div></div>
@@ -24,7 +24,7 @@
 <span class="dot">2</span><span><b>Or tick your own.</b> Every addon Legwork brings has its own line, so nothing hides from you.</span>
 <span class="dot">3</span><span><b>Chores stay yours</b> until you tick them. Legwork only ever sells grey items.</span></div>
 <div class="pt" style="margin-top:34px;align-items:center;grid-template-columns:64px 1fr"><span id="big"></span><span>Changed your mind? Click <b>the orc icon by your minimap</b>.</span></div></div>
-<div class="note">Illustration</div></div>
+<div class="note">Illustration</div><div class="rim"></div></div>
 <script src="scene.js"></script><script>
 const R = ['ON MY SCREEN', [1, 'Guide window and arrow', 'Polestar'], [1, 'Dungeon tracker and loot feed', 'OneForAll'], [1, 'Gear score on tooltips', 'TacoTip'], [1, 'Group finder', 'LFG Forever'], [1, 'Routes and travel buttons', 'PathLab'], [0, 'Map on screen inside dungeons', 'Dungeon Maps'], [0, "Polestar's extras", 'Polestar'], [0, "Other addons' minimap buttons", 'all of them'], [0, 'Orc icon on my screen', 'Legwork'], 'DO IT FOR ME', [0, 'Sell my grey items', 'Legwork'], [0, 'Repair my gear', 'Legwork'], [0, "Take and hand in my guide's quests", 'Legwork']];
 put('#l', logo(34)); put('#big', logo(60));

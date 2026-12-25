@@ -1,3 +1,5 @@
+<img src="img/logo.png" width="72" align="right" alt="The Legwork orc">
+
 # How Legwork keeps the AI honest
 
 Legwork works with any AI app that speaks MCP. Some of those apps are careful and some answer from memory. A plan written from memory looks fine in chat and falls apart in the game: the quest is the other faction's, the quest before it was never done, half the steps wait for a click.

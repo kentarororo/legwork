@@ -1,3 +1,5 @@
+<img src="img/logo.png" width="72" align="right" alt="The Legwork orc">
+
 # Legwork setup guide, step by step
 
 About 10 minutes, most of it a one-time download. You need **World of Warcraft: Forever** and one AI app from step 3 (it does the setup and runs in the background). You don't need to install any addon yourself.

@@ -1,3 +1,5 @@
+<img src="img/logo.png" width="72" align="right" alt="The Legwork orc">
+
 # Legwork: every detail
 
 The [front page](../README.md) shows what Legwork is and how to install it. This page explains every part. For a walkthrough with troubleshooting, read the [guide](GUIDE.md).

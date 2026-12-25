@@ -1,5 +1,6 @@
 # Changelog
 
+- **0.29.5** (25 Dec 2026): **Legwork's own face.** The bearded orc with dreadlocks and brass goggles is now the official icon, in the game, in Claude's extension list and on GitHub, and the page has a banner, colours and lettering to match. Quit the game and start it once if the icon looks old or blank.
 - **0.29.4** (25 Dec 2026): **the orc now looks like an old game icon**: painted rough at 64 pixels, with dreadlocks and brass smart goggles. Quit the game and start it once if the icon looks old or blank.
 - **0.29.3** (25 Dec 2026): **a new face.** Legwork's icon is now an orc with smart glasses, made for Legwork, in place of the game's kick icon: by the minimap, in the addon menu, on the Escape menu, in the Legwork window and in Claude's extension list. The game only finds the new picture after you quit and start it once. The GitHub page is new too, with pictures of what you see in game.
 - **0.29.2** (25 Dec 2026): **PathLab draws the way to your guide's step again**, next to Polestar's line. Since 0.23.1 Legwork kept that to one line by default; players found two routes useful. For one line: More > Sets > Show one. Legwork no longer remarks on it.

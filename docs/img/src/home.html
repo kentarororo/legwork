@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
-.frame{height:596px}.art.soft{filter:blur(5px) brightness(.5)}
+.frame{height:596px}
 .win.h{position:absolute;left:52px;top:36px;width:720px;padding:16px 20px 16px}
 .hd{display:flex;align-items:center;gap:10px}.hd b{font-size:27px;color:var(--gold)}.hd i{font-style:normal;font-size:17px;color:#a59d8f;margin-top:6px}
 .who{font-size:17.5px;color:#a59d8f;margin:7px 0 6px}
@@ -17,7 +17,7 @@
 .say{position:absolute;left:822px;right:40px;top:44px}.say h2{font-size:38px;line-height:1.12}
 .pt{display:grid;grid-template-columns:30px 1fr;gap:16px 14px;margin-top:24px;font-size:20px;line-height:1.28;color:#e6dcc8}
 .pt b{color:var(--gold)}.dotp{position:absolute}
-</style></head><body><div class="frame"><div class="art road soft"></div>
+</style></head><body><div class="frame"><div class="art brush"></div>
 <div class="win h"><div class="hd"><span id="l"></span><b>Legwork</b><i id="v"></i><span style="flex:1"></span><div class="btn">What's on</div><div class="btn">Load my plan</div><div class="btn">Close</div></div>
 <div class="who">Hunter-Realm, saved 2m ago.</div><div class="tabs"><span class="on">Home</span><span>Guides</span><span>More</span></div>
 <div class="me">Level 54 Hunter in Azshara</div><div class="ms">11 quests in your log, 3 ready to hand in. Saved 2m ago.</div>
@@ -29,7 +29,7 @@
 <span class="dot">1</span><span><b>Your guide.</b> Where you are in it, and one click to play it.</span>
 <span class="dot">2</span><span><b>No AI needed here.</b> What next? builds a guide from where you stand. Hand in takes your finished quests in the quickest order. Or type a goal and press Guide me.</span>
 <span class="dot">3</span><span><b>Your addons.</b> Click one to open it, or to switch it on.</span></div></div>
-<div class="note">Illustration</div></div>
+<div class="note">Illustration</div><div class="rim"></div></div>
 <script src="scene.js"></script><script>
 put('#l', logo(32)); put('#v', VERSION);
 put('#t', [['polestar', 'Polestar'], ['oneforall', 'OneForAll'], ['maps', 'Dungeon Maps'], ['lfg', 'LFG Forever'], ['pathlab', 'PathLab'], ['tacotip', 'TacoTip'], ].map(([k, n, y]) => `<div class="tile">${sign(k, 52)}<span>${n}</span><em class="${y ? 'y' : ''}">${y || 'Open'}</em></div>`).join(''));
