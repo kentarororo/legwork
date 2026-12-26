@@ -431,12 +431,12 @@ server.registerTool('find', {
   description: 'Search Questie\'s Forever data by name. Use to turn the player\'s words into ids.',
   inputSchema: { query: z.string(), kind: z.enum(['quest', 'item', 'npc', 'object', 'dungeon', 'any']).optional() },
 }, wrap(({ query, kind = 'any' }) => {
-  const { db, zones } = ctx();
+  const { db, zones, planner } = ctx();
   const out = {};
   const want = k => kind === 'any' || kind === k;
   if (want('quest')) out.quests = db.search('Quest', query, 8).map(r => { const q = db.quest(r.id); return { ...r, level: q?.questLevel, minLevel: q?.requiredLevel, zone: zones.name(q?.zoneOrSort) }; });
   if (want('item')) out.items = db.search('Item', query, 8);
-  if (want('npc')) out.npcs = db.search('Npc', query, 6);
+  if (want('npc')) out.npcs = db.search('Npc', query, 6).map(r => { const l = planner.where('npc', r.id), wp = planner.wp(l, r.name); return wp ? { ...r, zone: l.zoneName, wp } : r; });
   if (want('object')) out.objects = db.search('Object', query, 4);
   if (want('dungeon')) out.dungeons = zones.findDungeon(query).map(d => ({ id: d.id, name: d.name }));
   return out;
@@ -853,14 +853,27 @@ function frameOf(m, f) {
   return f === 'l' || f === 'e' ? f : undefined;
 }
 const TESTS = new Set(['quest_done', 'quest_accepted', 'quest_ready', 'objective', 'item', 'gear', 'boss', 'level', 'skill', 'zone', 'near', 'continent', 'bind', 'rep', 'noitem', 'visit', 'fp', 'manual', 'all']);
+// A place the way an AI may write it: 60.2, 29.1 as on the map, or 0.602, 0.291; the map as m or map.
+function spotOf(o) {
+  if (!o) return null;
+  const n = v => (v == null || v === '' ? NaN : Number(v));
+  const m = n(o.m ?? o.map); let x = n(o.x), y = n(o.y);
+  if (x > 1 || y > 1) { x = +(x / 100).toFixed(4); y = +(y / 100).toFixed(4); }
+  return m > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { m, x, y } : null;
+}
 function cleanTest(t) {
   if (!t || !TESTS.has(t.t)) return { t: 'manual' };
   const out = { t: t.t };
   for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
+  if (t.t === 'near') {
+    const at = spotOf(t);
+    if (at) { Object.assign(out, at); delete out.map; }
+    else if (!out.name && !out.inst) return { t: 'manual' }; // nowhere: checkSteps looks for the place in the text
+  }
   // r is a share of the map (0.03), not yards or percent: an AI that wrote 10 made a step that ticked itself anywhere in the zone.
   if (t.t === 'near' && out.r != null && !(out.r > 0 && out.r <= 0.25)) out.r = 0.03;
-  if (t.t === 'near' && typeof t.m === 'number') { const f = frameOf(t.m, t.f); if (f) out.f = f; }
+  if (t.t === 'near' && out.m) { const f = frameOf(out.m, t.f); if (f) out.f = f; }
   if (t.t === 'visit') out.w = ['merchant', 'trainer'].includes(t.w) ? t.w : 'merchant';
   if (t.t === 'visit' && Number.isInteger(t.npc)) out.npc = t.npc;
   if (t.t === 'visit' && t.any === true) out.any = true;
@@ -886,9 +899,10 @@ function cleanStep(s, i) {
   if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 4).map(n => n.slice(0, 60));
   if (typeof s.q === 'number') out.q = s.q;
   if (Array.isArray(s.pre) && s.pre.length) out.pre = s.pre.filter(n => typeof n === 'number').slice(0, 10);
-  if (s.wp && s.wp.m && s.wp.x >= 0 && s.wp.x <= 1 && s.wp.y >= 0 && s.wp.y <= 1) {
-    out.wp = { m: Number(s.wp.m), x: Number(s.wp.x), y: Number(s.wp.y), title: s.wp.title ? String(s.wp.title).slice(0, 60) : undefined };
-    const f = frameOf(out.wp.m, s.wp.f);
+  const at = spotOf(s.wp) || (out.done.t === 'near' ? spotOf(out.done) : null);
+  if (at) {
+    out.wp = { ...at, title: s.wp?.title ? String(s.wp.title).slice(0, 60) : undefined };
+    const f = frameOf(out.wp.m, s.wp?.f || s.done?.f);
     if (f) out.wp.f = f;
   }
   // Other spawn spots on the same map as wp: the arrow visits them nearest first.
@@ -951,7 +965,7 @@ const StepSchema = z.object({
   q: z.number().optional(), pre: z.array(z.number()).optional(), travel: z.string().optional(),
   kind: z.string().optional(), mode: z.string().optional(), tg: z.array(z.string()).optional(),
   inst: z.string().optional().describe('The dungeon or raid this step happens in ("Scholomance"). The game then offers a Find a group button on it.'),
-  wp: z.object({ m: z.number(), x: z.number(), y: z.number(), title: z.string().optional(), f: z.enum(['e', 'l']).optional() }).optional(),
+  wp: z.object({ m: z.number().optional(), map: z.number().optional(), x: z.number(), y: z.number(), title: z.string().optional(), f: z.enum(['e', 'l']).optional() }).optional(),
   sp: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
   pts: z.array(z.object({ m: z.number(), x: z.number(), y: z.number(), nm: z.string().optional() })).optional(),
   lvl: z.number().optional(),
@@ -1046,6 +1060,25 @@ function inferQuestSteps(s, ch, steps, fixed) {
   }
   steps.splice(0, steps.length, ...out);
 }
+// "Go to Basil Frye in Undercity's War Quarter (60.2, 29.1)": who or where that is, for the arrow.
+function placeInText(s, text) {
+  const said = String(text).replace(/\u2019/g, "'");
+  const who = /^(?:go|head|run|walk|ride|travel|move|return|talk|speak)\b.*?\b(?:to|with)\s+(?:the\s+)?([A-Z][\w'-]*(?: (?:[A-Z][\w'-]*|of|the))*)/.exec(said.charAt(0).toLowerCase() + said.slice(1))?.[1];
+  if (who) {
+    const id = s.db.search('Npc', who, 8).find(r => r.name.toLowerCase() === who.toLowerCase())?.id;
+    const wp = id && s.planner.wp(s.planner.where('npc', id), who);
+    if (wp) return wp;
+  }
+  const xy = /\((\d{1,2}(?:\.\d+)?)\s*,\s*(\d{1,2}(?:\.\d+)?)\)/.exec(said);
+  if (!xy) return null;
+  for (const [, name] of said.matchAll(/(?=\b([A-Z][\w'-]*(?: (?:[A-Z][\w'-]*|of|the))*))/g)) {
+    for (let n = name.replace(/'s$/, ''); n; n = n.includes(' ') ? n.replace(/ [^ ]+$/, '').replace(/'s$/, '') : '') {
+      const zid = s.planner.zoneId(n), m = zid && s.zones.name(zid).toLowerCase() === n.toLowerCase() ? s.zones.uiMap(zid) : null;
+      if (m) return { m, x: +(xy[1] / 100).toFixed(4), y: +(xy[2] / 100).toFixed(4), ...(who ? { title: who.slice(0, 60) } : {}) };
+    }
+  }
+  return null;
+}
 const far = (a, b) => !a || !b || a.m !== b.m || Math.hypot(a.x - b.x, a.y - b.y) > 0.05;
 // Fills in what a hand-written step is missing from Questie's data (who to target, where the arrow points,
 // other spawn spots), fixes arrows that point at the wrong place, turns "Set your Hearthstone to X" and
@@ -1091,6 +1124,7 @@ function checkSteps(s, ch, steps) {
       }
     } else if (!t.t || t.t === 'manual') {
       const text = bareText(st.text);
+      if (!st.wp && /^(?:go|head|run|walk|ride|travel|move|return|talk|speak)\b/i.test(text)) { const wp = placeInText(s, text); if (wp) { st.wp = wp; fixed.filled++; } }
       const bind = /(?:set|bind|make)\s+(?:your\s+)?(?:hearth(?:stone)?|home)\s+(?:to|at|in)\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text) || /make\s+([A-Z][\w' ]+?)\s+your\s+home/i.exec(text);
       const go = /^(?:fly|hearth|travel|go|ride|run|walk|head|take the (?:boat|zeppelin|tram))\b.*?\bto\s+(?:the\s+)?([A-Z][\w' ]+?)(?:[.,;(]|$)/i.exec(text);
       // "Delete/Destroy <item>" (guides do this for quest items you no longer need): ticks when it's gone.

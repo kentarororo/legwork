@@ -273,6 +273,18 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     // A distance in yards would tick the step anywhere in the zone: it is a share of the map.
     await call('save_plan', { goal: 'Yards', steps: [{ text: 'Go to the camp', wp: { m: 1452, x: 0.6, y: 0.3 }, done: { t: 'near', m: 1452, x: 0.6, y: 0.3, r: 10 } }] });
     assert.equal(readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'Yards').steps[0].done.r, 0.03);
+    // A place written the way a map shows it, or only in the sentence, still gets its arrow and its tick.
+    const spots = await call('save_plan', { goal: 'Spots', steps: [
+      { text: 'Go to the camp', kind: 'travel', done: { t: 'near', map: 1452, x: 60.2, y: 29.1, r: 0.03 } },
+      { text: 'Go to the tall elf', wp: { map: 1452, x: 60.2, y: 29.1 } },
+      { text: 'Go to the elf in Felwood\u2019s north camp (64.8, 8.1).', done: { t: 'near', r: 5 } },
+      { text: 'Talk to Nafien' },
+    ] });
+    const spot = readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'Spots').steps;
+    for (const x of spot.slice(0, 2)) { assert.deepEqual([x.wp.m, x.wp.x, x.wp.y], [1452, 0.602, 0.291]); assert.deepEqual([x.done.t, x.done.m, x.done.x], ['near', 1452, 0.602]); assert.equal(x.done.map, undefined); }
+    assert.deepEqual([spot[2].wp?.m, spot[2].wp?.x, spot[2].done.t], [1448, 0.648, 'near']);
+    assert.equal(spot[3].wp?.title, 'Nafien'); assert.equal(spot[3].done.t, 'manual', 'being there is not talking'); assert.equal(spots.needsClick.count, 1);
+    assert.ok((await call('find', { query: 'Nafien', kind: 'npc' })).npcs[0].wp, 'find says where an NPC stands');
     // Several quests in one sentence become one step each; a name that isn't a quest is left alone.
     const three = [
       { text: 'Accept Deadwood of the North and Speak to Salfa' },

@@ -337,6 +337,7 @@ function A.LastItem() return last.item and GetTime() - last.at < 180 and last.it
 
 -- The guide an answer made (its id; an answer from before 0.32.6 only says there was one).
 local function mine(r) if type(r.plan) == "string" then return ns.Plan.Find(r.plan) end return ns.Plan.Active() end
+local function arrow(p) for _, s in ipairs(p.steps or {}) do if s.wp then return true end end return false end
 local function render()
   local list, missing = A.List(), false
   frame.log:Clear()
@@ -354,7 +355,7 @@ local function render()
       end
       if r.plan and r == newest then
         local p = mine(r)
-        if p then frame.log:AddMessage(ns.Showing(p) and "In your guide now, with the arrow." or "Saved on the Guides tab: click it there to play it.", 0.44, 0.82, 0.44) end
+        if p then frame.log:AddMessage(ns.Showing(p) and (arrow(p) and "In your guide now, with the arrow." or "In your guide now.") or "Saved on the Guides tab: click it there to play it.", 0.44, 0.82, 0.44) end
       end
       frame.log:AddMessage(" ")
     end
@@ -391,6 +392,7 @@ end
 
 local function submit()
   local text = frame.box:GetText()
+  if not tostring(text):find("%S") then frame.box:ClearFocus(); return end -- Enter on nothing gives the keys back, as in the game's own chat
   local item = tonumber(tostring(text):match("|Hitem:(%d+)"))
   if A.Ask(text, item and { id = item, name = tostring(text):match("|h%[(.-)%]|h") or "" } or A.LastItem()) then
     frame.box:SetText("")

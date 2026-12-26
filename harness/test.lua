@@ -2958,11 +2958,21 @@ do
   -- Nothing but the chat and the box: no buttons that ask for you (0.32.5).
   ns.Chat.Show(); check("chat: no ready-made questions", ns.Chat.Chips == nil and rawget(ns.Chat.Frame(), "chips") == nil)
 
+  -- 0.32.7: Enter on an empty box gives the keys back.
+  do
+    local left, box = 0, ns.Chat.Frame().box
+    local text, clear = box.GetText, box.ClearFocus
+    box.GetText = function() return "  " end; box.ClearFocus = function() left = left + 1 end
+    local before = #ns.Chat.List()
+    box._scripts.OnEnterPressed(box)
+    check("chat: Enter on nothing leaves the box and asks nothing", left == 1 and #ns.Chat.List() == before)
+    box.GetText, box.ClearFocus = text, clear
+  end
   -- 0.32.6: the line under an answer is about the guide that answer made, not the one that plays.
   local function said() local t = {}; for _, m in ipairs(LINES or {}) do t[#t + 1] = m end return table.concat(t, "\n") end
   do
     local old = { id = "old", goal = "Old", created = 100, steps = { { id = "o", text = "Go", done = { t = "manual" } } } }
-    local new = { id = "new", goal = "New", created = 200, switch = false, steps = { { id = "n", text = "Go", done = { t = "manual" } } } }
+    local new = { id = "new", goal = "New", created = 200, switch = false, steps = { { id = "n", text = "Go", wp = { m = 1458, x = 0.6, y = 0.3 }, done = { t = "manual" } } } }
     local find, act, showing = ns.Plan.Find, ns.Plan.Active, ns.Showing
     ns.Plan.Find = function(id) return id == "new" and new or id == "old" and old or nil end
     ns.Plan.Active = function() return old end
@@ -2975,6 +2985,8 @@ do
     check("chat: a guide that waits is not called playing", said():find("click it there to play it", 1, true) ~= nil and said():find("with the arrow", 1, true) == nil, said())
     LINES = {}; plays = new; ns.Chat.Refresh()
     check("chat: and the line changes once it plays", said():find("with the arrow", 1, true) ~= nil, said())
+    LINES = {}; new.steps[1].wp = nil; ns.Chat.Frame().drawn = nil; ns.Chat.Refresh()
+    check("chat: no arrow promised for a guide without a place", said():find("In your guide now.", 1, true) ~= nil and said():find("arrow", 1, true) == nil, said())
     ns.Plan.Find, ns.Plan.Active, ns.Showing = find, act, showing
   end
 
