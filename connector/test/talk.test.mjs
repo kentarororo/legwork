@@ -14,6 +14,7 @@ import { ANSWERERS, answererOf, codexArgs } from '../src/answerers.mjs';
 import { normalize, paths } from '../src/character.mjs';
 import { ensureSlots, SLOTS } from '../src/live.mjs';
 import { readInbox, writeInbox } from '../src/inbox.mjs';
+import { VERSION } from '../src/version.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-talk-'));
@@ -217,7 +218,8 @@ test('a question in the save file is taken once, and an old one is left', { time
 test('one of several connectors listens', () => {
   const t = game({ run: '' });
   assert.equal(t.talk.lead(), true);
-  fs.writeFileSync(path.join(t.home, 'talk.lock'), JSON.stringify({ pid: process.ppid, t: Date.now() })); assert.equal(t.talk.lead(), false);
+  fs.writeFileSync(path.join(t.home, 'talk.lock'), JSON.stringify({ pid: process.ppid, t: Date.now(), v: VERSION })); assert.equal(t.talk.lead(), false);
+  fs.writeFileSync(path.join(t.home, 'talk.lock'), JSON.stringify({ pid: process.ppid, t: Date.now() })); assert.equal(t.talk.lead(), true, 'an older version makes way');
   fs.writeFileSync(path.join(t.home, 'talk.lock'), JSON.stringify({ pid: process.ppid, t: Date.now() - 60000 })); assert.equal(t.talk.lead(), true);
 });
 test('an older Claude Code is asked again without the options it does not know', { timeout: 60000 }, async () => {

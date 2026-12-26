@@ -12,7 +12,7 @@ import { VERSION } from '../src/version.mjs';
 
 const CONNECTOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEXT = '99.0.0';
-async function run(change) {
+async function run(change, more = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-take-')), game = path.join(root, 'wow', '_forever_'), home = path.join(root, 'home');
   fs.mkdirSync(path.join(game, 'Interface', 'AddOns'), { recursive: true }); fs.mkdirSync(path.join(game, 'WTF'), { recursive: true });
   // The next version is already downloaded, and GitHub's list (a local file server stands in) names it.
@@ -25,7 +25,7 @@ async function run(change) {
   change?.(dir);
   const pre = path.join(root, 'fetch.mjs');
   fs.writeFileSync(pre, `globalThis.fetch = async u => String(u).endsWith('latest.json') ? new Response(JSON.stringify({ version: '${NEXT}', sha256: '${'a'.repeat(64)}' })) : new Response('', { status: 404 });`);
-  const env = { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_HOME: home, LEGWORK_TALK: '0', LEGWORK_NO_UPDATE_CHECK: '1' };
+  const env = { ...process.env, LEGWORK_WOW_PATH: game, LEGWORK_HOME: home, LEGWORK_TALK: '0', LEGWORK_NO_UPDATE_CHECK: '1', ...more };
   delete env.LEGWORK_NO_SELF_UPDATE; delete env.LEGWORK_CHILD;
   const client = new Client({ name: 'claude-ai', version: '1' });
   let closed = false; client.onclose = () => { closed = true; };
@@ -48,6 +48,11 @@ test('update_legwork: the new version answers on the same line, nothing restarte
     assert.deepEqual([...new Set(many)], [NEXT]); assert.equal(r.closed(), false);
     assert.match(await r.text('doctor'), /Claude/, 'it knows which app it is in');
   } finally { await r.client.close(); }
+});
+
+test('Another window has updated: this one follows by itself', { timeout: 60000 }, async () => {
+  const r = await run(null, { LEGWORK_FOLLOW_MS: '300' });
+  try { assert.ok(await until(async () => (await r.version()) === NEXT), 'nobody asked it to'); assert.equal(r.closed(), false); } finally { await r.client.close(); }
 });
 
 test('A new version that does not start gives the line back and is not tried again', { timeout: 60000 }, async () => {

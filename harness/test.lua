@@ -2954,9 +2954,8 @@ do
   ns = start(nil, { bags = (function() local b = {}; for i = 1, 160 do b[i] = { 10000 + i * 37, i } end return b end)(), log = (function() local l = {}; for i = 1, 25 do l[i] = { id = 5000 + i * 91, title = "Q", level = 50, objectives = {} } end return l end)() })
   local long = ns.Send.Fitting({ id = "1-1", q = ("why "):rep(100), s = 1 })
   check("ask: a full bag still fits in one picture", long and #ns.Send.Packet(long) <= ns.Send.MOST and long:find("why why", 1, true) ~= nil)
-  -- What the buttons ask.
-  ns.Chat.SawItem("|cffa335ee|Hitem:18816::|h[Perdition's Blade]|h|r")
-  check("chat: the item you pointed at", ns.Chat.Chips()[2][2] == "Is Perdition's Blade better than what I have on?", ns.Chat.Chips()[2][2])
+  -- Nothing but the chat and the box: no buttons that ask for you (0.32.5).
+  ns.Chat.Show(); check("chat: no ready-made questions", ns.Chat.Chips == nil and rawget(ns.Chat.Frame(), "chips") == nil)
 
   -- 0.32.1: one window with tabs. Ask is the chat; each tab takes the other's place.
   local function tab(f, name) for _, b in ipairs(FRAMES) do if rawget(b, "_parent") == f and b.id == name and b.line then return b end end end
@@ -2996,13 +2995,6 @@ do
   check("app: closed, though the old files still play", ns.Chat.Status():find("Open the Claude app", 1, true) ~= nil, ns.Chat.Status())
   on[min()] = true; ns.Chat.Beat()
   check("app: and open again", ns.Chat.Status():find("Ready", 1, true) ~= nil, ns.Chat.Status())
-  -- An answer with a spot in it and no guide yet: one click makes the guide.
-  local keep_ = ns.Chat.List
-  ns.Chat.List = function() return { { q = "q", a = "Buy it from Oliver Dwor in Brill (60.1, 53.4)." } } end
-  check("chat: a spot in the answer offers the way there", ns.Chat.Chips()[1][1] == "Take me there")
-  ns.Chat.List = function() return { { q = "q", a = "In Brill (60.1, 53.4).", plan = true } } end
-  check("chat: not when the guide is made", ns.Chat.Chips()[1][1] == "What next?")
-  ns.Chat.List = keep_
   -- Questie's quest list under Polestar's guide: closed once, said, and back with a tick.
   do
     local X, state = ns.Screen, C_AddOns.GetAddOnInfo
@@ -3020,7 +3012,7 @@ do
     check("quest list: and then it stays", not X.QuestList() and X.QuestListOn())
     ns.C.AddonState = real; Questie, PolestarGuideFrame, Questie_BaseFrame, SlashCmdList.QUESTIECLASSIC, SLASH_QUESTIECLASSIC1 = keepQ, keepG, keepB, keepC, nil
   end
-  -- Only gear is offered for "Is it better?".
+  -- "This" in a question is the last gear you pointed at.
   local info = GetItemInfoInstant
   GetItemInfoInstant = function(id) return id, "", "", id == 4604 and "INVTYPE_NON_EQUIP_IGNORE" or "INVTYPE_WEAPON" end
   ns.Chat.SawItem("|cffffffff|Hitem:4604::|h[Forest Mushroom Cap]|h|r")

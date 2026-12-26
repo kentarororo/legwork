@@ -20,7 +20,7 @@ import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extra
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
-import { fetchUpdate, markBad, markGood, copyDir } from './src/selfupdate.mjs';
+import { fetchUpdate, markBad, markGood, copyDir, newerHere } from './src/selfupdate.mjs';
 import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
@@ -2098,6 +2098,8 @@ function bringIn() {
       updateCheck({ game, p });
       // The AI app can stay open for days: look again (the check itself runs once a day).
       every(() => { try { updateCheck({ game, p }); } catch {} }, 6 * 3600 * 1000);
+      // Every window and AI app runs its own Legwork: when one of them has updated, the others follow within a minute.
+      every(() => { try { const v = moving ? null : newerHere(VERSION); if (v) moveTo(v); } catch {} }, Number(process.env.LEGWORK_FOLLOW_MS) || 60000);
     }
   } catch { broughtIn = false; } // tried again at the next look (recheck)
 }

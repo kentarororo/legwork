@@ -34,6 +34,13 @@ export function installedVersions(home) {
   return names.filter(n => VER.test(n) && fs.existsSync(path.join(versionsDir(home), n, 'server.mjs'))).sort((a, b) => (newer(a, b) ? -1 : 1));
 }
 
+// A newer copy that another window or AI app on this computer has downloaded already, or null.
+export function newerHere(running, env = process.env) {
+  if (env.LEGWORK_NO_SELF_UPDATE || env.LEGWORK_CHILD) return null;
+  const home = homeDir(env), bad = readState(home).bad || [];
+  return installedVersions(home).find(v => newer(v, running) && !bad.includes(v)) || null;
+}
+
 // Which copy to run: the newest downloaded one that is newer than the bundled one and hasn't failed,
 // else the bundled one. Counts the start, so a copy that crashes before it says it's fine is dropped.
 export function pickRunnable(bundledDir, bundledVersion, env = process.env, now = Date.now()) {

@@ -48,7 +48,7 @@ Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLa
 | Polestar's extras | Polestar runs in its own Lite Mode: guide, arrow, routes, dungeons and attunements. |
 | Routes and travel buttons (PathLab) | The whole addon rests. Polestar still draws its own route. |
 | Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles on Legwork's Home open them. No such line when OneForAll gathers minimap buttons into its own bar. |
-| Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The three buttons never touch it. |
+| Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The three buttons on top never touch it. |
 | Orc icon on my screen | Only the one by the minimap. |
 | Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The three buttons on top never touch these. |
 
@@ -250,7 +250,7 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 
 *New in 0.31.0. Played in the real game on a Mac (26 Dec 2026): Claude and ChatGPT both answered, in 16 and 20 seconds. Windows and Gemini are tested outside the game so far.*
 
-Click the orc icon (or bind a key under Options > Keybindings > Legwork) and type. The three buttons ask the usual things for you, and **Is it better?** means the last item you pointed at. Shift-click an item to put it in your question. You can walk on while it works; if you closed the window, the answer comes in chat. In a fight it waits until the fight is over.
+Click the orc icon (or bind a key under Options > Keybindings > Legwork) and type. Ask anything in your own words: "this" means the last piece of gear you pointed at, and "take me there" turns the last answer into a guide. Shift-click an item to put it in your question. You can walk on while it works; if you closed the window, the answer comes in chat. In a fight it waits until the fight is over.
 
 What you need: your AI app open on the same computer, with Legwork in it, and that AI's own small program:
 

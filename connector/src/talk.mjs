@@ -10,6 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { homeDir } from './selfupdate.mjs';
+import { VERSION, newer } from './version.mjs';
 import { readPicture } from './picture.mjs';
 import { SIGNED_OUT } from './claude.mjs';
 import { ANSWERERS, ORDER, choose } from './answerers.mjs';
@@ -147,11 +148,11 @@ export function createTalk(deps) {
   const seen = new Map(), stats = { pictures: 0, damaged: 0, asked: 0, answered: 0, lastError: null };
   let leader = false, slot = null, lastSave = 0, queue = Promise.resolve(), timers = [], started = Date.now(), doing = null, signInAsked = {};
 
-  // Claude desktop and another AI app can each run a connector: one of them listens.
+  // Claude desktop and another AI app can each run a connector: one of them listens, the newest version first.
   function lead() {
     const l = readJson(files.lock);
-    if (l.pid && l.pid !== process.pid && Date.now() - l.t < 20000) { let alive = true; try { process.kill(l.pid, 0); } catch (e) { alive = e.code === 'EPERM'; } if (alive) return (leader = false); }
-    writeJson(files.lock, { pid: process.pid, t: Date.now() });
+    if (l.pid && l.pid !== process.pid && Date.now() - l.t < 20000 && !newer(VERSION, l.v || '0.0.0')) { let alive = true; try { process.kill(l.pid, 0); } catch (e) { alive = e.code === 'EPERM'; } if (alive) return (leader = false); }
+    writeJson(files.lock, { pid: process.pid, t: Date.now(), v: VERSION });
     return (leader = readJson(files.lock).pid === process.pid);
   }
   function tick() {

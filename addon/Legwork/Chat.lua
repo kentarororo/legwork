@@ -335,25 +335,6 @@ function A.SawItem(link)
 end
 function A.LastItem() return last.item and GetTime() - last.at < 180 and last.item or nil end
 
--- The last answer names a spot, and there is no guide to it yet: one click makes one.
-function A.Spot()
-  local list = A.List()
-  local r = list[#list]
-  return r ~= nil and r.a ~= nil and not r.err and not r.plan and r.a:find("%(%d+%.?%d*, ?%d+%.?%d*%)") ~= nil
-end
-function A.Chips()
-  local item = A.LastItem()
-  local inside = IsInInstance ~= nil and IsInInstance() and true or false
-  return {
-    A.Spot() and { "Take me there", "Take me there: put the way to what you just told me in my guide." }
-      or inside and { "This dungeon", "Brief me on this dungeon: my quests here, the bosses in order and the drops I want." }
-      or { "What next?", "What should I do next?" },
-    item and { "Is it better?", ("Is %s better than what I have on?"):format(item.name), item = item, help = item.name }
-      or { "My best upgrade", "What is my best gear upgrade I can realistically get now?" },
-    { "How did I do?", "How did my last dungeon run go? One thing to change." },
-  }
-end
-
 local function render()
   local list, missing = A.List(), false
   frame.log:Clear()
@@ -394,17 +375,11 @@ function A.Refresh()
   frame.status:SetText(text)
   frame.press:SetShown(press ~= nil)
   if press then frame.press:SetLabel(press) end
-  frame.status:ClearAllPoints(); frame.status:SetPoint("BOTTOMLEFT", PAD, 72)
+  frame.status:ClearAllPoints(); frame.status:SetPoint("BOTTOMLEFT", PAD, 46)
   if press then frame.status:SetPoint("RIGHT", frame.press, "LEFT", -6, 0) else frame.status:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0) end
   local open = A.Pending()
   local pending = open ~= nil and not open.stuck
   frame.send:SetEnabled(not pending)
-  for i, c in ipairs(A.Chips()) do
-    local b = frame.chips[i]
-    b.chip = c
-    b:SetLabel(c[1]); b:SetWidth((W - 2 * PAD - 12) / 3)
-    b:SetEnabled(not pending)
-  end
 end
 
 local function submit()
@@ -430,7 +405,7 @@ function A.Build()
   frame.pick:SetPoint("RIGHT", frame.on, "LEFT", -6, 0)
 
   frame.log = CreateFrame("ScrollingMessageFrame", nil, frame)
-  frame.log:SetPoint("TOPLEFT", PAD, -84); frame.log:SetPoint("BOTTOMRIGHT", -PAD, 92)
+  frame.log:SetPoint("TOPLEFT", PAD, -84); frame.log:SetPoint("BOTTOMRIGHT", -PAD, 66)
   frame.log:SetFontObject("GameFontHighlight"); frame.log:SetJustifyH("LEFT")
   frame.log:SetFading(false); frame.log:SetMaxLines(400); frame.log:SetHyperlinksEnabled(true); frame.log:SetSpacing(2)
   frame.log:EnableMouseWheel(true)
@@ -441,24 +416,15 @@ function A.Build()
 
   frame.empty = UI.Font(frame, "GameFontHighlight", { 0.75, 0.73, 0.68 })
   frame.empty:SetPoint("TOPLEFT", PAD, -90); frame.empty:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.empty:SetSpacing(3)
-  frame.empty:SetText("What to do next, whether an item is better, how to get a key: type it below, or start with a button.\n\nShift-click an item to put it in your question. A route goes straight into your guide.")
+  frame.empty:SetText("What to do next, whether an item is better, how to get a key: just type it below.\n\nShift-click an item to put it in your question. A route goes straight into your guide.")
   frame.status = UI.Font(frame, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 })
-  frame.status:SetPoint("BOTTOMLEFT", PAD, 72); frame.status:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.status:SetWordWrap(false)
+  frame.status:SetPoint("BOTTOMLEFT", PAD, 46); frame.status:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.status:SetWordWrap(false)
   frame.press = UI.Button(frame, "Try again", function()
     local list = A.List()
     local l = list[#list]
     if not A.Pending() and l and l.apply then l.apply = nil; A.WithScreen() else A.Press() end
   end, nil, 20)
-  frame.press:SetPoint("BOTTOMRIGHT", -PAD, 68); frame.press:Hide()
-
-  frame.chips = {}
-  for i = 1, 3 do
-    local b = UI.Button(frame, "...", function(self) local c = self.chip; if c then A.Ask(c[2], c.item) end end, nil, 20)
-    b:SetPoint("BOTTOMLEFT", PAD + (i - 1) * ((W - 2 * PAD - 12) / 3 + 6), 42)
-    b:SetScript("OnEnter", function(self) if self.chip then UI.Tip(self, { self.chip.help or self.chip[1], { self.chip[2], 1, 1, 1 } }, "ANCHOR_BOTTOMRIGHT") end end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    frame.chips[i] = b
-  end
+  frame.press:SetPoint("BOTTOMRIGHT", -PAD, 42); frame.press:Hide()
 
   local box = CreateFrame("EditBox", nil, frame)
   frame.box = box
