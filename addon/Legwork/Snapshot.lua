@@ -77,7 +77,9 @@ function S.Take()
     skills = C.Skills(),
     gear = C.Gear(),
     talents = C.Talents(),
+    combat = C.Combat(),
   }
+  snap.sets = C.Sets(snap.gear)
   -- Who does each job in this player's setup, for their AI app (Setup.lua).
   if ns.Setup then local ok, su = pcall(ns.Setup.Snapshot); if ok then snap.setup = su end end
   -- While the game is loading or tearing down, these can read as empty.
@@ -101,6 +103,20 @@ function S.Take()
       if not q.level and (tonumber(o.level) or 0) > 0 then q.level = o.level end
     end
   end
+  -- Bonus lines once read stay: a tooltip can come back without them while the game loads.
+  for id, set in pairs(type(old.sets) == "table" and old.sets or {}) do
+    local now = snap.sets[id]
+    -- How many pieces a bonus takes, seen before it became active.
+    for _, b in ipairs(now and now.b or {}) do
+      if b.u then for _, o in ipairs(set.b or {}) do if o.x == b.x and not o.u then b.n, b.u = o.n, nil end end end
+    end
+    if not now or #now.b < #(set.b or {}) then
+      local worn = false
+      for _, g in ipairs(snap.gear or {}) do if g.set == id then worn = true end end
+      if worn then snap.sets[id] = set end
+    end
+  end
+  if snap.combat == nil then snap.combat = old.combat end
   d.chars[key] = snap
   d.lastChar = key
   S.TakeWorld()

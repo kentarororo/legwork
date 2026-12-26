@@ -448,6 +448,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     C_Timer.After(1, function() UI.Refresh() end)
   elseif event == "MERCHANT_SHOW" then
     ns.Visited("merchant", ns.NpcGUID()) -- a sell, buy or repair stop
+    pcall(R.OnMerchant, ns.NpcGUID())
     if ns.Helpers then ns.Helpers.On(event) end
   elseif HELPER_EVENT[event] then
     ns.Helpers.On(event, ...)

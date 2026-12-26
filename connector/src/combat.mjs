@@ -6,6 +6,8 @@
 import fs from 'fs';
 import path from 'path';
 import { roleFor } from './gear.mjs';
+import { bossesFor, dungeonWith } from './bosses.mjs';
+import { wingsOf } from './zones.mjs';
 
 const MINE = 0x1, PLAYER = 0x400, PET = 0x1000, GUARDIAN = 0x2000, HOSTILE = 0x40;
 const GCD = 1.5;
@@ -62,6 +64,7 @@ export function parseLine(line, year = new Date().getFullYear(), ctx = {}) {
   const ev = f[0];
   const e = { t, ev };
   if (ev === 'ENCOUNTER_START' || ev === 'ENCOUNTER_END') { e.enc = f[2]; e.success = ev === 'ENCOUNTER_END' ? f[5] === '1' : undefined; return e; }
+  if (ev === 'ZONE_CHANGE') { e.zone = f[2]; return e; }
   if (f.length < 9) return e;
   Object.assign(e, { src: f[1], srcName: f[2], srcFlags: parseInt(f[3], 16) || 0, dst: f[5], dstName: f[6], dstFlags: parseInt(f[7], 16) || 0 });
   if (ev === 'SPELL_ABSORBED') return absorbed(e, f);
@@ -110,10 +113,10 @@ function absorbed(e, f) {
   return e;
 }
 
-function readTail(file) {
+function readTail(file, most = TAIL) {
   const st = fs.statSync(file);
   const fd = fs.openSync(file, 'r');
-  const len = Math.min(st.size, TAIL);
+  const len = Math.min(st.size, most);
   const buf = Buffer.alloc(len);
   fs.readSync(fd, buf, 0, len, st.size - len);
   fs.closeSync(fd);
@@ -135,12 +138,13 @@ export function analyse(text, who, { year, role } = {}) {
   const isMe = n => { const l = n.toLowerCase(); return names.some(x => l === x || l.startsWith(x + '-')); };
   let me = null;
   const evs = [];
-  const encounters = [];
+  const encounters = [], zones = [];
   const ctx = {};
   for (const l of lines) {
     const e = parseLine(l, year, ctx);
     if (!e) continue;
     if (e.ev === 'ENCOUNTER_START' || e.ev === 'ENCOUNTER_END') { encounters.push(e); continue; }
+    if (e.zone) { zones.push(e); continue; }
     if (!me && e.srcName && isMe(e.srcName) && (e.srcFlags & PLAYER) && (e.srcFlags & MINE)) me = e.src;
     evs.push(e);
   }
@@ -162,8 +166,89 @@ export function analyse(text, who, { year, role } = {}) {
     if (e.ev === 'UNIT_DIED' && e.dst === me && cur) cur.died = e.t;
   }
   const gaps = shortestGaps(evs, me);
-  return { me, fights: fights.filter(f => f.hostile).map(f => measure(f, me, encounters, role, gaps)).filter(f => f.duration >= 8 && f.casts >= 3) };
+  const all = fights.filter(f => f.hostile).map(f => measure(f, me, encounters, role, gaps));
+  return { me, fights: all.filter(f => f.duration >= 8 && f.casts >= 3), runs: runsOf(all, evs, me, zones, encounters), style: styleOf(evs, me) };
 }
+
+// How a hunter fights: their own melee swings against their Auto Shots.
+function styleOf(evs, me) {
+  let swings = 0, shots = 0;
+  for (const e of evs) { if (e.src !== me || !/_(DAMAGE|MISSED)$/.test(e.ev)) continue; if (/^SWING/.test(e.ev)) swings++; else if (e.spell === 'Auto Shot') shots++; }
+  return { swings, shots };
+}
+
+// ---------- dungeon runs ----------
+const RUN_GAP = 25 * 60; // longer without a fight is another run
+const dungeonOf = name => (name ? bossesFor(name)?.name : undefined);
+// Fights in one dungeon, one after the other, are a run. The zone lines in the log name the dungeon; without
+// them its bosses do. Runs are small enough to keep, so the next one can be compared after the log is gone.
+function runsOf(fights, evs, me, zones, encounters) {
+  const groups = []; let cur = null;
+  for (const f of fights) {
+    const zone = [...zones].reverse().find(z => z.t <= f.start + 2)?.zone;
+    const at = zone ? dungeonOf(zone) : f.boss ? dungeonWith(f.name) : undefined;
+    if (zone && !at) { cur = null; continue; }
+    const end = f.start + f.duration;
+    if (cur && f.start - cur.end <= RUN_GAP && (!at || !cur.name || at === cur.name)) { cur.fights.push(f); cur.end = end; cur.name = cur.name || at; }
+    else { cur = { name: at, start: f.start, end, fights: [f] }; groups.push(cur); }
+  }
+  const on = buffTimes(evs, me);
+  return groups.filter(g => g.name && g.fights.length >= 2).map(g => {
+    const secs = g.fights.reduce((t, f) => t + f.duration, 0), damage = g.fights.reduce((t, f) => t + f.damage, 0);
+    const spells = new Map(); for (const f of g.fights) for (const [s, n] of f.raw.bySpell) add(spells, s, n);
+    const bosses = encounters.filter(e => e.ev === 'ENCOUNTER_END' && e.t >= g.start - 5 && e.t <= g.end + 60).map(e => {
+      const f = g.fights.find(x => x.boss && x.name === e.enc && x.start <= e.t);
+      return { name: e.enc, killed: !!e.success, secs: f?.duration, dps: f?.dps };
+    });
+    const wings = wingsOf(g.name), won = new Set(bosses.map(b => b.name));
+    const wing = wings && Object.entries(wings).map(([w, l]) => [w, l.filter(b => won.has(b)).length]).sort((a, b) => b[1] - a[1])[0];
+    const buffs = {};
+    for (const [spell, b] of on) {
+      const up = g.fights.reduce((t, f) => t + b.times.reduce((u, [a, z]) => u + Math.max(0, Math.min(z, f.start + f.duration) - Math.max(a, f.start)), 0), 0);
+      const share = pct(up, secs); if (share >= 10) buffs[spell] = { uptime: Math.min(100, share), from: b.other ? 'someone in your group' : 'you' };
+    }
+    return {
+      name: wing && wing[1] ? `${g.name} ${wing[0]}` : g.name, start: Math.round(g.start), end: Math.round(g.end), minutes: Math.round((g.end - g.start) / 60),
+      fights: g.fights.length, fightMinutes: r1(secs / 60), dps: Math.round(damage / Math.max(1, secs)), deaths: g.fights.filter(f => f.died).length,
+      bosses, buffs, spells: Object.fromEntries(top(spells, 8).map(([k, n]) => [k, pct(n, damage)])),
+    };
+  });
+}
+// Every buff on you, whoever cast it: spell -> { other, times: [[from, to]] }. One that was on before the log
+// started shows up when it is refreshed or drops, and counts from the start.
+function buffTimes(evs, me) {
+  const out = new Map(), open = new Map();
+  const first = evs[0]?.t ?? 0, last = evs[evs.length - 1]?.t ?? 0;
+  const at = (e, a, z) => { if (!out.has(e.spell)) out.set(e.spell, { other: false, times: [] }); const b = out.get(e.spell); b.times.push([a, z]); if (e.src !== me && (e.srcFlags & PLAYER)) b.other = true; };
+  for (const e of evs) {
+    if (e.dst !== me || e.aura !== 'BUFF') continue;
+    if (/AURA_APPLIED$/.test(e.ev)) { if (!open.has(e.spell)) open.set(e.spell, { e, t: e.t }); }
+    else if (/AURA_REFRESH$/.test(e.ev)) { if (!open.has(e.spell)) open.set(e.spell, { e, t: first }); }
+    else if (/AURA_REMOVED$/.test(e.ev)) { const o = open.get(e.spell); if (o) { at(o.e, o.t, e.t); open.delete(e.spell); } else if (!out.has(e.spell)) at(e, first, e.t); }
+  }
+  for (const { e, t } of open.values()) at(e, t, last);
+  return out;
+}
+// This run against an earlier one of the same dungeon, the likely reasons first: buffs, then what you pressed.
+export function compareRuns(a, b) {
+  const out = { damage: `${b.dps} DPS then, ${a.dps} now (${a.dps >= b.dps ? '+' : ''}${b.dps ? Math.round(((a.dps - b.dps) / b.dps) * 100) : 0}%)`, time: `${b.minutes} min then, ${a.minutes} now` };
+  const lost = [], gained = [];
+  for (const k of new Set([...Object.keys(a.buffs), ...Object.keys(b.buffs)])) {
+    const x = a.buffs[k]?.uptime || 0, y = b.buffs[k]?.uptime || 0, who = (a.buffs[k] || b.buffs[k]).from;
+    if (x - y >= 40) gained.push(`${k} (from ${who}): ${y}% of the fighting then, ${x}% now`);
+    if (y - x >= 40) lost.push(`${k} (from ${who}): ${y}% of the fighting then, ${x}% now`);
+  }
+  if (lost.length) out.buffsYouHadThen = lost.slice(0, 8);
+  if (gained.length) out.buffsYouHaveNow = gained.slice(0, 8);
+  const shift = [];
+  for (const k of new Set([...Object.keys(a.spells), ...Object.keys(b.spells)])) { const d = (a.spells[k] || 0) - (b.spells[k] || 0); if (Math.abs(d) >= 4) shift.push([Math.abs(d), `${k}: ${b.spells[k] || 0}% of your damage then, ${a.spells[k] || 0}% now`]); }
+  if (shift.length) out.damageShift = shift.sort((x, y) => y[0] - x[0]).slice(0, 5).map(x => x[1]);
+  const bosses = a.bosses.map(x => { const y = b.bosses.find(z => z.name === x.name && z.secs); return y && x.secs ? `${x.name}: ${y.secs} s then, ${x.secs} s now (you: ${y.dps} DPS, now ${x.dps})` : null; }).filter(Boolean);
+  if (bosses.length) out.bosses = bosses.slice(0, 10);
+  if (a.deaths || b.deaths) out.deaths = `${b.deaths} then, ${a.deaths} now`;
+  return out;
+}
+const runLine = r => `${r.name}: ${r.minutes} min, ${r.dps} DPS over ${r.fights} fights${r.deaths ? `, died ${r.deaths} time${r.deaths === 1 ? '' : 's'}` : ''}, ${r.bosses.filter(b => b.killed).length} bosses`;
 
 // The shortest time between two casts of each ability, over the whole log: its cooldown is at most that.
 // With enough casts the second shortest counts, so one reset doesn't set the bar.
@@ -269,6 +354,7 @@ function measure(f, me, encounters, role, shortest = new Map()) {
   out.resource = resources(casts, end, dur);
   out.healing = healing(ev, me, dur, casts);
   out.defense = defense(ev, me, dur, role);
+  out.raw = { bySpell };
   return out;
 }
 
@@ -401,23 +487,62 @@ export function compare(a, b) {
   return out;
 }
 
+const ago = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const FOCUS = {
   healer: 'Healer: read healing first (overheal by spell, healing per mana, lowest mana), then deaths in the group. Idle time is normal for a healer when nobody needs healing.',
   tank: 'Tank: read defense first (damage taken per second, avoidance, crushing blows, enemies hitting others = lost threat), then deaths. Damage matters less.',
   agile: 'Energy/rage user: read resource first. "Idle with enough" is the real waste; waiting for energy or rage is not. Capped seconds mean you sat on a full bar.',
   melee: 'Melee: read resource (rage) and auto attack gaps first, then cast counts and debuff uptime.',
+  meleehunter: 'Melee hunter: read auto attack gaps, misses and mana (lowest) first, then cast counts and buffs. Shots only count while closing in.',
   ranged: 'Ranged: read auto attack (Auto Shot) gaps and idle GCD first, then debuff uptime and pet share.',
   caster: 'Caster: read idle GCD and mana (lowest) first, then damage by spell and debuff uptime.',
 };
 
-export function review(gameDir, ch, { fight, count = 8 } = {}) {
+// What the newest log says about how a hunter fights, without measuring anything: { role, why } or null.
+const styles = new Map();
+export function fightingStyle(gameDir, ch) {
+  if (ch.classFile !== 'HUNTER' || !ch.name) return null;
+  const log = findCombatLog(gameDir);
+  if (!log) return null;
+  const key = `${log.file}:${log.mtime}:${ch.key || ch.name}`;
+  if (!styles.has(key)) {
+    let swings = 0, shots = 0;
+    for (const l of readTail(log.file, 6 * 1024 * 1024).split('\n')) {
+      const m = /  (SWING_DAMAGE|SWING_MISSED|RANGE_DAMAGE|RANGE_MISSED),Player-[^,]*,"([^"]*)"/.exec(l);
+      if (!m || !(m[2] === ch.name || m[2].startsWith(ch.name + '-'))) continue;
+      if (m[1][0] === 'S') swings++; else shots++;
+    }
+    styles.set(key, { swings, shots });
+  }
+  return styleFrom(styles.get(key));
+}
+export function styleFrom({ swings = 0, shots = 0 } = {}) {
+  if (swings + shots < 60) return null;
+  const share = pct(swings, swings + shots);
+  if (share >= 75) return { role: 'meleehunter', why: `${share}% of their auto attacks in the combat log are melee swings` };
+  return { role: 'ranged', why: `${100 - share}% of their auto attacks in the combat log are Auto Shots` };
+}
+
+export function review(gameDir, ch, { fight, count = 8, runs: kept } = {}) {
   const log = findCombatLog(gameDir);
   if (!log) return { problem: 'No combat log found. Turn on "Combat log in dungeons and raids" in Legwork Settings (or type /combatlog before a fight), fight, then ask again.' };
   const year = new Date(log.mtime).getFullYear();
   const role = roleFor(ch, ch.role).role;
-  const { me, fights } = analyse(readTail(log.file), ch, { year, role });
+  const { me, fights, runs, style } = analyse(readTail(log.file), ch, { year, role });
   if (!me) return { problem: `The combat log (${path.basename(log.file)}) has no fights by ${ch.name} yet. Fight with combat logging on, then ask again.` };
   if (!fights.length) return { problem: 'No fights of 8 seconds or more in the combat log yet.' };
+  // Runs from before this log are remembered by the caller (kept), so the comparison outlives the log file.
+  const before = kept?.(runs) || (r => [...runs].reverse().find(x => x.name === r.name && x.start < r.start));
+  const wantRun = typeof fight === 'string' && /\brun\b/i.test(fight);
+  const lastRun = runs[runs.length - 1];
+  const tell = r => { const old = before(r); return { run: runLine(r), buffs: Object.entries(r.buffs).sort((a, b) => b[1].uptime - a[1].uptime).slice(0, 14).map(([k, v]) => `${k} ${v.uptime}% (from ${v.from})`), bosses: r.bosses.map(b => `${b.name}${b.killed ? '' : ' (not killed)'}${b.secs ? `: ${b.secs} s, ${b.dps} DPS` : ''}`), damageBySpell: r.spells, vsRunBefore: old ? { when: ago(old.start), ...compareRuns(r, old) } : 'the first run of it Legwork has seen' }; };
+  if (wantRun) {
+    const w = fight.toLowerCase().replace(/\b(the|last|my|this|run|of)\b/g, ' ').trim();
+    const pickRun = (w && [...runs].reverse().find(r => r.name.toLowerCase().includes(w))) || lastRun;
+    if (!pickRun) return { problem: 'No dungeon run in the combat log yet. Legwork turns logging on in dungeons and raids; after the next run, ask again.' };
+    return { log: path.basename(log.file), logAge: log.mtime / 1000, role, style, end: pickRun.end, runs: runs.slice(-6).map(r => `${ago(r.start)}: ${runLine(r)}`), ...tell(pickRun),
+      limits: 'From the combat log only. Buffs that were on before logging started show up when they are refreshed or drop. A run\'s DPS counts the time in fights, not the walking.' };
+  }
   const list = fights.slice(-Math.max(1, count));
   let pick = list[list.length - 1];
   if (typeof fight === 'number' && list[fight - 1]) pick = list[fight - 1];
@@ -430,11 +555,11 @@ export function review(gameDir, ch, { fight, count = 8 } = {}) {
   // Best attempt: by HPS for healers, least damage taken for tanks (who lived), else DPS.
   const score = f => (role === 'healer' ? f.healing?.hps || 0 : role === 'tank' ? (f.died ? -1e9 : -(f.defense?.damageTakenPerSecond || 0)) : f.dps);
   const best = fights.filter(f => f.name === pick.name && f !== pick).sort((a, b) => score(b) - score(a))[0];
-  const ago = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
   return {
-    log: path.basename(log.file), role, focus: FOCUS[role] || FOCUS.melee,
+    log: path.basename(log.file), logAge: log.mtime / 1000, style, role, focus: FOCUS[role] || FOCUS.melee,
     fights: list.map((f, i) => `${i + 1}. ${f.name}${f.boss ? ' (boss)' : ''}: ${f.duration} s, ${role === 'healer' && f.healing ? `${f.healing.hps} HPS, ${f.healing.overheal} overheal` : `${f.dps} DPS`}${role === 'tank' && f.defense ? `, ${f.defense.damageTakenPerSecond} damage taken/s` : ''}, ${f.gcdIdle}% idle${f.died ? ', died' : ''}`),
-    review: { ...pick, start: undefined, when: ago(pick.start) },
+    review: { ...pick, start: undefined, raw: undefined, when: ago(pick.start) }, at: pick.start,
+    thisRun: lastRun && pick.start >= lastRun.start && pick.start <= lastRun.end ? tell(lastRun) : undefined,
     vsLastTime: prev ? compare(pick, prev) : undefined,
     vsYourBest: best && score(best) > score(pick) ? compare(pick, best) : undefined,
     limits: [

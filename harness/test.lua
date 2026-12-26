@@ -2779,5 +2779,64 @@ do
   check("Settings opens from there", ns.Window.Tab() == "settings", ns.Window.Tab())
 end
 
+-- 49. 0.30.0: what an AI needs to rate gear honestly: real hit, haste and expertise on items, set bonuses, and
+-- what vendors ask in their own coins (#6).
+do
+  local st = char({ now = 22000, gear = { [6] = 701, [7] = 702 }, items = {
+    [701] = { loc = "INVTYPE_WAIST", il = 60, req = 55, cls = 4, sub = 2, set = 143, stats = { ITEM_MOD_AGILITY_SHORT = 20, ITEM_MOD_HASTE_RATING_SHORT = 10 } },
+    [702] = { loc = "INVTYPE_LEGS", il = 60, req = 55, cls = 4, sub = 2, set = 143, stats = { ITEM_MOD_EXPERTISE_RATING_SHORT = 5, ITEM_MOD_HIT_RATING_SHORT = 10 } } } })
+  local ns = boot(st, nil, nil)
+  GetCombatRatingBonus = function(id) return ({ [6] = 3.5, [24] = 1 })[id] or 0 end
+  GetHitModifier = function() return 3 end
+  GetCritChance = function() return 21.456 end
+  UnitAttackPower = function() return 900, 100, -20 end
+  local lines = { "Devilsaur Belt", "|cffffd100Devilsaur Armor (1/2)|r", "Devilsaur Belt", "(2) Set: Improves your chance to hit by 2%." }
+  C_TooltipInfo = { GetInventoryItem = function() local l = {}; for i, t in ipairs(lines) do l[i] = { leftText = t } end; return { lines = l } end }
+  local snap = ns.Snapshot.Take()
+  check("numbers: hit from gear and talents together", snap.combat.hit == 6.5 and snap.combat.crit == 21.46 and snap.combat.ap == 980 and snap.combat.expertise == 1, snap.combat.hit)
+  check("haste and expertise are read from items", snap.gear[1].st.haste == 10 and snap.gear[2].st.expertise == 5 and snap.gear[1].set == 143)
+  check("set: name and what each step gives", snap.sets[143].n == "Devilsaur Armor" and snap.sets[143].b[1].n == 2 and snap.sets[143].b[1].x:find("hit by 2%", 1, true))
+  lines = { "Devilsaur Belt", "Devilsaur Armor (3/3)", "Set: Improves your chance to hit by 2%.", "Set: More." }
+  snap = ns.Snapshot.Take()
+  check("set: a bonus seen before it was active keeps its number", snap.sets[143].b[1].n == 2 and snap.sets[143].b[1].u == nil)
+  check("set: one that wasn't is marked as not sure", snap.sets[143].b[2].u == true)
+  lines = {}
+  check("set: an empty tooltip loses nothing", #ns.Snapshot.Take().sets[143].b == 2)
+  -- The game may hide any of it.
+  local isSecret = issecretvalue
+  issecretvalue = function(v) return v == 3.5 or (isSecret and isSecret(v)) end
+  GetCritChance = function() error("blocked") end
+  local ok, c = pcall(ns.C.Combat)
+  check("numbers: a hidden or missing one is left out", ok and c.hit == nil and c.crit == nil and c.ap == 980)
+  issecretvalue = isSecret
+
+  local shop = { { "|cff|Hitem:703::|h[Real Belt]|h|r", { { 100, "|cff|Hcurrency:5::|h[Tarnished Real]|h|r", "Tarnished Real" } } }, { "|Hitem:704::|h[Arrow]|h", {} } }
+  MOCK.items[703] = { loc = "INVTYPE_WAIST", il = 63, req = 58, cls = 4, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 40 } }
+  GetMerchantNumItems = function() return #shop end
+  GetMerchantItemLink = function(i) return shop[i][1] end
+  GetMerchantItemCostInfo = function(i) return #shop[i][2] end
+  GetMerchantItemCostItem = function(i, k) local x = shop[i][2][k]; return 1, x[1], x[2], x[3] end
+  C_CurrencyInfo = { GetCurrencyInfo = function() return { quantity = 62 } end }
+  ns.Records.OnMerchant("Creature-0-4253-0-160-9499-00006FB363")
+  local v = LegworkDB.vendors[9499]
+  check("vendor: the price in its own coins, and what you hold", v and #v.items == 1 and v.items[1].id == 703 and v.items[1].c[1].n == 100 and v.items[1].c[1].name == "Tarnished Real" and v.items[1].c[1].have == 62)
+  check("vendor: the item's stats come along", LegworkDB.items[703] and LegworkDB.items[703].st.agi == 40)
+  ns.Records.OnMerchant(nil)
+  shop = { shop[2] }; ns.Records.OnMerchant("Creature-0-4253-0-160-9500-00006FB363")
+  check("vendor: one that takes only gold isn't kept", LegworkDB.vendors[9500] == nil)
+  GetCombatRatingBonus, GetHitModifier, GetCritChance, UnitAttackPower, C_TooltipInfo, GetMerchantNumItems, GetMerchantItemLink, GetMerchantItemCostInfo, GetMerchantItemCostItem, C_CurrencyInfo = nil
+
+  -- The melee hunter role is offered to hunters only.
+  local function roles(class)
+    local n, seen, was = boot(char({ now = 1 }), nil, {}), {}, UnitClass
+    UnitClass = function() return class, class, 0 end
+    for _ = 1, 9 do seen[n.Settings.NextRole()] = true end
+    UnitClass = was
+    return seen
+  end
+  check("role: melee hunter for a hunter", roles("HUNTER").meleehunter == true)
+  check("role: not for a mage", roles("MAGE").meleehunter == nil and roles("MAGE").caster == true)
+end
+
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

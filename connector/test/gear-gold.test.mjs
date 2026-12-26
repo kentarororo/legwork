@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { loadAuctionator, Prices } from '../src/addons.mjs';
+import { loadAuctionator, loadPolestarItems, Prices } from '../src/addons.mjs';
 import { writeAuctionator } from './helpers.mjs';
 import { Gold, paceFrom, money } from '../src/gold.mjs';
-import { Gear, roleFor, score, WEIGHTS } from '../src/gear.mjs';
+import { Gear, bonusStats, hitText, percents, roleFor, score, weighing, WEIGHTS } from '../src/gear.mjs';
 import { bossesFor } from '../src/bosses.mjs';
 import { Planner } from '../src/planner.mjs';
 
@@ -67,9 +67,9 @@ test('Gear: a two-hander is weighed against both hands, and better pieces you ow
   assert.deepEqual([both.score, both.name], [35, 'Axe + Dagger']);
   assert.match(both.note, /put away Dagger/);
   assert.equal(g.replaces({ 16: { id: 9, name: 'Polearm', group: 'twohand', score: 40 } }, 'offhand').score, 40, 'an off-hand means giving up the two-hander');
-  const r = g.owned(hunter({ bags: new Map([[50, 1], [51, 1], [1, 1]]) }), eq, { agi: 1 });
+  const r = g.owned({ ...g.weigh(hunter({ bags: new Map([[50, 1], [51, 1], [1, 1]]) }), { weights: { agi: 1 } }), eq });
   assert.deepEqual(r.list.map(x => [x.name, x.where, x.replaces]), [['Bag Helm', 'in your bags', 'Old Helm']]);
-  assert.equal(g.owned(hunter({ bank: new Map([[50, 1]]) }), eq, { agi: 1 }).list[0].where, 'in your bank');
+  assert.equal(g.owned({ ...g.weigh(hunter({ bank: new Map([[50, 1]]) }), { weights: { agi: 1 } }), eq }).list[0].where, 'in your bank');
 });
 
 test('Gear: "train it first" only when the skill list could have named it (#5)', () => {
@@ -122,4 +122,96 @@ test('Dungeon route: quest steps land after the boss they need', () => {
   const out = Planner.prototype.interleave.call({}, bosses, steps);
   assert.deepEqual(out.map(s => s.text), ['Trash quest', 'Kill A', 'Kill B', 'Get B head']);
   assert.match(out[2].why, /Your quest needs it: Get B head/);
+});
+
+// ---------- one unit, simulated weights, hit cap, sets, "this or that" (#6) ----------
+// A level 60 melee hunter's belt question: what they wear, read by the game (rating), against an item from the data (percent).
+function shelf(cacheItems = {}, poleItems = {}, names = {}) {
+  const all = { ...cacheItems, ...poleItems };
+  const db = { item: id => all[id] && { name: names[id] || `Item ${id}`, class: all[id].cls ?? 4, subClass: all[id].sub ?? 2, requiredLevel: 55 }, name: (_, id) => names[id], ids: () => Object.keys(all).map(Number), npc: () => null };
+  return new Gear({ db, quest: () => null, x: {} }, cacheItems, { drops: new Map(), items: new Map(Object.entries(poleItems).map(([k, v]) => [Number(k), v])) });
+}
+const belt = (st, more) => ({ loc: 'INVTYPE_WAIST', il: 60, req: 55, cls: 4, sub: 3, st, ...more });
+const worn = (s, id, loc, st, more) => ({ s, id, loc, il: 60, st, ...more });
+
+test('Gear: hit and crit from the game are rating, from item data percent; both count the same (#6)', () => {
+  assert.deepEqual(percents({ agi: 21, hit: 10, crit: 14 }, 'game'), { agi: 21, hit: 1, crit: 1 });
+  assert.deepEqual(percents({ agi: 21, hit: 1, spellHit: 1, spellCrit: 1.5 }, 'Polestar'), { agi: 21, hit: 1, crit: 1.5 });
+  assert.deepEqual(percents({ crit: 50 }, 'Polestar'), {}, 'a potion, not gear');
+  const g = shelf({ 1: belt({ agi: 21, hit: 10 }), 2: belt({ agi: 24, int: 14 }) }, { 3: { inv: 6, il: 60, req: 55, cls: 4, sub: 3, st: { agi: 21, hit: 1, spellHit: 1 } } });
+  const ch = hunter({ raw: { gear: [worn(6, 2, 'INVTYPE_WAIST', { agi: 24, int: 14 })], talents: [{ name: 'Survival', n: 40 }] } });
+  const r = g.compare(ch, [1, 2, 3], { role: 'meleehunter' });
+  const by = id => r.rows.find(x => x.id === id);
+  assert.equal(by(1).points, by(3).points, 'the same belt from two sources');
+  assert.ok(Math.abs(by(1).points) <= 3, `a belt with 10 hit rating is about even, not 85 points ahead: ${by(1).points}`);
+  assert.match(r.verdict, /Too close to matter/);
+  assert.match(r.x.from, /MythicSim/);
+});
+
+test('Gear: decimals in the item data are read', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-pole-')); fs.mkdirSync(path.join(dir, 'Polestar_ItemDB'));
+  fs.writeFileSync(path.join(dir, 'Polestar_ItemDB', 'Forever.lua'), '873\t17 40 35 4 2 10 int20 sp60 hit1.5 spellHit1.5 crit0.5 dmin88 dmax133 speed3700\n7348\t10 25 20 2 4 2 armor53 parry-1\n');
+  const p = loadPolestarItems(dir);
+  assert.equal(p.items.get(873).st.hit, 1.5); assert.equal(p.items.get(873).st.crit, 0.5); assert.equal(p.items.get(7348).st.parry, -1);
+});
+
+test('Gear: past the hit cap more hit is worth nothing, half for a dual wielder', () => {
+  const g = shelf({ 1: belt({ agi: 10, hit: 30 }), 2: belt({ agi: 20 }) });
+  const at = (hit, extra = []) => g.compare(hunter({ classFile: 'WARRIOR', raw: { combat: { hit }, talents: [{ name: 'Fury', n: 40 }], gear: [worn(6, 2, 'INVTYPE_WAIST', { agi: 20 }), ...extra] } }), [1]);
+  assert.equal(at(2).rows[0].hitAfter, 5);
+  const free = at(2).rows[0].points, full = at(8).rows[0].points;
+  assert.ok(free > 20 && full < 0, `${free} below the cap, ${full} at it`);
+  const dual = at(8, [worn(16, 90, 'INVTYPE_WEAPON', {}), worn(17, 91, 'INVTYPE_WEAPON', {})]).rows[0].points;
+  assert.ok(dual > full && dual < free);
+  assert.match(hitText(at(2).x), /^2% hit of the 8% that never misses against a raid boss.*6% to go/);
+  assert.match(hitText(at(9).x), /full, so more hit does nothing/);
+});
+
+test('Gear: a set bonus that would go is named and counted', () => {
+  const g = shelf({ 1: belt({ agi: 30 }) });
+  const set = { 143: { n: 'Devilsaur Armor', b: [{ n: 2, x: 'Improves your chance to hit by 2%.' }] } };
+  const legs = worn(7, 71, 'INVTYPE_LEGS', { ap: 46 }, { set: 143 }), waist = worn(6, 72, 'INVTYPE_WAIST', { agi: 20 }, { set: 143 });
+  const ch = sets => hunter({ raw: { sets, talents: [{ name: 'Survival', n: 40 }], gear: [legs, waist] } });
+  const r = g.compare(ch(set), [1], { role: 'meleehunter' }).rows[0];
+  assert.match(r.losesSetBonus, /Devilsaur Armor 2 to 1 pieces: Improves your chance to hit by 2%/);
+  assert.ok(r.points < 0, `10 Agility doesn't make up for 2% hit: ${r.points}`);
+  assert.match(g.compare(ch({}), [1], { role: 'meleehunter' }).rows[0].losesSetBonus, /aren't read yet/);
+  assert.deepEqual(bonusStats('+40 Attack Power.'), { ap: 40 });
+  assert.deepEqual(bonusStats('+81 Attack Power when fighting Undead.'), {});
+});
+
+test('Gear: melee hunters have their own role; simulated weights only at 60 and only for the build', () => {
+  const ch = over => hunter({ raw: { talents: [{ name: 'Survival', n: 40 }] }, ...over });
+  assert.equal(roleFor(ch()).role, 'ranged');
+  assert.equal(roleFor(ch({ style: { role: 'meleehunter', why: 'most of their hits in the combat log are melee' } })).role, 'meleehunter');
+  assert.equal(weighing(ch(), 'ranged').sim.label, 'Survival, shots and melee');
+  assert.equal(weighing(ch({ level: 40 }), 'ranged').sim, null);
+  assert.equal(weighing(ch(), 'tank').sim, null);
+  assert.equal(weighing(hunter({ classFile: 'PRIEST', raw: { talents: [{ name: 'Holy', n: 40 }] } }), 'healer').sim, null);
+  const arms = weighing(hunter({ classFile: 'WARRIOR', raw: { talents: [{ name: 'Arms', n: 40 }] } }), 'melee');
+  assert.equal(arms.w.hit, arms.w.crit, 'below the cap hit counts, though the simulation was at it');
+});
+
+test('Gear: "this or that" says who can use it, what is owned, and asks for stats it lacks', () => {
+  const g = shelf({ 1: belt({ agi: 40 }), 2: belt({ agi: 60 }, { sub: 4 }) }, {}, { 1: 'Good Belt', 2: 'Plate Belt' });
+  const r = g.compare(hunter({ bags: new Map([[1, 1]]), raw: { gear: [worn(6, 5, 'INVTYPE_WAIST', { agi: 10 }, { n: 'Old Belt' })] } }), [2, 1, 99]);
+  assert.equal(r.rows[0].name, 'Good Belt'); assert.equal(r.rows[0].have, 'in your bags');
+  assert.match(r.rows[1].cantUse, /hunter can't use it/);
+  assert.deepEqual(r.lookup, [99]);
+  assert.match(r.verdict, /Good Belt is better than Old Belt/);
+});
+
+test('Gear: which dungeon holds most; raids after dungeons; a boss is where the client says (#6)', () => {
+  const st = agi => ({ inv: 0, il: 60, req: 55, cls: 4, sub: 3, st: { agi } });
+  const items = { 1: { ...st(40), inv: 1 }, 2: { ...st(30), inv: 6 }, 3: { ...st(90), inv: 7 }, 4: { ...st(20), inv: 8 } };
+  const g = shelf({}, items);
+  const from = { 1: 10, 2: 11, 3: 12, 4: 13 }, npc = { 10: ['Rattlegore', 'Scholomance'], 11: ['Ras Frostwhisperer', 'Scholomance'], 12: ['Ragnaros', 'Molten Core'], 13: ["Gahz'ranka", "Zul'Farrak"] };
+  const item = g.db.item; g.db.item = id => ({ ...item(id), npcDrops: [from[id]], itemLevel: 60 }); g.db.npc = () => ({ rank: 3, maxLevel: 60 });
+  Object.assign(g.p, { where: (_, n) => ({ name: npc[n][0], instance: npc[n][1] }), placeText: () => '' });
+  g.pole.drops = new Map([[1, new Map([[10, 20]])], [2, new Map([[11, 50]])]]);
+  const r = g.upgrades(hunter({ raw: { talents: [{ name: 'Survival', n: 40 }] } }), { role: 'meleehunter' });
+  assert.deepEqual(r.whereToRun.map(d => d.dungeon), ['Scholomance', 'Molten Core', "Zul'Gurub"]);
+  assert.equal(r.whereToRun[0].slots, 2); assert.equal(r.whereToRun[0].somethingDrops, 'about 60% of runs');
+  assert.ok(r.upgrades.find(u => u.id === 3).raid && r.upgrades.find(u => u.id === 3).effort === 5);
+  assert.match(r.role, /as asked/);
 });

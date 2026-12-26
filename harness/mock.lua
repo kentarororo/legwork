@@ -121,7 +121,7 @@ function GetInventoryItemLink(_, slot) local id = (STATE.gear or {})[slot]; retu
 function GetItemInfo(x)
   local id = idOf(x); local it = (STATE.items or {})[id]
   if not it then return nil end
-  return it.name or "Item", "|Hitem:" .. id .. "::|h", it.q or 2, it.il, it.req, "Armor", "Leather", 1, it.loc, 0, it.price or 0, it.cls, it.sub
+  return it.name or "Item", "|Hitem:" .. id .. "::|h", it.q or 2, it.il, it.req, "Armor", "Leather", 1, it.loc, 0, it.price or 0, it.cls, it.sub, 1, 0, it.set
 end
 function GetItemStats(link) local it = (STATE.items or {})[idOf(link)]; return it and it.stats or {} end
 REQUESTED = {}

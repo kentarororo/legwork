@@ -40,7 +40,14 @@ const norm = s => String(s || '').toLowerCase().replace(/^the /, '').replace(/[^
 const ALIAS = { templeofatalhakkar: 'Sunken Temple', templeofahnqiraj: "Ahn'Qiraj Temple", stockade: 'Stormwind Stockade', deadmines: 'Deadmines' };
 export function bossesFor(name) {
   const n = norm(name);
+  if (!n) return null;
   if (ALIAS[n]) return { name: ALIAS[n], ...BOSSES[ALIAS[n]] };
   for (const [k, v] of Object.entries(BOSSES)) if (norm(k) === n || n.includes(norm(k)) || norm(k).includes(n)) return { name: k, ...v };
   return null;
+}
+
+// The one dungeon a boss with this exact name belongs to, or undefined.
+export function dungeonWith(boss) {
+  const in_ = Object.keys(BOSSES).filter(d => BOSSES[d].bosses.includes(boss));
+  return in_.length === 1 ? in_[0] : undefined;
 }

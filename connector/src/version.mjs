@@ -1,5 +1,5 @@
 // One version for the connector, the extension manifest and the addon (build.mjs keeps them in step).
-export const VERSION = '0.29.5';
+export const VERSION = '0.30.0';
 
 // a newer than b? Every number counts (0.5.0.1 is a hotfix of 0.5.0), and "6.20.0-beta1" comes before 6.20.0.
 export function newer(a, b) {

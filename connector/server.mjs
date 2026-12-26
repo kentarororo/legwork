@@ -12,7 +12,7 @@ import { forget, KINDS as NOTE_KINDS, lately, memoryFile, noteSession, notesFor,
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
-import { findGameDir, findForeverDir, paths, loadCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed, askedBack, findSavedVariables } from './src/character.mjs';
+import { findGameDir, findForeverDir, paths, loadCharacter as readCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed, askedBack, findSavedVariables } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
@@ -20,11 +20,12 @@ import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, markGood } from './src/selfupdate.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
-import { review as combatReview } from './src/combat.mjs';
+import { fightingStyle, findCombatLog, review as combatReview, styleFrom } from './src/combat.mjs';
+import { advise, adviceFile, correct, findAdvice, follow, followHabits, keepRuns, KINDS as ADVICE_KINDS, lost, readAdvice, runBefore, saveAdvice, since, standingAdvice, corrections, touching } from './src/advice.mjs';
 import { VERSION } from './src/version.mjs';
 import { checkAccess, askText, allowTools, appOf, savedFolder, saveFolder, greeted, markGreeted, NO_SCREEN } from './src/access.mjs';
 import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
-import { Gear, SLOT_NAMES, groupOf } from './src/gear.mjs';
+import { EVEN, Gear, hitText, ROLES, SLOT_NAMES, groupOf } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
 import { standingName } from './src/planner.mjs';
 import { createGuideWatch } from './src/guidewatch.mjs';
@@ -87,6 +88,51 @@ function checkNow(s, force) {
     }
     return u;
   });
+}
+// The character for an answer. A hunter's way of fighting comes from the combat log and is remembered, so a melee
+// hunter is not rated as an archer. used: who this answer is about, for the line that says what it was checked against.
+let used = null;
+function loadCharacter(game, who) {
+  const ch = readCharacter(game, who);
+  if (ch.classFile === 'HUNTER') {
+    try {
+      const book = readAdvice(ch.key), seen = fightingStyle(game, ch);
+      if (seen && seen.role !== book.style?.role) { book.style = seen; saveAdvice(ch.key, book); }
+      ch.style = seen || book.style;
+    } catch {}
+  }
+  used = ch;
+  return ch;
+}
+// What came of earlier advice and what happened since the last answer: news once, the open lines every time.
+function loop(ch) {
+  const s = ctx(), book = readAdvice(ch.key);
+  const names = { item: id => nameOf(s, ch.raw?.names, id) || `item ${id}`, quest: id => s.planner.qname(id), slot: n => SLOT_NAMES[n] || `slot ${n}` };
+  let diff = null, news = [];
+  try { diff = since(book, ch, names); news = follow(book, ch); } catch {}
+  saveAdvice(ch.key, book);
+  const open = standingAdvice(book), wrong = corrections(book);
+  return {
+    sinceLastAnswer: diff ? { since: ago(diff.from), happened: diff.says } : undefined,
+    adviceOutcome: news.length ? news.map(n => n.says) : undefined,
+    adviceStillOpen: open.length ? open : undefined,
+    gotWrongBefore: wrong.length ? wrong.slice(-6).map(w => `${w.about}: ${w.text}`) : undefined,
+  };
+}
+// What an answer was checked against, and how old each part is: said with every answer, so the AI can say it too.
+const CHECKED = {
+  save: ['get_character', 'from_here', 'resolve_goal', 'quests_available', 'gear_upgrades', 'compare_items', 'gold_plan', 'dungeon_brief', 'combat_review', 'plan_from_quests', 'guide', 'replan'],
+  log: ['combat_review'], prices: ['gold_plan'], quests: ['find', 'from_here', 'resolve_goal', 'quests_available', 'item_sources', 'dungeon_brief', 'guide', 'plan_from_quests', 'replan'], bank: ['gear_upgrades', 'compare_items'],
+};
+function checkedAgainst(name) {
+  const bits = [], s = state;
+  if (!s) return '';
+  if (CHECKED.save.includes(name) && used) bits.push(`the save of ${used.name} (${ago(used.time)})`);
+  if (CHECKED.bank.includes(name) && used) bits.push(used.bankTime ? `the bank as seen ${ago(used.bankTime)}` : 'not the bank (never opened with Legwork on)');
+  if (CHECKED.log.includes(name)) { const l = findCombatLog(s.game); bits.push(l ? `the combat log (${ago(l.mtime / 1000)})` : 'no combat log'); }
+  if (CHECKED.prices.includes(name)) { let a = null; try { a = loadAuctionator(s.game); } catch {} bits.push(a ? 'your own auction scans' : 'no auction prices'); }
+  if (CHECKED.quests.includes(name)) bits.push(`QuestieDB ${s.db.version || ''}`.trim());
+  return bits.join(', ');
 }
 // Polestar's item stats, read once from the player's own install (null when it isn't installed).
 function pole(s) {
@@ -176,6 +222,15 @@ function withAsk(name, r) {
   r = withKit(r);
   const app = clientApp || 'other';
   // How to use this answer comes with the answer: apps cut long instructions, not results.
+  if (!r?.isError) {
+    const seen = checkedAgainst(name);
+    if (seen) r = { ...r, content: [...(r?.content || []), { type: 'text', text: `Checked against: ${seen}. Anything you add that isn't from here is your own knowledge: say so.` }] };
+    // Something an AI got wrong before, and this answer is about it again.
+    if (used && name !== 'advice') {
+      const text = (r?.content || []).map(c => c.text || '').join(' '), again = touching(readAdvice(used.key), text).slice(0, 4);
+      if (again.length && !/"gotWrongBefore"/.test(text)) r = { ...r, content: [...r.content, { type: 'text', text: `You or another AI got this wrong before: ${again.map(w => `${w.about}: ${w.text}`).join(' | ')}` }] };
+    }
+  }
   if (!r?.isError && RULES[name]) r = { ...r, content: [...(r?.content || []), { type: 'text', text: `How to use this: ${RULES[name]}` }] };
   if (r?.isError || told || greeted(app)) return r;
   told = true; markGreeted(app);
@@ -289,6 +344,7 @@ server.registerTool('get_character', {
   const known = notesFor(ch.key), days = lately(ch.key);
   return {
     startingPoint: standing(ch),
+    ...loop(ch),
     remembered: known.length ? known : undefined, lately: days.length ? days : undefined,
     updateAvailable: up.available ? up.text : undefined,
     character: ch.key, level: ch.level, xp: xpMax > 0 ? `${xp} of ${xpMax} (${Math.floor(100 * xp / xpMax)}%)${Number(ch.raw?.rested) > 0 ? `, rested for ${ch.raw.rested} more` : ''}` : undefined, race: ch.race, class: ch.classFile, faction: ch.faction,
@@ -305,7 +361,7 @@ server.registerTool('get_character', {
     otherCharacters: ch.others.filter(k => k !== ch.key),
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
-    role: ch.role ? `${ch.role} (chosen in the Legwork window)` : 'auto (from class and talents)',
+    role: ch.role ? `${ch.role} (chosen in the Legwork window)` : ch.style?.role === 'meleehunter' ? `auto: melee hunter (${ch.style.why})` : 'auto (from class and talents)',
     recorded: { mobsLooted: Object.keys(ch.loot).length, professionsOpened: Object.keys(ch.recipes), bossKills: Object.keys(ch.bossKills).length },
     reputations: (ch.reps || []).filter(r => r && r.name && Number(r.value) !== 0).slice(0, 40).map(r => `${r.name}: ${standingName(Number(r.value) || 0)} (${Number(r.value) || 0})`),
     addonInstall: addonNote(),
@@ -445,6 +501,7 @@ server.registerTool('from_here', {
   const known = notesFor(ch.key), days = lately(ch.key);
   return {
     startingPoint: standing(ch),
+    ...loop(ch),
     remembered: known.length ? known : undefined, lately: days.length ? days : undefined,
     questLog: log,
     handIns: t.quests.length ? { quests: t.quests, firstSteps: t.steps.slice(0, 6).map(x => x.text), draft_id: draft } : undefined,
@@ -516,10 +573,9 @@ server.registerTool('item_sources', {
 }));
 
 // ---------- gear, gold, dungeons ----------
-const ROLES = ['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster'];
 server.registerTool('gear_upgrades', {
   title: 'Gear upgrades',
-  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Better pieces they already own (bags or bank) come first, as alreadyYours. Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. Returns a draft_id to save the upgrades as a plan (it plays in Polestar). For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
+  description: 'The best gear upgrades this character can get soon, for their role: what each one replaces, how much better it is by stat weights, and the easiest way to get it (quest reward, vendor, world drop with its chance, dungeon boss). Better pieces they already own (bags or bank) come first, as alreadyYours. whereToRun ranks the dungeons by how much they hold for this character. Item stats come from the game (Legwork looks up items after a Sync) or from Polestar when installed. Returns a draft_id to save the upgrades as a plan (it plays in Polestar). For a quest-reward upgrade, resolve_goal on that quest gives its full chain.',
   inputSchema: {
     role: z.enum(ROLES).optional().describe('Leave out to use the role set in the Legwork window, else class and talents'),
     ahead: z.number().optional().describe('Include items up to this many levels above the character (default 3)'),
@@ -545,15 +601,116 @@ server.registerTool('gear_upgrades', {
     };
   });
   appendLog(s.p, { e: 'gear', n: r.upgrades.length, waiting: r.waitingForStats });
+  offer(ch, r.upgrades.slice(0, 3).map(u => ({ kind: 'item', item: u.id, text: `Get ${u.name} (${u.slot})`, why: short(u.how, 120) })));
   const draft = steps.length ? keepDraft({ goal: 'Gear upgrades', steps }, ch, { goal: 'gear upgrades', kind: 'gear' }) : undefined;
   return {
-    character: `${ch.key}, level ${ch.level}`, role: r.role, gearKnown: r.gearKnown,
+    character: `${ch.key}, level ${ch.level}`, role: r.role, weightsFrom: r.weightsFrom, hit: r.hit, gearKnown: r.gearKnown,
+    askHowTheyFight: ch.classFile === 'HUNTER' && !ch.role && !ch.style && !(role && role !== 'auto') ? 'No fights in the combat log yet, so this rates them as a hunter who shoots. If they fight in melee, call again with role "meleehunter" (settings keeps it).' : undefined,
+    ...loop(ch),
     alreadyYours: r.alreadyYours, alreadyYoursNote: r.alreadyYours ? 'Better by these weights and already in their bags or bank: tell the player about these first. The weights are rough, so say "try it on", not "this is better".' : undefined,
+    whereToRun: r.whereToRun, bestForTokens: r.bestForTokens,
     upgrades: r.upgrades.map(({ src, ...u }) => u),
     statsFrom: pole(s) ? `the game's item cache and Polestar (${pole(s).size} items)` : "the game's item cache (Polestar not installed)",
     waitingForStats: r.waitingForStats ? `${r.waitingForStats} possible items have no stats yet: they were sent to the game to look up. After the next loading screen, ask again for a fuller list.` : undefined,
     draft_id: draft, lootNote: 'When one of these drops or comes up for a roll, the game says so in one chat line.',
   };
+}));
+
+// What an answer put forward. Kept as "offered" until the AI says it told the player (advice), so an item they
+// end up wearing is known to be one Legwork found, even when nobody wrote it down.
+function offer(ch, items) {
+  const book = readAdvice(ch.key);
+  for (const i of items) advise(book, { ...i, offered: true });
+  saveAdvice(ch.key, book);
+}
+function itemId(s, ch, want) {
+  if (/^\d+$/.test(String(want).trim())) return Number(want);
+  const w = String(want).trim().toLowerCase();
+  const own = Object.entries(ch.raw?.names || {}).concat(listOf(ch.raw?.gear).map(g => [g.id, g.n])).find(([, n]) => typeof n === 'string' && n.toLowerCase() === w);
+  if (own) return Number(own[0]);
+  const hits = s.db.search('Item', String(want), 8);
+  return (hits.find(h => String(h.name).toLowerCase() === w) || hits[0])?.id;
+}
+
+server.registerTool('compare_items', {
+  title: 'This item or that one',
+  description: 'For "this belt or that one", "is this an upgrade", "should I roll on it", "I lost the ring, how far off was it": compares one to six items with each other and with what the character wears. Gives a verdict with the size of the difference (points, and about how much DPS at level 60), where they stand on hit, any set bonus they would lose, what they already own, and where the rest comes from. Says so when the difference is too small to bother.',
+  inputSchema: {
+    items: z.array(z.union([z.string(), z.number()])).min(1).max(6).describe('Item names or ids'),
+    role: z.enum(ROLES).optional().describe('Leave out to use their own'),
+    against: z.enum(['boss', 'dungeon', 'even']).optional().describe('Which enemies the hit cap is for: a raid boss (default at 60), a level 62 dungeon boss, or enemies of their own level'),
+    character: z.string().optional(),
+  },
+}, wrap(({ items, role, against, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character);
+  const unknown = [], ids = [];
+  for (const i of items) { const id = itemId(s, ch, i); if (id) { if (!ids.includes(id)) ids.push(id); } else unknown.push(String(i)); }
+  if (!ids.length) throw new Error(`No item matches ${unknown.map(u => `"${u}"`).join(', ')}.`);
+  const r = gearFor(s, ch).compare(ch, ids, { role: role && role !== 'auto' ? role : undefined, against });
+  if (r.lookup.length) { const { inbox } = readInbox(s.p); inbox.lookup = [...new Set([...r.lookup, ...(Array.isArray(inbox.lookup) ? inbox.lookup : [])])].slice(0, 600); writeInbox(s.p, inbox); }
+  const best = r.rows.find(x => !x.unknown && !x.cantUse && x.points > EVEN && x.have !== 'wearing it');
+  if (best) offer(ch, [{ kind: 'item', item: best.id, text: `${best.name} for ${best.slot}`, why: `${best.points} points over ${best.replaces}` }]);
+  appendLog(s.p, { e: 'compare', n: ids.length });
+  return {
+    character: `${ch.key}, level ${ch.level}`, verdict: r.verdict, role: r.x.roleText, items: r.rows.map(({ group, ...x }) => x),
+    hit: hitText(r.x), weightsFrom: r.x.from,
+    pointsMean: r.x.sim ? `One point is one ${r.x.w.agi === 1 ? 'Agility' : r.x.w.str === 1 ? 'Strength' : r.x.w.sp === 1 ? 'spell power' : 'attack power'}, about ${r.x.sim.dps} DPS in a raid-buffed simulation; expect less in a dungeon group.` : 'One point is one of their main stat, by rough weights: no DPS number at this level or for this role.',
+    notFound: unknown.length ? unknown : undefined,
+    waitingForStats: r.lookup.length ? 'Items marked unknown have no stats yet: the game looks them up at the next loading screen, then ask again.' : undefined,
+  };
+}));
+
+server.registerTool('advice', {
+  title: 'Keep and check your advice',
+  description: 'Your memory of what you told this player, across chats and AI apps. told: write down the one or two things you are telling them to go for (an item, a quest, a habit in fights, something to skip). lost: they lost the roll or it didn\'t drop; it stays a target. dropped: they don\'t want it any more. wrong: you or another AI said something untrue; keep what is right, and Legwork repeats it whenever it comes up again. review: everything so far, with what came of it. Legwork itself checks whether they wear the item, finished the quest or changed the habit.',
+  inputSchema: {
+    action: z.enum(['told', 'lost', 'dropped', 'wrong', 'review']),
+    text: z.string().max(240).optional().describe('told: the advice in one line. lost, dropped: the item or a few words of the advice. wrong: what is true instead'),
+    kind: z.enum(ADVICE_KINDS).optional().describe('told only'),
+    item: z.union([z.string(), z.number()]).optional().describe('told: the item, so Legwork can see when they wear it'),
+    quest: z.number().optional().describe('told: the quest id, so Legwork can see when it is done'),
+    ability: z.string().max(60).optional().describe('told, for a habit: the ability to press more or keep up'),
+    why: z.string().max(240).optional().describe('told: the reason, with its number'),
+    about: z.string().max(80).optional().describe('wrong: the item, quest or topic it was about'),
+    character: z.string().optional(),
+  },
+}, wrap(({ action, text, kind, item, quest, ability, why, about, character }) => {
+  const s = ctx();
+  const ch = loadCharacter(s.game, character), book = readAdvice(ch.key);
+  const done = extra => { saveAdvice(ch.key, book); appendLog(s.p, { e: 'advice', action }); const open = standingAdvice(book); return { character: ch.key, ...extra, adviceStillOpen: open.length ? open : undefined }; };
+  if (action === 'review') {
+    const news = follow(book, ch).map(n => n.says), items = book.items.filter(i => i.kind !== 'wrong' && i.state !== 'offered');
+    const count = k => items.filter(i => i.state === k).length;
+    return done({
+      followed: items.length ? `${count('done')} of ${items.length} came true or were done, ${count('open')} open, ${count('dropped')} dropped` : 'Nothing written down yet.', news: news.length ? news : undefined,
+      done: items.filter(i => i.state === 'done').slice(-10).map(i => `${i.text}${i.at ? ` (${ago(i.at)})` : ''}`), gotWrongBefore: corrections(book).map(w => `${w.about}: ${w.text}`),
+      runs: book.runs.slice(-8).map(r => `${ago(r.start)}: ${r.name}, ${r.minutes} min, ${r.dps} DPS`), file: adviceFile(),
+    });
+  }
+  if (action === 'wrong') return done({ kept: correct(book, { about: about || '', right: text || '' }).text });
+  if (action === 'told') {
+    if (!text) throw new Error('told needs text: the advice in one line.');
+    const id = item != null ? itemId(s, ch, item) : undefined;
+    if (item != null && !id) throw new Error(`No item matches "${item}".`);
+    let habit;
+    if (ability) {
+      const last = book.last?.rates || {}, same = Object.keys({ ...last.uptime, ...last.casts }).find(k => k.toLowerCase() === ability.toLowerCase()) || ability;
+      const measure = last.uptime?.[same] != null ? 'uptime' : 'casts';
+      habit = { spell: same, measure, from: last[measure]?.[same] ?? 0 };
+    }
+    const a = advise(book, { kind: kind || (id ? 'item' : quest ? 'quest' : habit ? 'habit' : 'other'), text, why, item: id, quest, habit });
+    if (id && (ch.bags.has(id) || ch.bank.has(id))) a.had = true;
+    return done({ kept: a.text, checks: id ? 'whether they wear it' : quest ? 'whether the quest is done' : habit ? `${habit.spell} in their next fights` : 'nothing by itself: ask them how it went' });
+  }
+  const iid = item != null ? itemId(s, ch, item) : undefined;
+  let it = (iid && [...book.items].reverse().find(i => i.item === iid && i.state !== 'dropped')) || findAdvice(book, text || '');
+  // A roll lost on something nobody wrote down yet: from now on it is a target.
+  if (!it && action === 'lost') { const id = iid || (text && itemId(s, ch, text)); if (id) it = advise(book, { kind: 'item', item: id, text: `Get ${nameOf(s, null, id) || `item ${id}`}` }); }
+  if (!it) throw new Error(`Nothing written down matches "${text || item || ''}". Call advice with review to see the list.`);
+  if (action === 'lost') { lost(it); return done({ kept: `${it.text}: still a target, lost ${it.tries} time${it.tries === 1 ? '' : 's'}` }); }
+  it.state = 'dropped'; it.at = Math.floor(Date.now() / 1000);
+  return done({ kept: `${it.text}: dropped` });
 }));
 
 server.registerTool('gold_plan', {
@@ -626,19 +783,31 @@ server.registerTool('dungeon_brief', {
   for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : ({ ready: 'ready to hand in', in_log: 'in your log', todo: 'pick up first' }[q.status] || '') });
   putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
   appendLog(s.p, { e: 'dungeon', d: r.dungeon, steps: r.steps.length, bosses: (r.bossOrder || []).length });
-  return summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' }));
+  const outside = r.steps.filter(x => x.leg === 'Before you go' && x.kind !== 'travel').map(x => `${x.text}${x.place && !x.text.includes(x.place.trim()) ? x.place : ''}`);
+  return { ...(outside.length ? { doFirstOutside: outside.slice(0, 12) } : { doFirstOutside: 'Nothing to pick up or do outside first.' }), ...summary(r, ch, keepDraft(r, ch, { goal: dungeon, kind: 'dungeon' })), ...loop(ch) };
 }));
 
 server.registerTool('combat_review', {
   title: 'Review my rotation',
-  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability (summoned creatures and the pet each on their own), misses and glancing blows, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Role-aware: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and enemies hitting others for tanks; idle time split into waiting for energy/rage/mana versus idle with enough. Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
-  inputSchema: { fight: z.union([z.string(), z.number()]).optional().describe('"last" (default), a number from the fights list, or a boss or mob name'), character: z.string().optional() },
+  description: "Reviews a recent fight from the game's combat log file (Legwork turns logging on in dungeons and raids; /combatlog does it anywhere): how often each ability was used, how long the global cooldown sat idle, auto attack gaps (Auto Shot clipping), debuff uptime on the main target, buffs that dropped, damage by ability (summoned creatures and the pet each on their own), misses and glancing blows, what hit the player and what killed them, interrupts, and how it compares with their last and best attempt at the same fight. Role-aware: healing, overhealing, shields and healing per mana for healers; avoidance, crushing blows, damage taken per second and enemies hitting others for tanks; idle time split into waiting for energy/rage/mana versus idle with enough. fight \"run\" reviews the whole last dungeon run instead and compares it with the run of that dungeon before (time, DPS, deaths, buffs gained and lost, whoever cast them, boss by boss). Facts from the log; you add the coaching. Review only: Legwork never plays for the player.",
+  inputSchema: { fight: z.union([z.string(), z.number()]).optional().describe('"last" (default), a number from the fights list, a boss or mob name, or "run" for the whole last dungeon run ("Scholomance run" for that dungeon)'), character: z.string().optional() },
 }, wrap(({ fight, character }) => {
   const s = ctx();
   const ch = loadCharacter(s.game, character);
-  const r = combatReview(s.game, ch, { fight });
-  appendLog(s.p, { e: 'combat', fight: r.review?.name, fights: r.fights?.length || 0 });
-  return { character: `${ch.key}, level ${ch.level} ${ch.classFile || ''}`.trim(), talents: ch.raw?.talents, ...r };
+  const book = readAdvice(ch.key);
+  const { at, logAge, style, end, ...r } = combatReview(s.game, ch, { fight, runs: runs => { keepRuns(book, runs); return run => runBefore(book, run); } });
+  const learnt = ch.classFile === 'HUNTER' && styleFrom(style);
+  if (learnt) book.style = learnt;
+  // Did what was brought up last time change? Then the numbers the next piece of advice starts from.
+  let habits = [];
+  if (r.review) {
+    const rates = { casts: r.review.castsPerMinute || {}, uptime: Object.fromEntries((r.review.debuffUptime || []).map(d => [d.spell, d.uptime])) };
+    habits = followHabits(book, rates, at).map(n => n.says);
+    if (!(book.last?.t > at)) book.last = { t: at, rates };
+  }
+  saveAdvice(ch.key, book);
+  appendLog(s.p, { e: 'combat', fight: r.review?.name || r.run, fights: r.fights?.length || 0 });
+  return { character: `${ch.key}, level ${ch.level} ${ch.classFile || ''}`.trim(), talents: ch.raw?.talents, adviceSinceLastTime: habits.length ? habits : undefined, ...r, ...loop(ch) };
 }));
 
 // ---------- plans: the inbox file the addon loads ----------
@@ -1513,7 +1682,7 @@ server.registerTool('settings', {
     character: z.string().optional(),
     set: z.record(z.boolean()).optional().describe('Switches to turn on (true) or off (false), by key: { "selljunk": true, "minimap": false }. Keys come from this tool\'s own list.'),
     use: z.record(z.boolean()).optional().describe('Addons to use (true) or set to Not used (false), by folder: { "Polestar": false }. Not used hides it in Legwork, stops Legwork handing anything to it and stops installing it; nothing is deleted. true for an addon Legwork comes with that isn\'t in the AddOns folder installs it, at once.'),
-    role: z.enum(['auto', 'tank', 'healer', 'melee', 'agile', 'ranged', 'caster']).optional().describe('The role gear is rated for.'),
+    role: z.enum(ROLES).optional().describe('The role gear is rated for.'),
   },
 }, wrap(async ({ character, set, use, role }) => {
   const s = ctx();

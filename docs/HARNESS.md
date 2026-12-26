@@ -22,8 +22,21 @@ An instruction can be skipped. A tool result can't. Everything Legwork wants the
 | 6. The review | Every plan an AI wrote is checked against the game's data when it is saved. A plan that wouldn't play is not saved. | `gradePlan()` |
 | 7. The fit check | Every plan, Legwork's own included, is checked against the tool that will play it for this player, and given what that tool needs to tick its steps. | `connector/src/fit.mjs` |
 | 8. The record | Each brief, review and fit goes into the play log, and the plan keeps its sources. The feedback report shows how a plan was made next to how it played. | `appendLog()`, `plan.src` |
+| 9. The advice loop | What the AI told the player to go for is kept, the outcome is checked in the save and the combat log, and the next answer in any AI app starts with it. Corrections come back whenever their subject does. | `connector/src/advice.mjs` |
+| 10. What it was checked against | Every answer about the player says which save, which item data and which combat log it rests on, and how old they are. | `checkedAgainst()` |
 
-Layers 1 to 4 were there before 0.22.0. Layers 5, 6 and 8 came with 0.22.0, and the fit check with 0.24.0.
+Layers 1 to 4 were there before 0.22.0. Layers 5, 6 and 8 came with 0.22.0, the fit check with 0.24.0, and layers 9 and 10 with 0.30.0.
+
+## The advice loop
+
+A plan can be graded when it is saved. Advice in a chat can't: "go for that belt" is gone when the chat closes, and nobody finds out whether it was any good. So the AI calls `advice` with the one or two things it told the player to go for, each with something Legwork can check: an item, a quest, an ability or a buff.
+
+- **The outcome is looked up, not asked.** The item is worn or in the bags, the quest is done, the ability is used more in the next logged fight. Advice nobody touched goes quiet after a while.
+- **The next answer starts from it**, in whichever AI app: what came of the last advice, and what changed on the character since.
+- **"Lost" is not "done".** A lost roll keeps the item as a target.
+- **Corrections stick.** When the player says an answer was wrong, the right one is kept with its quest, item or place, and is handed back whenever an answer touches that again.
+
+Verdicts between items come from code too (`compare_items`): the same stat units, the hit cap and the set bonus every time, with the size of the gap, so the AI doesn't have to do sums in its head or change its mind between two answers.
 
 ## The research brief
 

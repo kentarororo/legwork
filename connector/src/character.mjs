@@ -152,6 +152,20 @@ export function addonTocVersion(gameDir) {
 
 function asList(v) { return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []; }
 
+// What vendors ask in marks, tokens and other currencies, as the addon saw it: item id -> [{ npc, name, zone, t,
+// cost: [{ n, name, have }], money (copper) }]. have is what the player held at that visit.
+function stockOf(vendors) {
+  const out = new Map();
+  for (const [npc, v] of Object.entries(vendors || {})) for (const i of asList(v?.items)) {
+    if (!i?.id) continue;
+    const cost = asList(i.c).filter(c => c && c.n > 0).map(c => ({ n: Number(c.n), name: c.name || (c.id ? `item ${c.id}` : 'currency'), id: c.id, have: c.have }));
+    if (!cost.length) continue;
+    if (!out.has(Number(i.id))) out.set(Number(i.id), []);
+    out.get(Number(i.id)).push({ npc: Number(npc), name: v.n || 'a vendor', zone: v.zone, t: v.t, cost, money: Number(i.g) || 0 });
+  }
+  return out;
+}
+
 export function normalize(s, key, r = {}) {
   const completed = new Set(String(s.completed || '').split(',').filter(Boolean).map(Number));
   // Quests the game flags as done when asked one by one (the bulk list can come back partial).
@@ -189,6 +203,7 @@ export function normalize(s, key, r = {}) {
     settings: r.db?.settings || {},
     role: (r.db?.settings?.roles?.[key] && r.db.settings.roles[key] !== 'auto') ? r.db.settings.roles[key] : undefined,
     itemCache: r.db?.items || {},
+    stock: stockOf(r.db?.vendors),
     loot: r.db?.loot?.[key] || {},
     recipes: r.db?.recipes?.[key] || {},
     bossKills: r.db?.bossKills?.[key] || {},

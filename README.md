@@ -8,15 +8,16 @@
 
 ![You ask your AI, press Load my plan in game, and the guide with its arrow appears and ticks itself](docs/img/demo.webp)
 
-You ask in your own words. Your AI checks your level, quests, bags and gear, looks the rest up in the game's data, and saves a guide. You press **Load my plan**, and play.
+You ask in your own words. Your AI checks your level, quests, bags and gear, looks the rest up in the game's data, and saves a guide. You press **Load my plan**, and play. Next time you ask, it knows what came of its last advice and goes on from there.
 
 | Say this | You get |
 | --- | --- |
 | *"What should I do next?"* | A route from where you stand: hand-ins first, then what's nearby. |
 | *"I want to run Blackmaw Hold. What do I need first?"* | Every quest to pick up before you go in, in order, then the run. |
-| *"What gear should I chase?"* | Upgrades for your role, with where they drop and how likely. |
+| *"What gear should I chase?"* | Upgrades for your role, with where they drop and how likely, and which dungeon holds most of them. |
+| *"This belt or that one?"* | A verdict with the size of the gap, and "don't bother" when it's too small to matter. |
 | *"How do I make 50 gold tonight?"* | A plan from your own professions and your own auction prices. |
-| *"Review my rotation on that last boss."* | What to press more, read from your combat log. |
+| *"How did that run go?"* | This run against your last one, read from your combat log: what to press more, and which buffs you were missing. |
 | *"There's too much on my screen."* | A calmer screen. Your AI changes the setup for you. |
 
 ## In the game

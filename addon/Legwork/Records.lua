@@ -30,6 +30,9 @@ local STAT = {
   ITEM_MOD_MANA_REGENERATION_SHORT = "mpr", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "defense", ITEM_MOD_DODGE_RATING_SHORT = "dodge",
   ITEM_MOD_PARRY_RATING_SHORT = "parry", ITEM_MOD_BLOCK_RATING_SHORT = "block", ITEM_MOD_BLOCK_VALUE_SHORT = "blockValue",
   ITEM_MOD_CRIT_SPELL_RATING_SHORT = "spellCrit", ITEM_MOD_HIT_SPELL_RATING_SHORT = "spellHit",
+  ITEM_MOD_SPELL_CRIT_RATING_SHORT = "spellCrit", ITEM_MOD_SPELL_HIT_RATING_SHORT = "spellHit",
+  ITEM_MOD_CRIT_MELEE_RATING_SHORT = "crit", ITEM_MOD_HIT_MELEE_RATING_SHORT = "hit",
+  ITEM_MOD_HASTE_RATING_SHORT = "haste", ITEM_MOD_EXPERTISE_RATING_SHORT = "expertise",
   RESISTANCE0_NAME = "armor", ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "dps",
 }
 local function getStats(link)
@@ -46,13 +49,56 @@ local function getStats(link)
 end
 R.Stats = getStats
 
--- { loc, il, req, cls, sub, st } for an item, or nil while the game hasn't loaded it yet.
+-- { loc, il, req, cls, sub, st, set } for an item (set: the id of the set it belongs to), or nil while the game hasn't loaded it yet.
 function R.ItemInfo(idOrLink)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
-  local ok, name, link, _, il, req, _, _, _, loc, _, _, cls, sub = pcall(get, idOrLink)
+  local ok, name, link, _, il, req, _, _, _, loc, _, _, cls, sub, _, _, set = pcall(get, idOrLink)
   if not ok or not name then return nil end
-  return { loc = loc ~= "" and loc or nil, il = il, req = req, cls = cls, sub = sub, st = getStats(link) or {} }
+  return { loc = loc ~= "" and loc or nil, il = il, req = req, cls = cls, sub = sub, st = getStats(link) or {},
+    set = type(set) == "number" and set > 0 and set or nil }
+end
+
+-- ---------- vendors that ask for marks, tokens or coins of their own ----------
+-- LegworkDB.vendors[npc id] = { n = name, zone, t, items = { { id, g = copper, c = { { n, name, id | cur, have } } } } }.
+-- Only what costs something besides gold: the connector can't know those prices any other way.
+function R.OnMerchant(guid)
+  local count = GetMerchantNumItems and GetMerchantNumItems()
+  local npc = type(guid) == "string" and not C.Secret(guid) and tonumber(guid:match("^[^-]+%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)"))
+  if not npc or type(count) ~= "number" or C.Secret(count) or not GetMerchantItemCostInfo then return end
+  local items = {}
+  for i = 1, math.min(count, 300) do
+    local ok, kinds = pcall(GetMerchantItemCostInfo, i)
+    local link = ok and type(kinds) == "number" and not C.Secret(kinds) and kinds > 0 and GetMerchantItemLink and GetMerchantItemLink(i)
+    local id = type(link) == "string" and not C.Secret(link) and tonumber(link:match("item:(%d+)"))
+    if id then
+      local cost = {}
+      for k = 1, kinds do
+        local got, _, n, costLink, name = pcall(GetMerchantItemCostItem, i, k)
+        if got and type(n) == "number" and not C.Secret(n) and n > 0 then
+          local str = type(costLink) == "string" and not C.Secret(costLink) and costLink or ""
+          local item, cur = tonumber(str:match("item:(%d+)")), tonumber(str:match("currency:(%d+)"))
+          local have
+          if item then have = (C_Item and C_Item.GetItemCount or GetItemCount)(item, true)
+          elseif cur and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then have = (C_CurrencyInfo.GetCurrencyInfo(cur) or {}).quantity end
+          cost[#cost + 1] = { n = n, name = type(name) == "string" and not C.Secret(name) and name or str:match("%[(.-)%]"), id = item, cur = cur,
+            have = type(have) == "number" and not C.Secret(have) and have or nil }
+        end
+      end
+      if #cost > 0 then
+        local money
+        if C_MerchantFrame and C_MerchantFrame.GetItemInfo then local good, info = pcall(C_MerchantFrame.GetItemInfo, i); money = good and type(info) == "table" and info.price
+        elseif GetMerchantItemInfo then local good, _, _, price = pcall(GetMerchantItemInfo, i); money = good and price end
+        items[#items + 1] = { id = id, g = type(money) == "number" and not C.Secret(money) and money > 0 and money or nil, c = cost }
+        -- Its stats too, so the AI can say what the coins are best spent on.
+        local known = db("items")
+        if not known[id] then known[id] = R.ItemInfo(link) end
+      end
+    end
+  end
+  if #items == 0 then return end
+  local name = UnitName and UnitName("npc")
+  db("vendors")[npc] = { n = type(name) == "string" and not C.Secret(name) and name or nil, zone = GetRealZoneText and GetRealZoneText() or nil, t = time(), items = items }
 end
 
 local queue, busy = {}, false

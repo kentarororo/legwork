@@ -40,9 +40,9 @@ Set.LIST = {
   { key = "minimap",  label = "Minimap button",                     help = "The orc icon by the minimap: click opens the list of what's on, right-click loads your plan. Drag it around the minimap." },
 }
 
-Set.ROLES = { "auto", "tank", "healer", "melee", "agile", "ranged", "caster" }
+Set.ROLES = { "auto", "tank", "healer", "melee", "agile", "ranged", "meleehunter", "caster" }
 Set.ROLE_NAMES = { auto = "Auto (class and talents)", tank = "Tank", healer = "Healer", melee = "Melee, Strength", agile = "Melee, Agility",
-  ranged = "Ranged", caster = "Caster" }
+  ranged = "Ranged", meleehunter = "Melee hunter", caster = "Caster" }
 
 local function db()
   LegworkDB = LegworkDB or {}
@@ -122,7 +122,10 @@ function Set.NextRole()
   local s = db()
   s.roles = s.roles or {}
   local cur, nxt = Set.Role(), "auto"
-  for i, r in ipairs(Set.ROLES) do if r == cur then nxt = Set.ROLES[i % #Set.ROLES + 1] end end
+  local _, class = UnitClass("player")
+  local list = {}
+  for _, r in ipairs(Set.ROLES) do if r ~= "meleehunter" or class == "HUNTER" then list[#list + 1] = r end end
+  for i, r in ipairs(list) do if r == cur then nxt = list[i % #list + 1] end end
   s.roles[C.CharKey()] = nxt
   return nxt
 end

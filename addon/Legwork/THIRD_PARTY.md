@@ -5,6 +5,14 @@
   Unlicense terms, which are compatible with GPL-3.0-only.
 - fengari (MIT): a Lua VM in JavaScript, used to read OneForAll's data files from your install.
 
+- Stat weights for level 60 damage builds in `connector/src/weights.mjs`: from MythicSim,
+  https://mythicsim.com/wow-forever/stat-priority (read 26 Dec 2026), licensed CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Changed: hit, crit, haste and expertise are given per 1% instead of
+  per point of rating, and stats Legwork can't read are left out.
+- Facts, not files: how much hit is needed against each enemy level is as measured by Ask Mr. Robot
+  (https://www.askmrrobot.com/forever/mechanics/hit-cap); rating per percent is as listed by Classic WoW Forever
+  (https://classicwowforever.com/hit-cap/).
+
 ## Carried along unchanged, not part of Legwork and not under its licence
 Each of these is its author's own release, byte for byte (version and SHA-256 in `connector/companions.json`), kept
 in `dist/companions/` so the connector can install it for a player who doesn't have it. A copy the player installed is

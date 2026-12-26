@@ -247,6 +247,8 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 
 **It remembers how you play.** Say "I only have an hour in the evening" or "I'm after Rhok'delar", and your AI keeps it as one line in a plain text file on your computer (`memory.md` in Legwork's folder). Every new chat, in any AI app, starts from it, together with what you did the last few days. Read it, change it, or say "forget that".
 
+**It follows up on its own advice.** What your AI tells you to go for is kept as a short line, and Legwork checks the outcome in your save and your combat log: you wear the item, the quest is done, you use the ability more. The next answer opens with that and with what changed since you last asked. "I lost the roll on that ring" keeps the ring as a target. "That was wrong, it starts in Kargath" is kept too, and comes back whenever that quest does. Ask *"how has your advice worked out?"* to see it all. It sits in `advice.json` in Legwork's folder on your computer, next to `memory.md`; delete it to start over.
+
 **Without a loading screen (new, on trial).** **Load my plan** first looks for the plan in one of five tiny helper addons (Legwork live slot 1 to 5), which the game can load while you play. If there is nothing new there, you get the usual short loading screen, which also saves your character. Ask your AI to *"test live delivery"* to see whether it works on your computer.
 
 In Claude desktop, the **What next**, **Research a bigger goal**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
@@ -283,9 +285,13 @@ You never need a chat command. If you like them: `/lw` opens the Legwork window,
 
 Ask your AI app "what gear upgrades can I get?". It compares items against what you wear, using stat weights for your role, and lists the best ones you can get soon with the easiest way to get each: a quest reward, a vendor, a world drop with its chance, or a dungeon boss. Better pieces already in your bags or bank come first. Save them as a plan and each one ticks when it's in your bags or on you.
 
-- **Role:** worked out from your class and where your talent points are. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Caster).
+- **Which dungeon first:** the answer ranks dungeons by what they hold for you: the best piece per slot, what those add up to, and how often a run drops at least one of them, from the drop chances that are known.
+- **This one or that one:** ask "this belt or that belt?", "should I roll on it?" or "how far off was the ring I lost?". You get the verdict with the size of the gap, your hit against what you need, any set bonus you'd lose, and where each item is or comes from. Under 3 points it says the difference is too small to matter. Procs and use effects aren't in the points.
+- **Role:** worked out from your class, where your talent points are and, for hunters, whether your combat log shows melee swings or Auto Shots. Change it in **Settings > Role** (Tank, Healer, Melee Strength, Melee Agility, Ranged, Melee hunter for hunters, Caster).
+- **Marks and tokens:** open a vendor that asks for its own currency once, and Legwork remembers the prices and what you held. The answer then says what is best to buy first.
 - **Item stats** come from the game itself (Legwork looks up the items your AI asks about, a few at a time) or from Polestar if you have it. The first time, without Polestar, the list fills in after one more loading screen.
-- Weights are sensible defaults for levelling, not a theorycraft sim.
+- **Weights:** at level 60, damage builds use [MythicSim's stat weights](https://mythicsim.com/wow-forever/stat-priority) (CC BY 4.0, simulated against one raid boss with raid buffs), so the DPS numbers are "about", and lower in a dungeon group. While levelling, and for tanks and healers, they are rough defaults that only rank items.
+- **Hit:** counted up to what never misses: 8% for attacks and 17% for spells against a raid boss, 5% and 4% against enemies of your level ([measured by Ask Mr. Robot](https://www.askmrrobot.com/forever/mechanics/hit-cap)). Hit past that is worth nothing, or half for a dual wielder's plain swings. Forever's gear shows rating: 10 hit rating is 1%, 14 crit rating is 1%.
 
 ### Dungeon brief and route
 
@@ -318,6 +324,8 @@ After a fight, ask "review my rotation" (Claude desktop: the **Review my rotatio
 - uptime of your debuffs on the main target, and buffs on you that dropped;
 - your damage by ability, your pet's share, what hit you hardest and, if you died, what hit you in the last five seconds;
 - what changed since your last attempt at the same fight, and against your best one.
+
+**A whole run:** ask "how did that run go?". Fights in one dungeon count as one run, compared with your run of it before: time, DPS, deaths, each boss, where your damage came from, and the buffs you had for most of the fighting then and not now (or the other way round), with who they came from. So a paladin's blessing isn't mistaken for better play. Your last 40 runs are kept in `advice.json`, so the comparison works after the log file is deleted. Buffs you had before logging started show up when they are refreshed or drop.
 
 It reads the fight for your role (from your talents, or the role you pick in Settings):
 
@@ -376,7 +384,7 @@ Legwork keeps a small play log on your computer: which steps of your plan ticked
 
 Addons can't use the internet or read files while the game runs, so Legwork uses the two moments WoW touches the disk:
 
-- **Your snapshot is written** to `WTF/Account/<account>/SavedVariables/Legwork.lua` on every reload and logout: level, position, completed quests, quest log, bags, gear, talents, reputations, skills, known flight points, the world map's geometry, and what you've recorded for gold plans (loot per mob, recipes) and dungeon plans (boss kills). The addon refreshes it after hand-ins, level-ups and zone changes, so it's never older than your last logout.
+- **Your snapshot is written** to `WTF/Account/<account>/SavedVariables/Legwork.lua` on every reload and logout: level, position, completed quests, quest log, bags, gear with its set bonuses, your hit, crit and attack power, talents, reputations, what vendors ask in marks and tokens, skills, known flight points, the world map's geometry, and what you've recorded for gold plans (loot per mob, recipes) and dungeon plans (boss kills). The addon refreshes it after hand-ins, level-ups and zone changes, so it's never older than your last logout.
 - **Plans are read** from `Interface/AddOns/Legwork_Inbox/Inbox.lua`, an addon file the game loads fresh on each reload. Plans never go into SavedVariables, because the game overwrites those on reload. Settings you asked your AI to change travel the same way and are applied once.
 
 Before a plan is written there it passes two checks. The **review** holds a plan the AI wrote against the game's data. The **fit check** holds every plan, Legwork's own included, against the tool that will play it for you (Polestar, or Legwork's step card): which steps that tool can tick by itself, which would wait for a click, and what it needs filled in to tick them. [docs/HARNESS.md](HARNESS.md) explains both.

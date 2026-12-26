@@ -203,7 +203,7 @@ export class Prices {
 
 // ---------- Polestar_ItemDB ----------
 // Lines "<id>\t<inventoryType> <itemLevel> <requiredLevel> <quality> <classID> <subclassID> [tokens]",
-// tokens like str10, sta7, armor86, dmin17, dmax33, speed1300, cls1024. Forever.lua's rows win over Items.lua's.
+// tokens like str10, sta7, armor86, dmin17, dmax33, speed1300, cls1024, hit1.5 (hit and crit in percent). Forever.lua's rows win over Items.lua's.
 // Its src rows "q<quest> | d<npc>x<pct*10>z<zone> | c<spell>p<profession>s<skill>" give drop chances.
 export function loadPolestarItems(addonsDir) {
   const dir = path.join(addonsDir, 'Polestar_ItemDB');
@@ -218,7 +218,7 @@ export function loadPolestarItems(addonsDir) {
       if (!m) continue;
       const st = {};
       for (const tok of m[8].trim().split(/\s+/)) {
-        const t = /^([a-zA-Z]+)(-?\d+)$/.exec(tok);
+        const t = /^([a-zA-Z]+)(-?\d+(?:\.\d+)?)$/.exec(tok);
         if (t) st[t[1]] = +t[2];
       }
       const { cls, uniq, skill, skillRank, ...stats } = st;

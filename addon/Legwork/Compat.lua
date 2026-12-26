@@ -508,8 +508,61 @@ function C.Gear()
       local id = link and tonumber(link:match("item:(%d+)"))
       if id then
         local info = ns.Records and ns.Records.ItemInfo(link) or {}
-        out[#out + 1] = { s = slot, id = id, n = C.LinkName(link), loc = info.loc, il = info.il, st = info.st }
+        out[#out + 1] = { s = slot, id = id, n = C.LinkName(link), loc = info.loc, il = info.il, st = info.st, set = info.set }
       end
+    end
+  end
+  return out
+end
+
+-- Your real numbers from the character sheet, in percent: talents, sets and gear together. Only what the
+-- game answers with is there; the connector adds up the gear when hit is missing.
+local RATING_HIT, RATING_RANGED_HIT, RATING_SPELL_HIT, RATING_EXPERTISE = 6, 7, 8, 24
+function C.Combat()
+  local out = {}
+  local function bonus(id) return plainNum(ask(GetCombatRatingBonus, id)) end
+  local function put(k, v) if v then out[k] = math.floor(v * 100 + 0.5) / 100 end end
+  local function hit(rating, extra) local r = bonus(rating); if r then return r + (plainNum(ask(extra)) or 0) end end
+  put("hit", hit(RATING_HIT, GetHitModifier))
+  put("rangedHit", hit(RATING_RANGED_HIT, GetHitModifier))
+  put("spellHit", hit(RATING_SPELL_HIT, GetSpellHitModifier))
+  put("expertise", bonus(RATING_EXPERTISE))
+  put("crit", plainNum(ask(GetCritChance)))
+  put("rangedCrit", plainNum(ask(GetRangedCritChance)))
+  if UnitAttackPower then
+    local ok, base, plus, minus = pcall(UnitAttackPower, "player")
+    if ok and plainNum(base) then put("ap", base + (plainNum(plus) or 0) + (plainNum(minus) or 0)) end
+  end
+  return next(out) and out or nil
+end
+
+-- The sets you wear: [set id] = { n = name, b = { { n = pieces, x = what it gives } } }, read from the item's tooltip:
+-- "Devilsaur Armor (2/2)" and under it "(2) Set: Improves your chance to hit by 2%." (without the number once active).
+function C.Sets(gear)
+  local out = {}
+  if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return out end
+  for _, g in ipairs(gear or {}) do
+    if g.set and not out[g.set] then
+      local data = ask(C_TooltipInfo.GetInventoryItem, "player", g.s)
+      local set, active
+      for _, line in ipairs(type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
+        local text = plainText(line.leftText)
+        if text then
+          text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+          local name, have = text:match("^(.+) %((%d+)/%d+%)$")
+          if name and not set then set = { n = name, b = {} }; active = tonumber(have)
+          elseif set then
+            local n, x = text:match("^%((%d+)%) .-: (.+)$")
+            if n then set.b[#set.b + 1] = { n = tonumber(n), x = x }
+            else
+              x = text:match("^Set: (.+)$")
+              -- An active bonus no longer says how many pieces it takes: at most the number worn (u: not sure).
+              if x then set.b[#set.b + 1] = { n = active, x = x, u = (active or 0) > 2 or nil } end
+            end
+          end
+        end
+      end
+      if set then out[g.set] = set end
     end
   end
   return out
