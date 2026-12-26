@@ -46,6 +46,8 @@ One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and h
 2. The AI apps on your computer are ticked already: Claude, ChatGPT, Codex, Gemini, Claude Code, Cursor, VS Code, Devin or LM Studio. Click **Install**.
 3. Open your AI app, start the game, and click the orc by your minimap. If either was open, quit it first.
 
+Had an older Legwork, or the Claude extension? The installer takes it out, so there is only ever one.
+
 ![The installer: which AI do you use, and what to do when it is done](docs/img/installer.jpg)
 
 Legwork's installer has no paid signature, so your computer doesn't know it yet and asks if you trust it:

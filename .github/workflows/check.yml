@@ -65,6 +65,10 @@ jobs:
           $lw = "$env:APPDATA\Legwork"; $addons = "$env:RUNNER_TEMP\wow2\_forever_\Interface\AddOns"
           Remove-Item -Recurse -Force $lw, "$env:USERPROFILE\.codex"
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\wow2\_forever_" | Out-Null
+          # A player who dragged an early Legwork into Claude, and has another extension next to it.
+          $cl = "$env:APPDATA\Claude"
+          foreach ($x in 'legwork','notes') { New-Item -ItemType Directory -Force "$cl\Claude Extensions\local.dxt.ken.$x" | Out-Null; Set-Content "$cl\Claude Extensions\local.dxt.ken.$x\manifest.json" "{`"name`":`"$x`",`"version`":`"0.12.0`"}" }
+          Set-Content "$cl\extensions-installations.json" '{"extensions":{"local.dxt.ken.legwork":{"version":"0.12.0"},"local.dxt.ken.notes":{"version":"0.12.0"}}}'
           function Run($exe, $list) { $p = Start-Process $exe -ArgumentList $list -PassThru; if (-not $p.WaitForExit(600000)) { throw "$exe didn't finish" }; $p.ExitCode }
           $code = Run 'src\dist\Install-Legwork.exe' @('/S', "/WOW=$env:RUNNER_TEMP\wow2\_forever_", '/APPS=claude,chatgpt')
           Get-Content "$lw\install.log"
@@ -75,6 +79,9 @@ jobs:
           if ($s.command -ne "$lw\runtime\node.exe") { throw "Claude starts $($s.command)" }
           if (-not (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'mcp_servers.legwork' -Quiet)) { throw 'Codex not set up' }
           if (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'approve' -Quiet) { throw 'allowed tools nobody allowed' }
+          if ((Get-ChildItem "$cl\Claude Extensions").Name -join ',' -ne 'local.dxt.ken.notes') { throw 'the old extension is still there, or the other one is gone' }
+          $list = Get-Content "$cl\extensions-installations.json" -Raw
+          if ($list -match 'ken.legwork' -or $list -notmatch 'ken.notes') { throw "Claude's list is wrong: $list" }
           # What Claude will do: start it, say hello, get an answer.
           $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
           $answer = $hello | & $s.command $s.args[0] | Select-Object -First 1
@@ -108,6 +115,9 @@ jobs:
           home="$HOME/Library/Application Support/Legwork"; claude="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
           rm -r "$home" "$HOME/.codex"
           mkdir -p "$RUNNER_TEMP/wow2/_forever_" "$RUNNER_TEMP/zip"
+          cl="$HOME/Library/Application Support/Claude"
+          for x in legwork notes; do mkdir -p "$cl/Claude Extensions/local.dxt.ken.$x"; echo "{\"name\":\"$x\",\"version\":\"0.12.0\"}" > "$cl/Claude Extensions/local.dxt.ken.$x/manifest.json"; done
+          echo '{"extensions":{"local.dxt.ken.legwork":{},"local.dxt.ken.notes":{}}}' > "$cl/extensions-installations.json"
           unzip -q src/dist/Install-Legwork-Mac.zip -d "$RUNNER_TEMP/zip"
           chmod +x src/installer/test-dialogs.sh
           LEGWORK_OWN_NODE=1 LEGWORK_OSASCRIPT="$PWD/src/installer/test-dialogs.sh" LEGWORK_ASKED="$RUNNER_TEMP/asked" LEGWORK_TEST_GAME="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
@@ -116,4 +126,6 @@ jobs:
           test -f "$RUNNER_TEMP/wow2/_forever_/Interface/AddOns/Legwork/Legwork.toc"
           grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
           node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).mcpServers.legwork; if (!s.command.endsWith("/Legwork/runtime/node")) throw s.command' "$claude"
+          test "$(ls "$cl/Claude Extensions")" = local.dxt.ken.notes
+          ! grep -q ken.legwork "$cl/extensions-installations.json"; grep -q ken.notes "$cl/extensions-installations.json"
           echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' | "$home/runtime/node" "$home/app/start.mjs" | head -n 1 | grep -q serverInfo

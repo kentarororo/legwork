@@ -360,6 +360,7 @@ Section Uninstall
   RMDir /r "$INSTDIR\app.new"
   RMDir /r "$INSTDIR\connector"
   RMDir /r "$INSTDIR\runtime"
+  RMDir /r "$INSTDIR\old-claude-extension"
   Delete "$INSTDIR\install.log"
   Delete "$INSTDIR\installer-message.txt"
   Delete "$INSTDIR\legwork-mcp.json"

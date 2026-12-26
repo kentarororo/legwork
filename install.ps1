@@ -66,10 +66,12 @@ try {
     if ($answer -match '^[Yy]') { $allow = $true; New-Item -ItemType File -Force -Path $said | Out-Null }
   }
 
-  # 6. Put the addon into the game and add Legwork to the AI apps found on this computer.
+  # 6. Put the addon into the game and add Legwork to the AI apps found on this computer. An old Legwork extension in
+  #    Claude is replaced, but only while Claude is closed (Claude Code is a claude.exe too, so it goes by the folder).
   $setupArgs = @((Join-Path $app 'start.mjs'), 'setup', '--node', $node)
   if ($env:LEGWORK_WOW_PATH) { $setupArgs += @('--wow', $env:LEGWORK_WOW_PATH) }
   if ($allow) { $setupArgs += '--allow-tools' }
+  if (-not (Get-Process claude -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -match 'WindowsApps\\Claude_|AnthropicClaude' })) { $setupArgs += '--claude-closed' }
   & $node @setupArgs
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

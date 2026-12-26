@@ -8,7 +8,6 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
-import { pathToFileURL } from 'url';
 import { homeDir, pull, unzip, REPO_RAW } from './selfupdate.mjs';
 
 const argv = process.argv.slice(2);
@@ -46,6 +45,14 @@ const run = (cmd, args, onLine, o = {}) => new Promise(done => {
   p.on('close', code => { if (rest) onLine(rest); done(code ?? 1); });
 });
 
+// Is the Claude app closed, also by the clock? Only then may setup take an old Legwork extension out of it. (Claude Code
+// is a claude.exe too, so it goes by the folder.) Can't tell: then it counts as open, and the extension stays.
+async function claudeClosed() {
+  let seen = '';
+  const code = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process claude -ErrorAction SilentlyContinue | ForEach-Object { 'at ' + $_.Path }; 'end'"], l => { seen += `${l}\n`; });
+  return code === 0 && /^end$/m.test(seen) && !/WindowsApps\\Claude_|AnthropicClaude|^at\s*$/im.test(seen);
+}
+
 async function main() {
   say('Downloading Legwork...');
   const latest = JSON.parse((await get(`${raw}/dist/latest.json`)).toString('utf8'));
@@ -69,7 +76,8 @@ async function main() {
   say(`Legwork ${latest.version} is ready.`);
 
   // The game and the AI apps. Its lines for the terminal (what to paste where) go to the log only.
-  const args = [path.join(app, 'start.mjs'), 'setup', '--node', process.execPath, '--apps', apps.filter(a => a !== 'claude-code').join(',') || 'none'];
+  const args = [path.join(app, 'start.mjs'), 'setup', '--node', process.execPath, '--apps', apps.join(',') || 'none'];
+  if (await claudeClosed()) args.push('--claude-closed');
   if (opt('--wow')) args.push('--wow', opt('--wow'));
   if (argv.includes('--allow-tools')) args.push('--allow-tools');
   let show = true, needs = null;
@@ -86,15 +94,6 @@ async function main() {
   });
   if (code !== 0) throw new Error('Legwork was downloaded, but setting it up stopped halfway. Try again.');
 
-  if (apps.includes('claude-code')) {
-    // Claude Code keeps its list in one big file of its own: its own command changes it.
-    const { onPath } = await import(pathToFileURL(path.join(app, 'src', 'claude.mjs')).href);
-    const bin = onPath('claude'), shell = /\.(cmd|bat)$/i.test(bin || ''), q = a => (shell ? `"${a}"` : a);
-    const claude = (...a) => run(q(bin), a.map(q), keep, { shell });
-    if (bin) await claude('mcp', 'remove', '--scope', 'user', 'legwork');
-    const ok = bin && (await claude('mcp', 'add', '--scope', 'user', 'legwork', '--', process.execPath, path.join(app, 'start.mjs'))) === 0;
-    say(ok ? 'Claude Code: Legwork added.' : `Claude Code: couldn't add Legwork by itself. The line to run is in ${log}.`);
-  }
   if (needs) { tell(`Legwork is installed, but one thing is in its way.\n\n${needs.join("\n")}`.replace(/&/g, "&&")); return 3; } // a single & means "underline the next letter" there
   return 0;
 }

@@ -47,13 +47,6 @@ export function extensionFolders(env = process.env, home = os.homedir()) {
   try { if (local) for (const n of fs.readdirSync(local)) if (/^Claude_/i.test(n)) out.push(path.join(local, n, 'LocalCache', 'Roaming', 'Claude', 'Claude Extensions')); } catch {}
   return out;
 }
-export function hasExtension(folders = extensionFolders()) {
-  for (const f of folders) {
-    let names = []; try { names = fs.readdirSync(f); } catch {}
-    for (const n of names) try { const m = JSON.parse(fs.readFileSync(path.join(f, n, 'manifest.json'), 'utf8')); if (/legwork/i.test(`${m.name} ${m.display_name || ''}`)) return true; } catch {}
-  }
-  return false;
-}
 // -> the older copies: [{ name, version }]
 export function olderCopies(folders = extensionFolders()) {
   const all = new Map();

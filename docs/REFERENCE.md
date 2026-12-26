@@ -13,7 +13,8 @@ The [front page](../README.md) shows what Legwork is and how to install it. This
 [**Install-Legwork.exe**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe) for Windows and [**Install-Legwork-Mac.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip) for Mac do everything for every AI app: double-click, tick, **Install**. Then go to [step 2](#2-start-wow-and-press-load-my-plan).
 
 - **What it asks:** which AI apps you use (what it finds is ticked), where World of Warcraft is (filled in when it finds it), and whether Legwork's own tools may work without a question each time in ChatGPT and Codex (not ticked).
-- **What it does:** downloads the newest Legwork from this page, checks it, puts the addons in the game and adds the one entry `legwork` to each app you ticked. It keeps a copy of each settings file it changes, next to it (`.legwork-backup`). Claude gets it in `claude_desktop_config.json`; if Legwork is already there as an extension, that stays instead. Claude Code gets it through its own `claude mcp add`.
+- **What it does:** downloads the newest Legwork from this page, checks it, puts the addons in the game and adds the one entry `legwork` to each app you ticked. It keeps a copy of each settings file it changes, next to it (`.legwork-backup`). Claude gets it in `claude_desktop_config.json`, Claude Code through its own `claude mcp add`.
+- **An older Legwork goes,** in every app, so there is only ever one. In Claude that is the extension (from `legwork.mcpb`): the installer asks you to quit Claude first, then takes it out as Claude's own Uninstall does, moves your game folder setting along, and keeps a copy in `old-claude-extension` in Legwork's folder. In the other apps it is an entry under another name, such as `Legwork` or one that starts an unzipped copy. Other extensions and entries aren't touched. Claude asks for **Always allow** once more afterwards.
 - **What it brings:** its own copy of [Node.js](https://nodejs.org) in Legwork's folder, so nothing has to be installed first and nothing else on your computer changes. It needs no administrator rights.
 - **The warning:** it isn't signed, so Windows and Mac ask if you trust it. Windows: **More info > Run anyway**. Mac: **System Settings > Privacy & Security > Open Anyway**.
 - **Again later:** you don't need it for updates; Legwork does those itself. Run it again to add another AI app or to repair the install.
@@ -185,6 +186,8 @@ The [installer](#the-installer) sets it up with a few clicks. **One line does th
   ```
 
 If you don't have Node.js it brings its own copy, from nodejs.org, in Legwork's folder. It downloads Legwork from this page and checks it against the SHA-256 in [`dist/latest.json`](../dist/latest.json), puts the Legwork addon into your AddOns folder, and adds Legwork to every AI app it finds: **Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio**. It backs up each config file before it changes it, and only adds or updates the `legwork` entry. Restart your AI app afterwards.
+
+An older Legwork in those apps is taken out, so there is only ever one. Claude's old extension goes only while Claude is closed; while Claude is open it stays, keeps updating itself, and nothing is added next to it.
 
 The installer also asks for what Legwork needs, there and then. If the game folder can't be written to, it says what to switch on. For Codex, ChatGPT desktop and Gemini CLI it asks whether Legwork's own tools may run without a question each time (the default is no); for the other apps it says which answer to pick when they ask. Choices you made for Legwork in those apps are kept when you update.
 

@@ -4,7 +4,8 @@
 //   2. adds Legwork to every AI app it finds on this computer, or to the ones the player ticked (--apps):
 //      Claude desktop, Codex and ChatGPT desktop (which share one file), Antigravity, Cursor, VS Code, Devin,
 //      LM Studio. Each points at this copy with the full path to Node, so apps started from the dock (which
-//      don't see the terminal's PATH) still find it. Claude is skipped where Legwork is already its extension;
+//      don't see the terminal's PATH) still find it. An older Legwork under another name goes. An older extension
+//      in Claude is taken out when Claude is closed (--claude-closed), else it stays and nothing is added next to it;
 //   3. prints what it did, and the two lines to paste into any app it couldn't set up.
 // Running it again is how Legwork updates: the folder is replaced, the app entries already point at it.
 // It only ever adds or replaces the "legwork" entry, keeps a .legwork-backup of each file it changes,
@@ -17,7 +18,9 @@ import { checkAccess, folderSteps, allowTools, NO_SCREEN } from './access.mjs';
 import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { ensureSlots } from './live.mjs';
-import { extensionFolders, hasExtension } from './handover.mjs';
+import { extensionFolders } from './handover.mjs';
+import { findExtensions, takeOut, oldNames, dropOldTables } from './oldcopies.mjs';
+import { findClaude, run as runAI } from './claude.mjs';
 import { VERSION } from './version.mjs';
 
 const NAME = 'legwork';
@@ -78,16 +81,17 @@ export function addToJson(file, key, entry, { type = false, allow } = {}) {
   if (typeof doc !== 'object' || Array.isArray(doc) || doc === null) return { skipped: `${file} isn't a settings object` };
   const servers = doc[key] && typeof doc[key] === 'object' ? doc[key] : {};
   const old = servers[NAME] && typeof servers[NAME] === 'object' && !Array.isArray(servers[NAME]) ? servers[NAME] : null;
-  const before = JSON.stringify(old);
+  const before = JSON.stringify(old), gone = oldNames(servers, NAME);
+  for (const n of gone) delete servers[n];
   // What the player chose for Legwork in that app (always allow, switched off...) stays as it is.
   const { command, args, env, type: t, ...kept } = old || {};
   servers[NAME] = { ...(type ? { type: 'stdio' } : {}), ...entry, ...(!entry.env && env ? { env } : {}), ...kept, ...(allow || {}) };
-  if (JSON.stringify(servers[NAME]) === before) return { same: true };
+  if (JSON.stringify(servers[NAME]) === before && !gone.length) return { same: true };
   doc[key] = servers;
   backup(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
-  return before === 'null' ? { added: true } : { updated: true };
+  return { ...(before === 'null' ? { added: true } : { updated: true }), ...(gone.length ? { gone } : {}) };
 }
 
 const tomlStr = s => JSON.stringify(String(s)); // a TOML basic string is JSON-compatible for these paths
@@ -96,7 +100,8 @@ const tomlStr = s => JSON.stringify(String(s)); // a TOML basic string is JSON-c
 // the installer asked, to Legwork's tools running without a question each time.
 export function addToCodex(file, entry, { allow = false } = {}) {
   let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch {}
-  const lines = text.split(/\r?\n/);
+  const { text: clean, old: gone } = dropOldTables(text, NAME);
+  const lines = clean.split(/\r?\n/);
   const out = [], own = [], sub = []; let into = out, open = false;
   for (const l of lines) {
     const h = open ? null : /^\s*\[([^\]]+)\]\s*$/.exec(l);
@@ -130,7 +135,7 @@ export function addToCodex(file, entry, { allow = false } = {}) {
   backup(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, next);
-  return /\[mcp_servers\.legwork\]/.test(text) ? { updated: true } : { added: true };
+  return { ...(/\[mcp_servers\.legwork\]/.test(text) ? { updated: true } : { added: true }), ...(gone.length ? { gone } : {}) };
 }
 
 // Takes Legwork's own entry out again (Windows: Settings > Apps > Legwork > Uninstall). Nothing else changes.
@@ -155,6 +160,11 @@ export function removeFromCodex(file) {
   fs.writeFileSync(file, kept);
   return true;
 }
+// Both the extension and the installer's entry in Claude (someone dragged the file in later).
+export function doubled({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
+  if (!findExtensions(extensionFolders(env, home)).length) return false;
+  return appTargets(home, platform, env).some(t => { try { return t.id === 'claude' && !!JSON.parse(fs.readFileSync(t.file, 'utf8')).mcpServers?.[NAME]; } catch { return false; } });
+}
 export function remove({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
   const out = [];
   for (const t of appTargets(home, platform, env)) {
@@ -163,11 +173,13 @@ export function remove({ home = os.homedir(), platform = process.platform, env =
   return [...new Set(out)];
 }
 
-export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env, allowTools: allow = false, picked = null } = {}) {
+export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env, allowTools: allow = false, picked = null, claudeClosed = false } = {}) {
   const lines = [];
   const say = s => lines.push(s);
   const start = path.join(appDir, 'start.mjs');
-  const wow = cleanSetting(wowPath || env.LEGWORK_WOW_PATH || '');
+  const extensions = findExtensions(extensionFolders(env, home));
+  // The game folder the player gave Claude's extension moves along with it.
+  const wow = cleanSetting(wowPath || env.LEGWORK_WOW_PATH || '') || (claudeClosed && extensions.map(x => cleanSetting(x.wow)).find(w => w && fs.existsSync(w))) || '';
   const entry = { command: node, args: [start], ...(wow ? { env: { LEGWORK_WOW_PATH: wow } } : {}) };
   say(`Legwork ${VERSION} is in ${appDir}`);
 
@@ -198,17 +210,25 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
 
   // 2. The AI apps.
   const done = [];
-  const asExtension = hasExtension(extensionFolders(env, home));
   for (const t of pickTargets(appTargets(home, platform, env), picked)) {
-    if (t.id === 'claude' && asExtension) { // twice in one app would mix up their answers
-      if (!done.includes(t.app)) { done.push(t.app); say('Claude: Legwork is already there as an extension, left as it is.'); }
+    if (t.id === 'claude' && extensions.length && !claudeClosed) { // twice in one app would mix up their answers
+      if (!done.includes(t.app)) { done.push(t.app); say(`Claude: Legwork is already there as an extension (${extensions.map(x => x.version).join(' and ')}), left as it is because Claude is open. To replace it, quit Claude completely and run this again.`); }
       continue;
     }
     let r;
     try { r = t.kind === 'codex' ? addToCodex(t.file, entry, { allow }) : addToJson(t.file, t.key, entry, { type: t.type, allow: allow && t.app === 'Gemini CLI' ? { trust: true } : undefined }); }
     catch (e) { r = { skipped: String(e.message || e).slice(0, 120) }; }
     if (r.skipped) say(`${t.app}: not set up, ${r.skipped}.`);
-    else { if (!done.includes(t.app)) done.push(t.app); say(`${t.app}: Legwork ${r.same ? 'already set up' : r.updated ? 'updated' : 'added'} (${t.file}).`); }
+    else { if (!done.includes(t.app)) done.push(t.app); say(`${t.app}: Legwork ${r.same ? 'already set up' : r.updated ? 'updated' : 'added'}${r.gone ? `, and an older one taken out ("${r.gone.join('", "')}")` : ''} (${t.file}).`); }
+  }
+  // The new entry is in: now the old extension can go. If it can't, the entry goes again, so there is still only one.
+  if (claudeClosed && extensions.length && done.includes('Claude')) {
+    const keepIn = path.join(path.dirname(appDir), 'old-claude-extension');
+    try { for (const x of extensions) { takeOut(x, keepIn); say(`Claude: the old Legwork extension (${x.version}) is taken out. A copy is in ${keepIn}.`); } }
+    catch (e) {
+      for (const t of appTargets(home, platform, env)) if (t.id === 'claude') removeFromJson(t.file, t.key);
+      say(`Claude: couldn't take the old Legwork extension out (${e.message || e}), so it stays the one Claude uses. To replace it: in Claude, Settings > Extensions, uninstall Legwork, then run this again.`);
+    }
   }
 
   // 3. Anything else: the two values to paste, also saved to a file.
@@ -221,8 +241,6 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   say(`  Command:   ${node}`);
   say(`  Argument:  ${start}`);
   say(`  (Same thing as JSON: ${snippet})`);
-  // Claude Code keeps its servers in ~/.claude.json with everything else: its own command adds Legwork.
-  // (The connector never starts other programs, so this is a line to run, not something it runs.)
   const q = a => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
   say(`Claude Code: claude mcp add --scope user ${NAME} -- ${[entry.command, ...entry.args].map(q).join(' ')}`);
   say('');
@@ -233,19 +251,33 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   return { lines, game, apps: done, entry, access };
 }
 
+// Claude Code keeps its list in one big file of its own (~/.claude.json), so its own command changes it. Only when
+// the player ticked it in the installer.
+export async function addToClaudeCode(entry, { bin = findClaude(), home = os.homedir(), run = runClaude } = {}) {
+  if (!bin) return "Claude Code: not found, so Legwork isn't in it yet.";
+  let servers = {}; try { servers = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8')).mcpServers || {}; } catch {}
+  const gone = oldNames(servers, NAME);
+  for (const n of [...gone, ...(servers[NAME] ? [NAME] : [])]) await run(bin, ['mcp', 'remove', '--scope', 'user', n]);
+  const ok = await run(bin, ['mcp', 'add', '--scope', 'user', NAME, '--', entry.command, ...entry.args]);
+  return ok ? `Claude Code: Legwork added${gone.length ? `, and an older one taken out ("${gone.join('", "')}")` : ''}.` : "Claude Code: couldn't add Legwork by itself.";
+}
+const runClaude = async (bin, args) => (await runAI(bin, args, { timeout: 60000 })).code === 0;
+
 const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the orc icon by the minimap), then click My guides and Load my plan.';
 
-// `node start.mjs setup [--wow <folder>] [--node <path>] [--apps claude,chatgpt,gemini,cursor,vscode,devin,lmstudio] [--allow-tools]`
+// `node start.mjs setup [--wow <folder>] [--node <path>] [--apps claude,chatgpt,gemini,cursor,vscode,devin,lmstudio] [--allow-tools] [--claude-closed]`
 // `node start.mjs setup --remove` takes Legwork's entry out of every AI app.
 export async function runSetup(argv, appDir) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   if (argv.includes('--remove')) {
-    const gone = remove();
+    const gone = remove(), bin = findClaude();
+    try { if (bin && JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8')).mcpServers?.[NAME] && await runClaude(bin, ['mcp', 'remove', '--scope', 'user', NAME])) gone.push('Claude Code'); } catch {}
     process.stdout.write(gone.length ? `Legwork is out of: ${gone.join(', ')}.\n` : 'Legwork was in no AI app.\n');
     return null;
   }
-  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '', allowTools: argv.includes('--allow-tools'), picked: opt('--apps') ? opt('--apps').split(',').map(x => x.trim()).filter(Boolean) : null });
+  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '', allowTools: argv.includes('--allow-tools'), picked: opt('--apps') ? opt('--apps').split(',').map(x => x.trim()).filter(Boolean) : null, claudeClosed: argv.includes('--claude-closed') });
   process.stdout.write(r.lines.join('\n') + '\n');
+  if ((opt('--apps') || '').split(',').includes('claude-code')) process.stdout.write(`${await addToClaudeCode(r.entry)}\n`);
   // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
   // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab, TacoTip).
   if (r.game) {

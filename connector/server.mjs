@@ -22,6 +22,7 @@ import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, markBad, markGood, copyDir, newerHere } from './src/selfupdate.mjs';
 import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
+import { doubled } from './src/setup.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
 import { fightingStyle, findCombatLog, review as combatReview, styleFrom } from './src/combat.mjs';
@@ -267,7 +268,7 @@ function withAsk(name, r) {
   return { ...r, content: [...(r?.content || []), { type: 'text', text: `First time in ${clientApp || 'this app'}: add this to your reply, once: "${allowTools(clientApp)}"` }] };
 }
 // An early Legwork next to this one: two sets of tools with the same names and different answers.
-const copiesNote = () => { const old = /^claude/i.test(clientApp) ? olderCopies() : []; return old.length ? `Claude has ${old.length > 1 ? 'more older Legworks' : 'an older Legwork'} next to this one (${old.map(c => `"${c.name}" ${c.version}`).join(', ')}), and their answers get mixed up. In Claude's Settings > Extensions, remove the older one.` : null; };
+const copiesNote = () => { if (/^claude/i.test(clientApp) && doubled()) return 'Legwork is in Claude twice, as an extension and from the installer, and their answers get mixed up. In Claude\'s Settings > Extensions, uninstall Legwork; the other one stays and does the same.'; const old = /^claude/i.test(clientApp) ? olderCopies() : []; return old.length ? `Claude has ${old.length > 1 ? 'more older Legworks' : 'an older Legwork'} next to this one (${old.map(c => `"${c.name}" ${c.version}`).join(', ')}), and their answers get mixed up. In Claude's Settings > Extensions, remove the older one.` : null; };
 // Addons put in since the last answer (or that couldn't be): said once, with whichever answer comes next.
 let kitTold = '';
 function withKit(r) {

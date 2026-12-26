@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { addToJson, addToCodex, setup, appTargets, remove } from '../src/setup.mjs';
+import { addToJson, addToCodex, setup, appTargets, remove, doubled, addToClaudeCode } from '../src/setup.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-setup-'));
 const entry = { command: '/usr/local/bin/node', args: ['/home/me/legwork/app/start.mjs'] };
@@ -125,4 +125,58 @@ test('the installer: only the ticked apps, also one that has not been opened yet
   assert.match(r.lines.join('\n'), /Claude: Legwork is already there as an extension/);
   assert.ok(!JSON.parse(fs.readFileSync(outside, 'utf8')).mcpServers.legwork);
   assert.ok(appTargets(home, 'darwin', {}).some(t => t.id === 'claude' && /Application Support/.test(t.file)));
+});
+
+test('an old Legwork extension: out when Claude is closed, everything else in Claude as it was; never two, never none', () => {
+  const make = (shape = 'map') => {
+    const home = tmp(), appData = path.join(home, 'Roaming'), env = { APPDATA: appData, LOCALAPPDATA: path.join(home, 'Local') };
+    const claude = path.join(env.LOCALAPPDATA, 'Packages', 'Claude_abc', 'LocalCache', 'Roaming', 'Claude'), exts = path.join(claude, 'Claude Extensions'), set = path.join(claude, 'Claude Extensions Settings');
+    const wow = path.join(home, 'Games', 'World of Warcraft'); fs.mkdirSync(path.join(wow, '_forever_', 'Interface', 'AddOns'), { recursive: true }); fs.mkdirSync(set, { recursive: true });
+    const add = (id, name, version) => { fs.mkdirSync(path.join(exts, id), { recursive: true }); fs.writeFileSync(path.join(exts, id, 'manifest.json'), JSON.stringify({ name, version })); fs.writeFileSync(path.join(set, `${id}.json`), JSON.stringify({ isEnabled: true, userConfig: name === 'legwork' ? { wow_path: wow } : {} })); };
+    add('local.dxt.ken.legwork', 'legwork', '0.12.0'); add('local.mcpb.the-legwork-authors.legwork', 'legwork', '0.32.7'); add('ant.dir.other', 'legwork-timer', '1.0.0');
+    const ids = ['local.dxt.ken.legwork', 'local.mcpb.the-legwork-authors.legwork', 'ant.dir.other'], list = path.join(claude, 'extensions-installations.json');
+    fs.writeFileSync(list, JSON.stringify(shape === 'map' ? { extensions: Object.fromEntries(ids.map(id => [id, { id, version: '1' }])) } : { extensions: ids.map(id => ({ id })) }));
+    const appDir = path.join(home, 'Legwork', 'app'); fs.mkdirSync(appDir, { recursive: true });
+    const config = path.join(claude, 'claude_desktop_config.json');
+    const at = { home, platform: 'win32', env };
+    return { ...at, at, exts, set, list, config, wow, go: claudeClosed => setup({ appDir, node: 'node.exe', ...at, picked: ['claude'], claudeClosed }), kept: path.join(home, 'Legwork', 'old-claude-extension') };
+  };
+  for (const shape of ['map', 'array']) {
+    const c = make(shape), before = fs.readFileSync(c.list, 'utf8');
+    assert.match(c.go(false).lines.join('\n'), /already there as an extension .*quit Claude completely and run this again/);
+    assert.ok(!fs.existsSync(c.config)); assert.equal(fs.readFileSync(c.list, 'utf8'), before); assert.equal(fs.readdirSync(c.exts).length, 3);
+    const text = c.go(true).lines.join('\n');
+    assert.match(text, /old Legwork extension \(0\.12\.0\) is taken out/); assert.match(text, /old Legwork extension \(0\.32\.7\) is taken out/);
+    assert.deepEqual(fs.readdirSync(c.exts), ['ant.dir.other']); assert.deepEqual(fs.readdirSync(c.set), ['ant.dir.other.json']);
+    const left = JSON.parse(fs.readFileSync(c.list, 'utf8')).extensions;
+    assert.deepEqual(shape === 'map' ? Object.keys(left) : left.map(x => x.id), ['ant.dir.other']);
+    assert.equal(JSON.parse(fs.readFileSync(c.config, 'utf8')).mcpServers.legwork.env.LEGWORK_WOW_PATH, c.wow, 'the game folder moves along');
+    assert.ok(fs.existsSync(path.join(c.kept, 'local.dxt.ken.legwork', 'manifest.json')));
+    assert.equal(doubled(c.at), false);
+  }
+  // A list that can't be read: the extension stays, and no second Legwork next to it.
+  const c = make(); fs.writeFileSync(c.list, '{ broken');
+  assert.match(c.go(true).lines.join('\n'), /couldn't take the old Legwork extension out/);
+  assert.equal(fs.readdirSync(c.exts).length, 3); assert.ok(!JSON.parse(fs.readFileSync(c.config, 'utf8')).mcpServers.legwork);
+  addToJson(c.config, 'mcpServers', entry); assert.equal(doubled(c.at), true);
+});
+
+test('other apps: an older Legwork under another name goes, anything else stays', async () => {
+  const d = tmp(), f = path.join(d, 'mcp.json'), other = { command: 'node', args: ['/x/notes/server.mjs'] };
+  fs.writeFileSync(f, JSON.stringify({ mcpServers: { Legwork: { command: 'node', args: ['/old/server.mjs'] }, wow: { command: 'node', args: ['C:\\\\Users\\\\me\\\\legwork-0.9\\\\server.mjs'.replace(/\\\\/g, '\\')] }, notes: other, 'legwork-timer': { command: 'timer' } } }));
+  assert.deepEqual(addToJson(f, 'mcpServers', entry), { added: true, gone: ['Legwork', 'wow'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')).mcpServers, { notes: other, 'legwork-timer': { command: 'timer' }, legwork: entry });
+  assert.deepEqual(addToJson(f, 'mcpServers', entry), { same: true });
+
+  const t = path.join(d, 'config.toml');
+  fs.writeFileSync(t, 'model = "gpt-5"\n\n[mcp_servers.wow]\ncommand = "node"\nargs = [\n  "C:\\\\legwork\\\\server.mjs"\n]\n\n[mcp_servers.wow.env]\nA = "1"\n\n[mcp_servers."Legwork"]\ncommand = "x"\n\n[mcp_servers.notes]\ncommand = "node"\nargs = ["/x/notes/server.mjs"]\n\n[profiles.a]\nb = 1\n');
+  assert.deepEqual(addToCodex(t, entry), { added: true, gone: ['wow', 'Legwork'] });
+  const text = fs.readFileSync(t, 'utf8');
+  assert.doesNotMatch(text, /wow|"Legwork"|A = "1"/); assert.match(text, /model = "gpt-5"\n\n\[mcp_servers\.notes\]\ncommand = "node"\nargs = \["\/x\/notes\/server\.mjs"\]\n\n\[profiles\.a\]\nb = 1\n/);
+  assert.deepEqual(addToCodex(t, entry), { same: true });
+
+  fs.writeFileSync(path.join(d, '.claude.json'), JSON.stringify({ mcpServers: { 'legwork for wow': { command: 'x' }, legwork: { command: 'y' }, notes: other } }));
+  const ran = [], say = await addToClaudeCode(entry, { bin: 'claude', home: d, run: async (b, a) => { ran.push(a.join(' ')); return true; } });
+  assert.deepEqual(ran, ['mcp remove --scope user legwork for wow', 'mcp remove --scope user legwork', `mcp add --scope user legwork -- ${entry.command} ${entry.args[0]}`]);
+  assert.match(say, /older one taken out/);
 });

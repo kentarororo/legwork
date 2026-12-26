@@ -80,18 +80,7 @@ if [ -n "$ASK" ] && [ ! -f "$HOME_DIR/tools-allowed" ] && [ -z "${CI:-}" ] && [ 
   case "$ANSWER" in [Yy]*) set -- "$@" --allow-tools; : > "$HOME_DIR/tools-allowed" ;; esac
 fi
 
-# 6. Put the addon into the game and add Legwork to the AI apps found on this computer.
+# 6. Put the addon into the game and add Legwork to the AI apps found on this computer. An old Legwork extension in
+#    Claude is replaced, but only while Claude is closed.
+if [ "$(uname -s)" != Darwin ] || ! pgrep -x Claude >/dev/null 2>&1; then set -- "$@" --claude-closed; fi
 "$NODE" "$HOME_DIR/app/start.mjs" setup --node "$NODE" "$@"
-
-# 7. Claude Code keeps its list in one big file of its own, so its own command adds Legwork.
-PREV=""
-for A in "$@"; do
-  if [ "$PREV" = "--apps" ]; then case ",$A," in *,claude-code,*)
-    CLAUDE="$(PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" command -v claude || true)"
-    if [ -n "$CLAUDE" ]; then
-      "$CLAUDE" mcp remove --scope user legwork >/dev/null 2>&1 || true
-      "$CLAUDE" mcp add --scope user legwork -- "$NODE" "$HOME_DIR/app/start.mjs" >/dev/null 2>&1 && say "Claude Code: Legwork added." || say "Claude Code: couldn't add Legwork by itself, use the line above."
-    fi ;;
-  esac; fi
-  PREV="$A"
-done
