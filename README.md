@@ -2,7 +2,7 @@
 
 **Legwork turns the AI app you already use into an assistant for World of Warcraft: Forever.** It knows your character, plans from the game's own data, and puts the plan on your screen as a guide that ticks itself. Works with Claude, ChatGPT, Codex, Gemini and any other app that runs MCP servers.
 
-<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb">Download for Claude</a></b> &nbsp;·&nbsp; <a href="#install">Other AI apps</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
+<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe">Download for Windows</a></b> &nbsp;·&nbsp; <b><a href="https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip">Download for Mac</a></b> &nbsp;·&nbsp; <a href="#install">How to install</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
 
 ## See it work
 
@@ -40,18 +40,22 @@ One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and h
 
 ## Install
 
-![Install: drag in one file, say yes once, start the game](docs/img/install.jpg)
+**One installer, whichever AI you use.** Tick your apps, click **Install**, done. It brings everything it needs.
 
-**Claude desktop, on Windows or Mac**
+1. Download it for [**Windows**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe) or [**Mac**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip) (unzip that one), and double-click it.
+2. The AI apps on your computer are ticked already: Claude, ChatGPT, Codex, Gemini, Claude Code, Cursor, VS Code, Devin or LM Studio. Click **Install**.
+3. Open your AI app, start the game, and click the orc by your minimap. If either was open, quit it first.
 
-1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb).
-2. In Claude, open **Settings > Extensions**, drag the file onto that page and click **Install**. On Windows, don't double-click it. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.)
-3. Ask Claude **"Connect Legwork to my game"** and choose **Always allow**. If something on your computer is in the way, Claude tells you what to switch on.
-4. Start the game with Claude open. If WoW was already running, quit it first: it only finds new addons when it starts.
+![The installer: which AI do you use, and what to do when it is done](docs/img/installer.jpg)
 
-**ChatGPT, Codex, Gemini, Cursor, VS Code, Antigravity, Devin or LM Studio**
+Legwork's installer has no paid signature, so your computer doesn't know it yet and asks if you trust it:
 
-Tell an agent that can run commands *"Install Legwork from github.com/kentarororo/legwork"*, or paste one line yourself:
+- **Windows** may say "Windows protected your PC". To go on, choose **More info**, then **Run anyway**. No such button? Then Windows is set to block every unsigned program: use another way below.
+- **Mac** says it can't check the file. To go on, open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. The one line for Terminal below does the same without that step.
+
+<details><summary><b>Other ways: one line to paste, let your AI do it, or a file for Claude only</b></summary>
+
+**One line** does the same as the installer, for every AI app it finds:
 
 ```sh
 # Mac or Linux, in Terminal
@@ -62,7 +66,13 @@ curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh
 irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
 ```
 
-The first start downloads the addons (about 250 MB, a few minutes on a slow line). After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](docs/GUIDE.md).
+**Let your AI do it.** Tell an agent that can run commands *"Install Legwork from github.com/kentarororo/legwork"*.
+
+**Claude only, without an installer.** Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb), open **Settings > Extensions** in Claude, drag the file onto that page and click **Install**. On Windows, don't double-click it. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.) Then ask Claude *"Connect Legwork to my game"* and choose **Always allow**.
+
+</details>
+
+The addons are about 250 MB the first time, a few minutes on a slow line. After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](docs/GUIDE.md).
 
 ### Your first login
 

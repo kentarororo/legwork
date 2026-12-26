@@ -37,6 +37,9 @@
   (https://www.askmrrobot.com/forever/mechanics/hit-cap); rating per percent is as listed by Classic WoW Forever
   (https://classicwowforever.com/hit-cap/).
 
+- The Windows installer (`dist/Install-Legwork.exe`) carries Node.js (https://nodejs.org), unchanged, with its licence
+  (`node-LICENSE.txt` next to it), and is made with NSIS (https://nsis.sourceforge.io, zlib/libpng licence).
+
 ## Carried along unchanged, not part of Legwork and not under its licence
 Each of these is its author's own release, byte for byte (version and SHA-256 in `connector/companions.json`), kept
 in `dist/companions/` so the connector can install it for a player who doesn't have it. A copy the player installed is

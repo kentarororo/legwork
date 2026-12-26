@@ -54,8 +54,37 @@ jobs:
           # Whatever goes missing or loses files is put back by the next run.
           $addons = "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns"
           Remove-Item -Recurse -Force "$addons\TacoTip"; Remove-Item "$addons\LFGForever\LFGForever.toc"
+          $env:LEGWORK_OWN_NODE = '1' # as on a computer without Node.js
           irm "$env:LEGWORK_RAW/install.ps1" | iex
           foreach ($f in 'TacoTip\TacoTip.toc','LFGForever\LFGForever.toc') { if (-not (Test-Path "$addons\$f")) { throw "$f not put back" } }
+      # The double-click installer, on a computer where nothing is set up yet: its own Node.js, Claude and Codex ticked.
+      - name: Double-click installer on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $lw = "$env:APPDATA\Legwork"; $addons = "$env:RUNNER_TEMP\wow2\_forever_\Interface\AddOns"
+          Remove-Item -Recurse -Force $lw, "$env:USERPROFILE\.codex"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\wow2\_forever_" | Out-Null
+          function Run($exe, $list) { $p = Start-Process $exe -ArgumentList $list -PassThru; if (-not $p.WaitForExit(600000)) { throw "$exe didn't finish" }; $p.ExitCode }
+          $code = Run 'src\dist\Install-Legwork.exe' @('/S', "/WOW=$env:RUNNER_TEMP\wow2\_forever_", '/APPS=claude,chatgpt')
+          Get-Content "$lw\install.log"
+          if ($code -ne 0) { throw "exit code $code" }
+          foreach ($f in 'Legwork\Legwork.toc','QuestieDB\QuestieDB_Forever.toc','OneForAll\OneForAll.toc','Polestar\Polestar.toc','DungeonNav','LFGForever','Pathlab','TacoTip') { if (-not (Test-Path "$addons\$f")) { throw "$f not installed" } }
+          $claude = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          $s = $claude.mcpServers.legwork
+          if ($s.command -ne "$lw\runtime\node.exe") { throw "Claude starts $($s.command)" }
+          if (-not (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'mcp_servers.legwork' -Quiet)) { throw 'Codex not set up' }
+          if (Select-String -Path "$env:USERPROFILE\.codex\config.toml" -Pattern 'approve' -Quiet) { throw 'allowed tools nobody allowed' }
+          # What Claude will do: start it, say hello, get an answer.
+          $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+          $answer = $hello | & $s.command $s.args[0] | Select-Object -First 1
+          if ($answer -notmatch 'serverInfo') { throw "no answer from Legwork: $answer" }
+          Start-Sleep 2
+          Run "$lw\Uninstall Legwork.exe" @('/S') | Out-Null
+          for ($i = 0; $i -lt 30 -and (Test-Path "$lw\app"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$lw\app") { throw 'not uninstalled' }
+          if (Select-String -Path "$env:APPDATA\Claude\claude_desktop_config.json","$env:USERPROFILE\.codex\config.toml" -Pattern 'legwork' -Quiet) { throw 'still in an AI app' }
+          if (-not (Test-Path "$addons\Legwork\Legwork.toc")) { throw "the player's addons are gone" }
       - name: Install on Mac
         if: runner.os == 'macOS'
         shell: bash
@@ -72,3 +101,16 @@ jobs:
           rm -r "$addons/TacoTip"; rm "$addons/LFGForever/LFGForever.toc"
           curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
           test -f "$addons/TacoTip/TacoTip.toc" && test -f "$addons/LFGForever/LFGForever.toc"
+      - name: Double-click installer on Mac
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          home="$HOME/Library/Application Support/Legwork"; claude="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+          rm -r "$home" "$HOME/.codex"
+          mkdir -p "$RUNNER_TEMP/wow2/_forever_" "$RUNNER_TEMP/zip"
+          unzip -q src/dist/Install-Legwork-Mac.zip -d "$RUNNER_TEMP/zip"
+          LEGWORK_OWN_NODE=1 LEGWORK_APPS=claude,chatgpt LEGWORK_WOW_PATH="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
+          test -f "$RUNNER_TEMP/wow2/_forever_/Interface/AddOns/Legwork/Legwork.toc"
+          grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
+          node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).mcpServers.legwork; if (!s.command.endsWith("/Legwork/runtime/node")) throw s.command' "$claude"
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' | "$home/runtime/node" "$home/app/start.mjs" | head -n 1 | grep -q serverInfo

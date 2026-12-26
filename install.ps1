@@ -1,41 +1,41 @@
 # Legwork installer for Windows. Installs or updates Legwork and adds it to your AI apps
-# (Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin, LM Studio). Run it again to update.
+# (Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin, LM Studio). Run it again to update.
 #
 #   irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
 #
 # Game somewhere unusual? Set it first:  $env:LEGWORK_WOW_PATH = "D:\Games\World of Warcraft"
-# Claude desktop users don't need this: drag legwork.mcpb onto Settings > Extensions instead.
+# Rather click than type? Install-Legwork.exe in dist/ does the same.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $raw = if ($env:LEGWORK_RAW) { $env:LEGWORK_RAW } else { 'https://raw.githubusercontent.com/kentarororo/legwork/main' }
 
 function Fail($msg) { Write-Host "Legwork: $msg" -ForegroundColor Red; throw "Legwork install stopped." }
 
-# 1. Node.js 18 or newer (the AI app runs Legwork with it).
-$node = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $node) {
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Write-Host 'Legwork needs Node.js. Installing it with winget (answer its questions if it asks)...'
-    winget install -e --id OpenJS.NodeJS.LTS
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-    $node = (Get-Command node -ErrorAction SilentlyContinue).Source
-    if (-not $node -and (Test-Path "$env:ProgramFiles\nodejs\node.exe")) { $node = "$env:ProgramFiles\nodejs\node.exe" }
-  }
-  if (-not $node) { Fail 'Legwork needs Node.js 18 or newer. Install the LTS version from https://nodejs.org, then run this line again.' }
-}
-$major = [int](& $node -p "process.versions.node.split('.')[0]")
-if ($major -lt 18) { Fail "Node.js $(& $node -v) is too old. Install the LTS version from https://nodejs.org, then run this again." }
-
-# 2. Where Legwork lives (the same folder its self-update uses).
+# 1. Where Legwork lives (the same folder its self-update uses).
 $home_ = Join-Path $env:APPDATA 'Legwork'
 New-Item -ItemType Directory -Force -Path $home_ | Out-Null
+
+# 2. Node.js 18 or newer (the AI app runs Legwork with it). None here? Then Legwork gets its own copy, from nodejs.org,
+#    in its own folder: nothing to install first, and nothing else on this computer changes.
+# GitHub sometimes answers "too many requests" for a moment: try again before giving up.
+function Again([scriptblock]$get) { for ($i = 1; ; $i++) { try { return & $get } catch { if ($i -ge 5) { throw }; Start-Sleep -Seconds (3 * $i) } } }
+function NewEnough($n) { try { return $n -and (Test-Path $n) -and ([int](& $n -p "process.versions.node.split('.')[0]") -ge 18) } catch { return $false } }
+$node = if ($env:LEGWORK_OWN_NODE) { $null } else { (Get-Command node -ErrorAction SilentlyContinue).Source }
+if (-not (NewEnough $node)) { $node = Join-Path $home_ 'runtime\node.exe' }
+if (-not (NewEnough $node)) {
+  Write-Host 'Downloading Node.js, which runs Legwork (about 90 MB)...'
+  New-Item -ItemType Directory -Force -Path (Split-Path $node) | Out-Null
+  Again { Invoke-WebRequest 'https://nodejs.org/dist/v24.24.0/win-x64/node.exe' -OutFile "$node.new" -UseBasicParsing }
+  if ((Get-FileHash "$node.new" -Algorithm SHA256).Hash -ne '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e') { Remove-Item "$node.new"; Fail "the Node.js download doesn't match its checksum. Try again." }
+  Move-Item -Force "$node.new" $node
+  if (-not (NewEnough $node)) { Fail "Node.js doesn't start on this computer. Install the LTS version from https://nodejs.org, then run this line again." }
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("legwork-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
   # 3. Download the newest release and check it against the checksum GitHub lists for it.
   Write-Host 'Downloading Legwork...'
-  # GitHub sometimes answers "too many requests" for a moment: try again before giving up.
-  function Again([scriptblock]$get) { for ($i = 1; ; $i++) { try { return & $get } catch { if ($i -ge 5) { throw }; Start-Sleep -Seconds (3 * $i) } } }
   $latest = Again { Invoke-RestMethod "$raw/dist/latest.json" }
   $zip = Join-Path $tmp 'legwork.zip'
   Again { Invoke-WebRequest "$raw/dist/legwork.mcpb" -OutFile $zip -UseBasicParsing }

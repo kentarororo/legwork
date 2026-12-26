@@ -1,10 +1,10 @@
-// One-step setup for AI apps other than Claude desktop (which installs legwork.mcpb itself).
-// The install line (install.sh / install.ps1 at the repo root) unpacks legwork.mcpb into Legwork's own
-// folder and runs `node start.mjs setup`, which:
+// One-step setup for every AI app. The installer (installer/, or the install line: install.sh / install.ps1
+// at the repo root) unpacks legwork.mcpb into Legwork's own folder and runs `node start.mjs setup`, which:
 //   1. puts the Legwork addon and the Legwork_Inbox folder into the game's AddOns folder;
-//   2. adds Legwork to every AI app it finds on this computer (Codex and ChatGPT desktop, which share
-//      one file, Antigravity, Cursor, VS Code, Devin, LM Studio), pointing at this copy with the full path to Node, so apps
-//      started from the dock (which don't see the terminal's PATH) still find it;
+//   2. adds Legwork to every AI app it finds on this computer, or to the ones the player ticked (--apps):
+//      Claude desktop, Codex and ChatGPT desktop (which share one file), Antigravity, Cursor, VS Code, Devin,
+//      LM Studio. Each points at this copy with the full path to Node, so apps started from the dock (which
+//      don't see the terminal's PATH) still find it. Claude is skipped where Legwork is already its extension;
 //   3. prints what it did, and the two lines to paste into any app it couldn't set up.
 // Running it again is how Legwork updates: the folder is replaced, the app entries already point at it.
 // It only ever adds or replaces the "legwork" entry, keeps a .legwork-backup of each file it changes,
@@ -17,6 +17,7 @@ import { checkAccess, folderSteps, allowTools, NO_SCREEN } from './access.mjs';
 import { installCompanions, loadManifest } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { ensureSlots } from './live.mjs';
+import { extensionFolders, hasExtension } from './handover.mjs';
 import { VERSION } from './version.mjs';
 
 const NAME = 'legwork';
@@ -30,18 +31,35 @@ export function appTargets(home = os.homedir(), platform = process.platform, env
     : platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Code', 'User')
     : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Code', 'User');
   const devin = platform === 'win32' ? path.join(appData, 'devin') : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'devin');
+  const claude = platform === 'win32' ? path.join(appData, 'Claude')
+    : platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Claude')
+    : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Claude');
+  // Claude from the Microsoft Store or its newer installer sees its own copy of AppData, inside its package.
+  const packages = path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Packages'), inPackage = [];
+  if (platform === 'win32') try { for (const n of fs.readdirSync(packages)) if (/^Claude_/i.test(n)) inPackage.push(path.join(packages, n)); } catch {}
+  const claudeAt = (dir, folder) => ({ id: 'claude', app: 'Claude', dir, file: path.join(folder, 'claude_desktop_config.json'), kind: 'json', key: 'mcpServers' });
   return [
-    { app: CODEX, dir: path.join(home, '.codex'), file: path.join(home, '.codex', 'config.toml'), kind: 'codex' },
-    { app: 'Antigravity', dir: ['antigravity', 'antigravity-cli', 'config'].map(d => path.join(home, '.gemini', d)), file: path.join(home, '.gemini', 'config', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
+    ...inPackage.map(d => claudeAt(d, path.join(d, 'LocalCache', 'Roaming', 'Claude'))),
+    claudeAt(claude, claude),
+    { id: 'chatgpt', app: CODEX, dir: path.join(home, '.codex'), file: path.join(home, '.codex', 'config.toml'), kind: 'codex' },
+    { id: 'gemini', app: 'Antigravity', dir: ['antigravity', 'antigravity-cli', 'config'].map(d => path.join(home, '.gemini', d)), file: path.join(home, '.gemini', 'config', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
     // Closed to normal accounts since June 2026: only kept working where it is already in use.
-    { app: 'Gemini CLI', dir: path.join(home, '.gemini', 'settings.json'), file: path.join(home, '.gemini', 'settings.json'), kind: 'json', key: 'mcpServers' },
-    { app: 'Cursor', dir: path.join(home, '.cursor'), file: path.join(home, '.cursor', 'mcp.json'), kind: 'json', key: 'mcpServers' },
-    { app: 'VS Code', dir: code, file: path.join(code, 'mcp.json'), kind: 'json', key: 'servers', type: true },
-    { app: 'Devin', dir: devin, file: path.join(devin, 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
-    { app: 'Devin', dir: path.join(home, '.codeium'), file: path.join(home, '.codeium', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
-    { app: 'Devin', dir: path.join(home, '.codeium', 'windsurf'), file: path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
-    { app: 'LM Studio', dir: path.join(home, '.lmstudio'), file: path.join(home, '.lmstudio', 'mcp.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'gemini', app: 'Gemini CLI', dir: path.join(home, '.gemini', 'settings.json'), file: path.join(home, '.gemini', 'settings.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'cursor', app: 'Cursor', dir: path.join(home, '.cursor'), file: path.join(home, '.cursor', 'mcp.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'vscode', app: 'VS Code', dir: code, file: path.join(code, 'mcp.json'), kind: 'json', key: 'servers', type: true },
+    { id: 'devin', app: 'Devin', dir: devin, file: path.join(devin, 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'devin', app: 'Devin', dir: path.join(home, '.codeium'), file: path.join(home, '.codeium', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'devin', app: 'Devin', dir: path.join(home, '.codeium', 'windsurf'), file: path.join(home, '.codeium', 'windsurf', 'mcp_config.json'), kind: 'json', key: 'mcpServers' },
+    { id: 'lmstudio', app: 'LM Studio', dir: path.join(home, '.lmstudio'), file: path.join(home, '.lmstudio', 'mcp.json'), kind: 'json', key: 'mcpServers' },
   ];
+}
+
+// The apps to set up: those found here, or the ones the player ticked. A ticked app that isn't found yet (just
+// installed, never opened) gets its file at its usual place, ready for its first start.
+export function pickTargets(targets, picked = null) {
+  const here = targets.filter(t => [].concat(t.dir).some(d => fs.existsSync(d)));
+  if (!picked) return here;
+  return [...here.filter(t => picked.includes(t.id)), ...picked.filter(id => !here.some(t => t.id === id)).map(id => targets.filter(t => t.id === id)[id === 'claude' ? targets.filter(t => t.id === id).length - 1 : 0]).filter(Boolean)];
 }
 
 function backup(file) {
@@ -52,7 +70,7 @@ function backup(file) {
 export function addToJson(file, key, entry, { type = false, allow } = {}) {
   let doc = {};
   if (fs.existsSync(file)) {
-    const text = fs.readFileSync(file, 'utf8');
+    const text = fs.readFileSync(file, 'utf8').replace(/^\ufeff/, ''); // Notepad likes to put a mark in front
     if (text.trim()) {
       try { doc = JSON.parse(text); } catch { return { skipped: `couldn't read ${file} (it may have comments); add Legwork by hand` }; }
     }
@@ -115,7 +133,37 @@ export function addToCodex(file, entry, { allow = false } = {}) {
   return /\[mcp_servers\.legwork\]/.test(text) ? { updated: true } : { added: true };
 }
 
-export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env, allowTools: allow = false } = {}) {
+// Takes Legwork's own entry out again (Windows: Settings > Apps > Legwork > Uninstall). Nothing else changes.
+export function removeFromJson(file, key) {
+  let doc; try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+  if (!doc?.[key]?.[NAME]) return false;
+  delete doc[key][NAME];
+  backup(file);
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
+  return true;
+}
+export function removeFromCodex(file) {
+  let text; try { text = fs.readFileSync(file, 'utf8'); } catch { return false; }
+  let mine = false;
+  const kept = text.split(/\r?\n/).filter(l => {
+    const h = /^\s*\[([^\]]+)\]\s*$/.exec(l);
+    if (h) mine = h[1].trim() === `mcp_servers.${NAME}` || h[1].trim().startsWith(`mcp_servers.${NAME}.`);
+    return !mine;
+  }).join('\n');
+  if (kept === text.replace(/\r\n/g, '\n')) return false;
+  backup(file);
+  fs.writeFileSync(file, kept);
+  return true;
+}
+export function remove({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
+  const out = [];
+  for (const t of appTargets(home, platform, env)) {
+    try { if (t.kind === 'codex' ? removeFromCodex(t.file) : removeFromJson(t.file, t.key)) out.push(t.app); } catch {}
+  }
+  return [...new Set(out)];
+}
+
+export function setup({ appDir, node = process.execPath, wowPath = '', home = os.homedir(), platform = process.platform, env = process.env, allowTools: allow = false, picked = null } = {}) {
   const lines = [];
   const say = s => lines.push(s);
   const start = path.join(appDir, 'start.mjs');
@@ -150,8 +198,12 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
 
   // 2. The AI apps.
   const done = [];
-  for (const t of appTargets(home, platform, env)) {
-    if (![].concat(t.dir).some(d => fs.existsSync(d))) continue;
+  const asExtension = hasExtension(extensionFolders(env, home));
+  for (const t of pickTargets(appTargets(home, platform, env), picked)) {
+    if (t.id === 'claude' && asExtension) { // twice in one app would mix up their answers
+      if (!done.includes(t.app)) { done.push(t.app); say('Claude: Legwork is already there as an extension, left as it is.'); }
+      continue;
+    }
     let r;
     try { r = t.kind === 'codex' ? addToCodex(t.file, entry, { allow }) : addToJson(t.file, t.key, entry, { type: t.type, allow: allow && t.app === 'Gemini CLI' ? { trust: true } : undefined }); }
     catch (e) { r = { skipped: String(e.message || e).slice(0, 120) }; }
@@ -164,7 +216,7 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
   const snippet = path.join(path.dirname(appDir), 'legwork-mcp.json');
   try { fs.writeFileSync(snippet, JSON.stringify(json, null, 2) + '\n'); } catch {}
   say('');
-  say(done.length ? `Set up in: ${done.join(', ')}. Restart ${done.length > 1 ? 'those apps' : 'it'} so ${done.length > 1 ? 'they load' : 'it loads'} Legwork.` : 'No AI app found to set up by itself.');
+  say(done.length ? `Set up in: ${done.join(', ')}. Quit ${done.length > 1 ? 'those apps' : 'it'} completely and open ${done.length > 1 ? 'them' : 'it'} again so ${done.length > 1 ? 'they load' : 'it loads'} Legwork.` : 'No AI app found to set up by itself.');
   say(done.includes(CODEX) ? 'Any other app that takes MCP servers (STDIO):' : 'Any other app that takes MCP servers (ChatGPT desktop: Settings > MCP servers > Add server > STDIO):');
   say(`  Command:   ${node}`);
   say(`  Argument:  ${start}`);
@@ -183,10 +235,16 @@ export function setup({ appDir, node = process.execPath, wowPath = '', home = os
 
 const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the orc icon by the minimap), then click My guides and Load my plan.';
 
-// `node start.mjs setup [--wow <folder>] [--node <path>]`
+// `node start.mjs setup [--wow <folder>] [--node <path>] [--apps claude,chatgpt,gemini,cursor,vscode,devin,lmstudio] [--allow-tools]`
+// `node start.mjs setup --remove` takes Legwork's entry out of every AI app.
 export async function runSetup(argv, appDir) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '', allowTools: argv.includes('--allow-tools') });
+  if (argv.includes('--remove')) {
+    const gone = remove();
+    process.stdout.write(gone.length ? `Legwork is out of: ${gone.join(', ')}.\n` : 'Legwork was in no AI app.\n');
+    return null;
+  }
+  const r = setup({ appDir, node: opt('--node') || process.env.LEGWORK_NODE || process.execPath, wowPath: opt('--wow') || '', allowTools: argv.includes('--allow-tools'), picked: opt('--apps') ? opt('--apps').split(',').map(x => x.trim()).filter(Boolean) : null });
   process.stdout.write(r.lines.join('\n') + '\n');
   // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
   // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab, TacoTip).

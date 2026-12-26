@@ -23,11 +23,20 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 
 ![How it works](img/how.jpg)
 
-![Install in two steps](img/install.jpg)
+## 1. Download and install
 
-## 1. Download
+![The installer](img/installer.jpg)
 
-Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb) (also in [`dist/`](../dist)). It's the connector your AI app talks to, and it carries the in-game addon.
+1. Download the installer for [**Windows**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe) or [**Mac**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip) (unzip that one), and double-click it.
+2. **Which AI do you use?** What it finds on your computer is ticked. Check the World of Warcraft folder, then click **Install**. If Claude is open, it asks you to quit it first.
+3. When it's done, open your AI app and [start the game](#4-first-start). Quit them first if they were open. In Claude, choose **Always allow** the first time it wants to use a Legwork tool.
+
+Legwork's installer has no paid signature, so your computer doesn't know it yet and asks if you trust it:
+
+- **Windows** may say "Windows protected your PC". To go on, choose **More info**, then **Run anyway**. No such button? Then Windows is set to block every unsigned program: use another way below.
+- **Mac** says it can't check the file. To go on, open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**. The one line for Terminal below does the same without that step.
+
+That's all: go on with [step 4](#4-first-start). Steps 2 and 3 are for the other ways to install.
 
 ## 2. The addon goes in by itself
 
@@ -39,22 +48,22 @@ Only if your game is somewhere unusual and you'd rather not set the folder in st
 
 Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server, so it works with any app that can run local MCP servers. Pick one.
 
-### Claude desktop (easiest)
+### Claude desktop, without the installer
 
 Works the same on Mac and Windows.
 
-1. Open Claude desktop, go to **Settings > Extensions**. If there's no Extensions row, go to **Settings > Desktop app** and select **Manage** next to **Extensions**.
+1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb). Open Claude desktop, go to **Settings > Extensions**. If there's no Extensions row, go to **Settings > Desktop app** and select **Manage** next to **Extensions**.
 2. **Drag `legwork.mcpb` onto that page**, then select **Install** and confirm. (Or **Advanced settings > Install Extension…** and pick the file.) Double-clicking the file works on some computers but often not on Windows, so drag it instead.
 3. Claude asks for **your World of Warcraft folder**: pick it. Then ask Claude **"Connect Legwork to my game"** and choose **Always allow** when it asks about Legwork's tools.
 
-### Any other app (ChatGPT desktop, Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin, LM Studio...)
+### One line for every app (Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin, LM Studio...)
 
-Skip steps 1 and 2: one line does everything. Paste it into a terminal:
+One line does what the installer does. Paste it into a terminal:
 
 - **Mac or Linux** (Terminal): `curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh | sh`
 - **Windows** (PowerShell): `irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex`
 
-It installs Node.js if it's missing, downloads Legwork and checks its checksum, puts the addon into your AddOns folder, and adds Legwork to **Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio** if you have them (each config file is backed up first). Then restart your AI app. Game somewhere unusual? Mac/Linux: add `-s -- --wow "/path/to/World of Warcraft"` after `sh`. Windows: run `$env:LEGWORK_WOW_PATH="D:\Games\World of Warcraft"` first.
+It brings its own Node.js if yours is missing, downloads Legwork and checks its checksum, puts the addon into your AddOns folder, and adds Legwork to **Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio** if you have them (each config file is backed up first). Then restart your AI app. Game somewhere unusual? Mac/Linux: add `-s -- --wow "/path/to/World of Warcraft"` after `sh`. Windows: run `$env:LEGWORK_WOW_PATH="D:\Games\World of Warcraft"` first.
 
 Or ask an AI agent that can run commands (Codex, Cursor, Claude Code...): *"Install Legwork from github.com/kentarororo/legwork"*. It follows the repo's [AGENTS.md](../AGENTS.md).
 

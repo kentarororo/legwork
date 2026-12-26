@@ -32,7 +32,9 @@ Run the installer for the player's system. It needs no MCP tools, only a shell a
   ```
   Game in an unusual folder: set `$env:LEGWORK_WOW_PATH` first.
 
-The same line installs and updates. It downloads `dist/legwork.mcpb`, checks it against the SHA-256 in `dist/latest.json`, unpacks it into Legwork's folder, copies the addon into AddOns, installs QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab and TacoTip next to it when the player doesn't have them (their authors' own releases, unchanged, about 250 MB the first time; a copy the player installed is never touched), and adds a `legwork` MCP server to Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio if they are installed (each config is backed up first).
+No Node.js needed: without one, it puts its own copy in Legwork's folder.
+
+The same line installs and updates. It downloads `dist/legwork.mcpb`, checks it against the SHA-256 in `dist/latest.json`, unpacks it into Legwork's folder, copies the addon into AddOns, installs QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab and TacoTip next to it when the player doesn't have them (their authors' own releases, unchanged, about 250 MB the first time; a copy the player installed is never touched), and adds a `legwork` MCP server to Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio if they are installed (each config is backed up first).
 
 Read its output and pass on anything it asks the player to do, first of all a line that starts with ACTION NEEDED (the game folder is closed to Legwork) and the "Say yes once" lines. It prints the Command and Argument for apps it can't configure (ChatGPT desktop) and a `claude mcp add` line for Claude Code.
 
@@ -42,7 +44,7 @@ After installing or updating, tell the player to:
 2. quit and restart the game once (WoW only loads new addon files at startup),
 3. in game, click the orc icon by the minimap, tick what they want on, then **My guides** and **Load my plan**. After that first time the orc icon opens the Ask tab; the list is behind **What's on**.
 
-Claude desktop users can skip all of this: they drag `legwork.mcpb` onto Settings > Extensions.
+A player who would rather click: `dist/Install-Legwork.exe` (Windows) or `dist/Install-Legwork-Mac.zip` (Mac) does the same, for every AI app they tick, Claude included. It isn't signed, so Windows and Mac ask if they trust it; that is their choice to make, never yours. In Claude, `legwork.mcpb` can also be dragged onto Settings > Extensions.
 
 ## When the connector is already running
 

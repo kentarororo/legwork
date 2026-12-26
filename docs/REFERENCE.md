@@ -8,9 +8,20 @@ The [front page](../README.md) shows what Legwork is and how to install it. This
 
 ## Install
 
-### 1. Add Legwork to Claude
+### The installer
 
-Not using Claude? Run the [one-line installer](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) instead and skip to step 2.
+[**Install-Legwork.exe**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe) for Windows and [**Install-Legwork-Mac.zip**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip) for Mac do everything for every AI app: double-click, tick, **Install**. Then go to [step 2](#2-start-wow-and-press-load-my-plan).
+
+- **What it asks:** which AI apps you use (what it finds is ticked), where World of Warcraft is (filled in when it finds it), and whether Legwork's own tools may work without a question each time in ChatGPT and Codex (not ticked).
+- **What it does:** downloads the newest Legwork from this page, checks it, puts the addons in the game and adds the one entry `legwork` to each app you ticked. It keeps a copy of each settings file it changes, next to it (`.legwork-backup`). Claude gets it in `claude_desktop_config.json`; if Legwork is already there as an extension, that stays instead. Claude Code gets it through its own `claude mcp add`.
+- **What it brings:** its own copy of [Node.js](https://nodejs.org) in Legwork's folder, so nothing has to be installed first and nothing else on your computer changes. It needs no administrator rights.
+- **The warning:** it isn't signed, so Windows and Mac ask if you trust it. Windows: **More info > Run anyway**. Mac: **System Settings > Privacy & Security > Open Anyway**.
+- **Again later:** you don't need it for updates; Legwork does those itself. Run it again to add another AI app or to repair the install.
+- **Off again (Windows):** Settings > Apps > Legwork > Uninstall takes the program and its entry in your AI apps away. Your chats and the addons in the game stay.
+- **For many computers (Windows):** `Install-Legwork.exe /S "/WOW=D:\Games\World of Warcraft" /APPS=claude,chatgpt`.
+- What happened is in `install.log` in Legwork's folder.
+
+### 1. Or add Legwork to Claude yourself
 
 1. Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb). It's the only file you need.
 2. In Claude desktop (Windows or Mac), open **Settings > Extensions**. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.)
@@ -162,7 +173,7 @@ When the next steps of your guide need other players (a dungeon, a boss, a group
 
 Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server. Any AI app that can run a **local (stdio) MCP server** can use it, with the same tools as in Claude. No Claude account or paid plan needed.
 
-**One line installs it**, with the addons Legwork works with. Paste this into a terminal:
+The [installer](#the-installer) sets it up with a few clicks. **One line does the same**, with the addons Legwork works with. Paste this into a terminal:
 
 - **Mac or Linux** (Terminal):
   ```sh
@@ -173,7 +184,7 @@ Legwork's connector is a standard [MCP](https://modelcontextprotocol.io) server.
   irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
   ```
 
-It installs Node.js if you don't have it (Homebrew on a Mac, winget on Windows), downloads Legwork from this page and checks it against the SHA-256 in [`dist/latest.json`](../dist/latest.json), puts the Legwork addon into your AddOns folder, and adds Legwork to every AI app it finds: **Codex, ChatGPT desktop, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio**. It backs up each config file before it changes it, and only adds or updates the `legwork` entry. Restart your AI app afterwards.
+If you don't have Node.js it brings its own copy, from nodejs.org, in Legwork's folder. It downloads Legwork from this page and checks it against the SHA-256 in [`dist/latest.json`](../dist/latest.json), puts the Legwork addon into your AddOns folder, and adds Legwork to every AI app it finds: **Claude, ChatGPT desktop, Codex, Antigravity, Gemini CLI, Cursor, VS Code, Devin and LM Studio**. It backs up each config file before it changes it, and only adds or updates the `legwork` entry. Restart your AI app afterwards.
 
 The installer also asks for what Legwork needs, there and then. If the game folder can't be written to, it says what to switch on. For Codex, ChatGPT desktop and Gemini CLI it asks whether Legwork's own tools may run without a question each time (the default is no); for the other apps it says which answer to pick when they ask. Choices you made for Legwork in those apps are kept when you update.
 
@@ -430,6 +441,7 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans. `src/harness.mjs` holds the research brief and the review of AI-written plans, `src/fit.mjs` the fit check every plan passes ([docs/HARNESS.md](HARNESS.md)) |
 | `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
 | `scripts/build.mjs` | Builds `dist/` |
+| `installer/` | The double-click installers: `legwork.nsi` and `install.mjs` for Windows, `Install Legwork.command` for Mac. Both download the newest Legwork, so they are only built again when they change themselves |
 | `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
 | `connector/companions.json`, `dist/companions/` | The addons Legwork comes with, each its author's own release, unchanged (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip), and the list with their versions, licences and checksums |
 | `AGENTS.md` | Install and update steps for AI agents |
@@ -444,6 +456,7 @@ LEGWORK_TEST_POLESTAR_SRC=".../AddOns/Polestar" npm run test:lua   # also check 
 LEGWORK_TEST_WOW="/Applications/World of Warcraft" npm test   # also end-to-end on your real Questie data
 LEGWORK_TEST_POLESTAR=".../AddOns/Polestar_ItemDB" LEGWORK_TEST_WOW=... npm test   # and with Polestar item stats
 node ../scripts/build.mjs     # dist/Legwork-addon.zip and dist/legwork.mcpb
+node ../scripts/build-installer.mjs   # the double-click installers; only after a change in installer/ (needs makensis)
 ```
 
 The version lives in `connector/src/version.mjs`; the build refuses to run if `manifest.json`, `package.json` or `Legwork.toc` disagree.
