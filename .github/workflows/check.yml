@@ -109,7 +109,10 @@ jobs:
           rm -r "$home" "$HOME/.codex"
           mkdir -p "$RUNNER_TEMP/wow2/_forever_" "$RUNNER_TEMP/zip"
           unzip -q src/dist/Install-Legwork-Mac.zip -d "$RUNNER_TEMP/zip"
-          LEGWORK_OWN_NODE=1 LEGWORK_APPS=claude,chatgpt LEGWORK_WOW_PATH="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
+          chmod +x src/installer/test-dialogs.sh
+          LEGWORK_OWN_NODE=1 LEGWORK_OSASCRIPT="$PWD/src/installer/test-dialogs.sh" LEGWORK_ASKED="$RUNNER_TEMP/asked" LEGWORK_TEST_GAME="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
+          cat "$RUNNER_TEMP/asked"; ! grep -q 'BAD SCRIPT' "$RUNNER_TEMP/asked"; grep -q 'Legwork is installed' "$RUNNER_TEMP/asked"
+          grep -q 'default_tools_approval_mode = "approve"' "$HOME/.codex/config.toml" # the player said yes to that
           test -f "$RUNNER_TEMP/wow2/_forever_/Interface/AddOns/Legwork/Legwork.toc"
           grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
           node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).mcpServers.legwork; if (!s.command.endsWith("/Legwork/runtime/node")) throw s.command' "$claude"

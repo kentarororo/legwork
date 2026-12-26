@@ -7,7 +7,7 @@ clear 2>/dev/null
 echo "$TITLE"
 echo
 
-ask() { /usr/bin/osascript "$@" 2>/dev/null; }
+ask() { "${LEGWORK_OSASCRIPT:-/usr/bin/osascript}" "$@" 2>/dev/null; }
 box() { ask -e 'on run a' -e 'display dialog (item 1 of a) with title (item 2 of a) buttons {"OK"} default button 1' -e 'end run' "$1" "$TITLE" >/dev/null; }
 stop() { echo "$1"; [ -n "${LEGWORK_APPS:-}" ] || box "$1"; exit 1; }
 
@@ -32,9 +32,9 @@ APPS="${LEGWORK_APPS:-}"; WOW="${LEGWORK_WOW_PATH:-}"; TOOLS=()
 if [ -z "$APPS" ]; then
   FOUND=()
   for i in "${!IDS[@]}"; do here "${IDS[$i]}" && FOUND+=("${NAMES[$i]}"); done
-  PICKED="$(ask -e 'on run a' -e 'set n to (item 1 of a) as integer' -e 'set all to items 2 thru (n + 1) of a' \
+  PICKED="$(ask -e 'on run a' -e 'set n to (item 1 of a) as integer' -e 'set theNames to items 2 thru (n + 1) of a' \
     -e 'if (count of a) > (n + 1) then' -e 'set f to items (n + 2) thru -1 of a' -e 'else' -e 'set f to {}' -e 'end if' \
-    -e 'set r to choose from list all with title "Legwork for WoW Forever" with prompt "Which AI do you use? What is on this Mac is picked already. Hold the Command key to pick more than one." default items f OK button name "Install" with multiple selections allowed' \
+    -e 'set r to choose from list theNames with title "Legwork for WoW Forever" with prompt "Which AI do you use? What is on this Mac is picked already. Hold the Command key to pick more than one." default items f OK button name "Install" with multiple selections allowed' \
     -e 'if r is false then return ""' -e "set AppleScript's text item delimiters to linefeed" -e 'return r as text' -e 'end run' "${#NAMES[@]}" "${NAMES[@]}" "${FOUND[@]}")"
   [ -n "$PICKED" ] || { echo "Nothing installed."; exit 0; }
   while IFS= read -r p; do for i in "${!NAMES[@]}"; do [ "${NAMES[$i]}" = "$p" ] && APPS="$APPS${APPS:+,}${IDS[$i]}"; done; done <<< "$PICKED"
