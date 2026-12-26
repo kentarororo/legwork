@@ -269,7 +269,7 @@ export function createTalk(deps) {
       loop(tick, BEAT); loop(() => { if (leader) look(); }, LOOK); loop(() => { if (leader) saved(); }, 2000);
     },
     stop() { timers.forEach(clearInterval); timers = []; },
-    take, look, saved, lead, idle: () => queue, stats, history,
+    busy: () => !!doing, take, look, saved, lead, idle: () => queue, stats, history,
     // The newest word from the game about a character, whichever AI app asks.
     freshen: ch => freshen(ch, readJson(files.live)[ch.key]),
     // Each AI on this computer, who would answer now, and how it has been going.

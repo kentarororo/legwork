@@ -46,7 +46,7 @@ Claude desktop users can skip all of this: they drag `legwork.mcpb` onto Setting
 
 ## When the connector is already running
 
-If you have the Legwork tools, call `connect_game` first with a new player: it checks the game folder and says what to switch on. `update_legwork` updates in place; then the same restarts apply. `doctor` checks the whole setup, and `settings` shows and changes how Legwork is set up for the player (its switches, which addons it uses, who does each job in game). The connector's own instructions explain the planning tools.
+If you have the Legwork tools, call `connect_game` first with a new player: it checks the game folder and says what to switch on. `update_legwork` updates in place and says what to restart: from 0.32.2 on only the game. `doctor` checks the whole setup, and `settings` shows and changes how Legwork is set up for the player (its switches, which addons it uses, who does each job in game). The connector's own instructions explain the planning tools.
 
 ## Don't
 

@@ -1,8 +1,8 @@
 // The connector updates itself, so the player installs the extension once and never again.
 // When the daily update check finds a newer Legwork, the running connector downloads that version's
 // .mcpb from GitHub (the same file as the manual download), checks its SHA-256 against dist/latest.json,
-// and unpacks it into Legwork's own folder. The next time the AI app starts the extension, start.mjs runs
-// the newest good copy; that copy then puts its matching addon into the game folder.
+// and unpacks it into Legwork's own folder. The new copy takes over at once (src/handover.mjs) and
+// puts its matching addon into the game folder; at the next start of the AI app start.mjs runs the newest good copy.
 // If a downloaded version fails to start twice, it's marked bad and the bundled one runs again.
 // Off with the in-game "Check for Legwork updates" switch, or LEGWORK_NO_SELF_UPDATE=1.
 import fs from 'fs';
@@ -24,6 +24,7 @@ export function homeDir(env = process.env) {
   return path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'legwork');
 }
 const versionsDir = home => path.join(home, 'connector');
+export const copyDir = (version, env = process.env) => path.join(versionsDir(homeDir(env)), version);
 const stateFile = home => path.join(home, 'connector', 'state.json');
 function readState(home) { try { return JSON.parse(fs.readFileSync(stateFile(home), 'utf8')); } catch { return {}; } }
 function writeState(home, s) { try { fs.mkdirSync(versionsDir(home), { recursive: true }); fs.writeFileSync(stateFile(home), JSON.stringify(s)); } catch {} }
@@ -125,8 +126,8 @@ export async function fetchUpdate({ running, env = process.env, fetchFn = global
     if (!VER.test(latest.version || '') || !/^[a-f0-9]{64}$/.test(latest.sha256 || '')) throw new Error('latest.json looks wrong');
     if (!newer(latest.version, running)) return { upToDate: running };
     const dir = path.join(versionsDir(home), latest.version);
-    if (installedVersions(home).includes(latest.version)) return { ready: latest.version, already: true };
     if ((readState(home).bad || []).includes(latest.version)) return { skipped: `${latest.version} failed to start before` };
+    if (installedVersions(home).includes(latest.version)) return { ready: latest.version, already: true };
     let buf = null;
     for (const ref of [`v${latest.version}`, 'main']) {
       try {

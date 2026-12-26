@@ -1,5 +1,5 @@
 // Pieces the README pictures share. Drawn for Legwork: no game art, no other addon's art. The backdrops and the logo in art/ are AI-generated.
-const VERSION = '0.32.1';
+const VERSION = '0.32.2';
 const logo = (s = 26) => `<img class="logo" src="art/logo.jpg" width="${s}" height="${s}">`;
 
 const arrow = (o = {}) => `<div class="arrow" ${o.style ? `style="${o.style}"` : ''}><svg id="${o.id || ''}" width="${o.s || 92}" height="${o.s || 92}" viewBox="0 0 100 100"><g class="needle" transform="rotate(${o.deg || 0} 50 50)">

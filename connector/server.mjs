@@ -20,7 +20,8 @@ import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extra
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
-import { fetchUpdate, markGood } from './src/selfupdate.mjs';
+import { fetchUpdate, markBad, markGood, copyDir } from './src/selfupdate.mjs';
+import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
 import { fightingStyle, findCombatLog, review as combatReview, styleFrom } from './src/combat.mjs';
@@ -48,6 +49,29 @@ let access = checkAccess(cfgPath);
 let clientApp = ''; // the AI app, from the name it gives when it connects
 let told = false; // this app has had its first-time note
 let state = null;
+// This copy's own work, so it can go quiet when a newer copy takes over (src/handover.mjs).
+let quiet = false, answering = 0, line = null;
+const TIMERS = new Set();
+function every(fn, ms) { const t = setInterval(() => { if (!quiet) fn(); }, ms); t.unref?.(); TIMERS.add(t); return t; }
+const openLine = async () => { line = new StdioServerTransport(); await server.connect(line); process.stdin.resume(); };
+let moving = null;
+function moveTo(version) {
+  const dir = copyDir(version);
+  if (process.env.LEGWORK_ANSWERING || !canTake(dir)) return null;
+  return (moving = moving || handOver({
+    dir, server, transport: () => line, connect: openLine,
+    busy: () => answering > 0 || kitBusy || !!upd.fetching || !!talk?.busy(),
+    quiet: on => { quiet = on; if (on) talk?.stop(); else talk?.start(); },
+  }).then(r => {
+    if (r.ok) { for (const t of TIMERS) clearInterval(t); clearTimeout(kitRetry); Promise.resolve(localMcp).then(m => m?.close()).catch(() => {}); state = null; }
+    else {
+      moving = null; if (r.error !== 'still busy') markBad(version);
+      else { inboxMeta.ready = version; try { const { inbox } = readInbox(ctx().p); writeInbox(ctx().p, inbox); } catch {} }
+    }
+    try { if (state) appendLog(state.p, { e: 'takeover', to: version, ...r }); } catch {}
+    return r;
+  }));
+}
 function ctx() {
   if (state) return state;
   const game = findGameDir(cfgPath);
@@ -82,10 +106,11 @@ function checkNow(s, force) {
         upd.fetching = upd.fetching || fetchUpdate({ running: VERSION }).then(r => {
           upd.result = r; upd.fetching = null;
           appendLog(s.p, { e: 'self_update', ...r });
+          if (r.ready && moveTo(r.ready)) return; // it takes over now: nothing to restart but the game
           if (r.ready) { inboxMeta.ready = r.ready; try { const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); } catch {} }
         });
         const r = upd.result;
-        if (r?.ready) return { ...u, self: r, text: `Legwork ${r.ready} is downloaded and switches on the next time this app starts (now ${VERSION}).` };
+        if (r?.ready) return { ...u, self: r, text: `Legwork ${r.ready} is downloaded and ${moving ? 'takes over now' : 'switches on the next time this app starts'} (now ${VERSION}).` };
         if (r?.error) return { ...u, self: r };
       }
     }
@@ -215,7 +240,7 @@ const TOOLS = new Map();
   const reg = server.registerTool.bind(server);
   server.registerTool = (name, cfg, handler) => {
     TOOLS.set(name, { cfg, handler });
-    return reg(name, { ...cfg, annotations: { title: cfg.title, ...hints(name) } }, async args => withAsk(name, await handler(args)));
+    return reg(name, { ...cfg, annotations: { title: cfg.title, ...hints(name) } }, async args => { answering++; try { return withAsk(name, await handler(args)); } finally { setTimeout(() => { answering--; }, 200); } });
   };
 }
 // Every answer to the AI app goes through here. While the game folder is out of reach, what to switch on
@@ -241,11 +266,13 @@ function withAsk(name, r) {
   told = true; markGreeted(app);
   return { ...r, content: [...(r?.content || []), { type: 'text', text: `First time in ${clientApp || 'this app'}: add this to your reply, once: "${allowTools(clientApp)}"` }] };
 }
+// An early Legwork next to this one: two sets of tools with the same names and different answers.
+const copiesNote = () => { const old = /^claude/i.test(clientApp) ? olderCopies() : []; return old.length ? `Claude has ${old.length > 1 ? 'more older Legworks' : 'an older Legwork'} next to this one (${old.map(c => `"${c.name}" ${c.version}`).join(', ')}), and their answers get mixed up. In Claude's Settings > Extensions, remove the older one.` : null; };
 // Addons put in since the last answer (or that couldn't be): said once, with whichever answer comes next.
 let kitTold = '';
 function withKit(r) {
   if (kitBusy || r?.isError) return r;
-  const say = [companionNote(companions), missingNote(companions)].filter(Boolean).join(' ');
+  const say = [companionNote(companions), missingNote(companions), copiesNote()].filter(Boolean).join(' ');
   if (!say || say === kitTold) return r;
   kitTold = say;
   if ((r?.content || []).some(c => String(c.text || '').includes(say))) return r;
@@ -1622,12 +1649,13 @@ const INSTALL_MAC = 'curl -fsSL https://raw.githubusercontent.com/kentarororo/le
 const INSTALL_WIN = 'irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex';
 server.registerTool('update_legwork', {
   title: 'Update Legwork',
-  description: 'Use when the player asks to update Legwork (the game tells them to). Downloads the newest Legwork from GitHub, checks it, and sets it to run the next time this app starts Legwork. Then tell the player to restart this app and the game once. If it fails and you can run commands, run the install line it returns instead.',
+  description: 'Use when the player asks to update Legwork (the game tells them to). Downloads the newest Legwork from GitHub, checks it, and switches to it. Then tell the player what to restart: the answer says it. If it fails and you can run commands, run the install line it returns instead.',
   inputSchema: {},
 }, wrap(async () => {
   const r = await fetchUpdate({ running: VERSION });
   const app = inboxMeta.app || 'your AI app';
   if (r.upToDate) return { upToDate: VERSION, text: `Legwork ${VERSION} is the newest version.` };
+  if (r.ready && moveTo(r.ready)) return { ready: r.ready, text: `Legwork ${r.ready} is downloaded and checked, and takes over in a few seconds. ${app} stays open. Quit and start the game once, so it loads the new addon.` };
   if (r.ready) {
     inboxMeta.ready = r.ready;
     try { const s = ctx(); const { inbox } = readInbox(s.p); writeInbox(s.p, inbox); appendLog(s.p, { e: 'self_update', ...r, asked: true }); } catch {}
@@ -1816,7 +1844,7 @@ server.registerTool('doctor', {
   if (test === 'live') return liveTest(ctx());
   const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)',
     folderAccess: a.ok ? `ok: can read and save in ${a.game}` : `PROBLEM (${a.why}${a.code ? ` ${a.code}` : ''}${a.where ? ` at ${a.where}` : ''}, running as ${a.program})`,
-    toolPermission: allowTools(clientApp) };
+    toolPermission: allowTools(clientApp), olderCopy: copiesNote() || undefined };
   try {
     const s = ctx();
     r.gameFolder = s.game;
@@ -1947,7 +1975,7 @@ server.server.oninitialized = () => {
 function startGuideWatch() {
   if (watcher) return;
   // Questie not installed yet: look again every minute, so installing it needs no app restart.
-  let s; try { s = ctx(); } catch { setTimeout(() => startGuideWatch(), 60000).unref?.(); return; }
+  let s; try { s = ctx(); } catch { setTimeout(() => { if (!quiet) startGuideWatch(); }, 60000).unref?.(); return; }
   watcher = createGuideWatch({
     readDB: () => readLegworkDB(s.game),
     loadCharacter: () => loadCharacter(s.game),
@@ -1963,7 +1991,7 @@ function startGuideWatch() {
   });
   const tick = force => watcher.check(force).then(r => { if (!r?.unchanged && !r?.busy) noteSession(loadCharacter(s.game)); }).catch(() => {});
   tick(true); // asks made while the app was closed
-  setInterval(() => tick(false), 3000).unref?.();
+  every(() => tick(false), 3000);
 }
 
 // At startup, before the player starts the game: make the inbox addon (a new addon folder needs a
@@ -2018,7 +2046,7 @@ function startKit(game, p) {
   // every Sync (and every ten minutes) each addon is looked over again, so what the player switched back on in
   // game, or a copy that lost files, needs no restart of the app.
   let at = findSavedVariables(game)?.mtime, last = Date.now();
-  setInterval(() => {
+  every(() => {
     try {
       if (kitBusy) return;
       const m = loadManifest(HERE);
@@ -2028,7 +2056,7 @@ function startKit(game, p) {
       at = now; last = Date.now();
       runKit(game, p);
     } catch {}
-  }, 5000).unref?.();
+  }, 5000);
 }
 // Questions typed in the game: the player's own AI answers them with these same tools, reached on this computer only.
 const NOT_IN_GAME = new Set(['connect_game', 'update_legwork', 'feedback_report', 'doctor', 'ask_in_game', 'archive_plan', 'forget']);
@@ -2069,14 +2097,14 @@ function bringIn() {
       startKit(game, p);
       updateCheck({ game, p });
       // The AI app can stay open for days: look again (the check itself runs once a day).
-      setInterval(() => { try { updateCheck({ game, p }); } catch {} }, 6 * 3600 * 1000).unref?.();
+      every(() => { try { updateCheck({ game, p }); } catch {} }, 6 * 3600 * 1000);
     }
   } catch { broughtIn = false; } // tried again at the next look (recheck)
 }
-await server.connect(new StdioServerTransport());
+await openLine();
+takeOver(server);
 if (access.ok) bringIn();
 else {
   // Look again by itself, so nothing has to be restarted once the player has said yes.
-  const again = setInterval(() => { if (recheck().ok) clearInterval(again); }, 20000);
-  again.unref?.();
+  const again = every(() => { if (recheck().ok) clearInterval(again); }, 20000);
 }

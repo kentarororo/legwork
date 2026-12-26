@@ -34,6 +34,6 @@ export const RULES = {
   settings: 'Change only what they asked. It takes effect when they press Load my plan (one loading screen), and the game says what changed; they can change it back by clicking the orc icon. Never ask them to install or use an addon they set to Not used. Other addons\' own options are theirs: they open that addon from its tile on Legwork\'s Home. Too much on screen: calm true, or "Just my guide" in the orc icon\'s list. Helpers that act (sell greys, repair, guide quests) go on only when asked. PathLab is on for everyone unless they switch it off.',
   doctor: 'Say what is wrong and the one thing to do, in plain words. An addon that is missing comes back by itself while this app is open. notUsed is the player\'s choice, not a fault.',
   feedback_report: 'Show "Steps to look at" and give the link. Nothing was sent: say so.',
-  update_legwork: 'Tell them to restart this app, then the game. If it failed and you can run commands, run the install line it gives.',
+  update_legwork: 'Pass on what the answer says to restart, no more. If it failed and you can run commands, run the install line it gives.',
   remember: 'Say in a few words that you will remember it. Only what the player said or agreed to about how they play: no health, family, work or other private things, even when they mention them.',
 };

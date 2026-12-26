@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "legwork",
   "display_name": "Legwork for WoW Forever",
-  "version": "0.32.1",
+  "version": "0.32.2",
   "icon": "icon.png",
   "description": "Turns your AI into a smart assistant for WoW Forever. It sees your character as it stands, researches from the game's own data, and puts the plan in your game as a guide that ticks itself off. One install brings the addons it works with, and you change the setup by asking.",
   "long_description": "Legwork gives your AI app your character (level, place, quests, bags, gear, professions, reputations) from the snapshot the Legwork addon saves when you press Load my plan, and the game's data from QuestieDB and OneForAll. Ask for a goal: it works out the chain, where every NPC is, what to kill or loot and which steps need a group, checks the plan against the game's data and against the addon that will play it for you, and saves it; when the player presses Load my plan it plays in your game (in Polestar, or on Legwork's own step card). It also finds gear upgrades for your role, briefs dungeons, plans gold from your own Auctionator prices and reviews your rotation from the combat log. The first time it runs it installs its own addon and the addons it works with that you don't have (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip: each its author's own release, unchanged, about 250 MB). Ask it to change the setup: \"sell my greys for me\", \"I don't want Polestar\". It never plays for you. From the internet it fetches only its own files from its GitHub repository; nothing about you is sent.",
