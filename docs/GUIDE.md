@@ -71,7 +71,7 @@ If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.
 ## 4. First start
 
 1. **Start the game with your AI app open** (if WoW was running, quit and start it again: it only notices new addon folders at startup). Check Legwork and Polestar are ticked in the AddOns list on the character screen.
-2. Log in. A list asks **What do you want on?** Tick what you like (or pick one of the two buttons), then press **My guides** to open the Legwork window. Later, the **orc icon by the minimap** opens the same list.
+2. Log in. A list asks **What do you want on?** Tick what you like (or pick one of the two buttons), then press **My guides** to open the Legwork window. Later, the **orc icon by the minimap** opens it on the **Ask** tab; **What's on** at the top brings the list back.
 3. Press **Load my plan** in the window (or right-click the orc icon). The screen reloads once. Your character is now saved for the connector.
 
 ## 5. Get your first guide
@@ -80,7 +80,7 @@ If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.
 
 **In game (Guide me, no AI).** Keys, attunements, class quests and quest chains:
 
-1. Click the orc icon by the minimap, then **My guides**. The window opens on **Home**: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
+1. Click the orc icon by the minimap, then the **Home** tab: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
 2. Type what you want in the Guide me box, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter**. One loading screen.
 3. Wait a few seconds while the connector builds it from OneForAll, then Questie. Press **Load my plan**. The guide opens in Polestar.
 
@@ -114,7 +114,7 @@ More:
 
 - **Flights:** open any flight map once (talk to a flight master), then press Load my plan. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
 - **Not used:** right-click any addon's tile on Home (or click its line at the bottom of Settings) and Legwork stops using it: no tile, no reminders, no install. With Polestar not used, your guide shows on Legwork's own step card with Done, Skip and an arrow. The same Settings line brings an addon back.
-- **Too much on screen, or too little?** Click the orc icon by the minimap. Pick **Just my guide** or **My guide and helpers**, or tick single lines. Switching a whole addon on or off (OneForAll's dungeon tracker and loot feed, for example) takes one loading screen, which **Done** makes; OneForAll's quest chains keep working with it off.
+- **Too much on screen, or too little?** Click the orc icon by the minimap, then **What's on**. Pick **Just my guide** or **My guide and helpers**, or tick single lines. Switching a whole addon on or off (OneForAll's dungeon tracker and loot feed, for example) takes one loading screen, which **Done** makes; OneForAll's quest chains keep working with it off.
 - **Quiet helpers:** at the bottom of the orc icon's list, under **Do it for me**. Sell grey items at vendors, repair at vendors, and accept and hand in your guide's quests are off until you tick them; hold Shift to skip one once. Two more only say something: how long a flight takes, and when loot is on your Gear upgrades list.
 - **Find a group:** shows on your guide when the next steps need a dungeon or a group. It opens LFG Forever and tells you which dungeon to look for.
 - **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, both draw a way to your step, so you can compare them; for one line, open **More**, then **Sets**, and click **Show one**. Without Polestar, Legwork hands it each step's place.

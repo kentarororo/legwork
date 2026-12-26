@@ -24,9 +24,9 @@ You ask in your own words. Your AI checks your level, quests, bags and gear, loo
 
 ![In game: you ask whether a dagger is better, the answer comes back in the same window, and a plan starts in your guide](docs/img/chat.jpg)
 
-Click the orc icon and type. Your own Claude answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of your Claude plan.
+Click the orc icon and type. **Your own Claude, ChatGPT or Gemini** answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of the plan you have. Ask, Home, Guides and More are tabs of one window.
 
-It needs the Claude desktop app open on the same computer, with its Code part, and one sign-in the first time. Every question counts toward your Claude plan's limits. **This part is new and on trial:** it works in every test outside the game, and players are trying it in the real one now. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](docs/REFERENCE.md#asking-inside-the-game).
+It takes the AI whose app is open on the same computer; the button at the top of the window picks another. Each has one sign-in the first time, and every question counts toward that plan's limits. **This part is new:** Claude and ChatGPT have answered in the real game on a Mac, in 16 to 20 seconds; Windows and Gemini are tested outside the game so far. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](docs/REFERENCE.md#asking-inside-the-game).
 
 ## In the game
 
@@ -90,7 +90,7 @@ Don't want one? Untick it, or tell your AI. Prices for gold plans come from [Auc
 
 - **It never plays for you.** It doesn't move your character, cast or pick targets, and it never deletes items.
 - **It does no chores unasked.** Selling grey items, repairing, and taking or handing in your guide's quests stay off until you switch them on.
-- **It sends nothing by itself.** From the internet it fetches only its own files from this repository. When your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. A question you type in the game goes to Anthropic the same way, through your own Claude.
+- **It sends nothing by itself.** From the internet it fetches only its own files from this repository. When your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. A question you type in the game goes to the AI that answers it the same way (Anthropic, OpenAI or Google), through your own account.
 - **It never needs control of your screen,** and it never changes a permission for you.
 
 Legwork reads the files the game writes and saves your plans in an addon file, the way other companion apps do. Blizzard hasn't reviewed it, so use it at your own risk.

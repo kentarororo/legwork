@@ -395,7 +395,7 @@ do
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
-  check("three tabs: Home, Guides, More", table.concat(ns.Window.Tabs(), ",") == "home,plans,more")
+  check("four tabs: Ask, Home, Guides, More", table.concat(ns.Window.Tabs(), ",") == "ask,home,plans,more")
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Guide("Onyxia attunement")
@@ -537,7 +537,7 @@ do
     check("no restart line before the connector installed anything", ns.NewAddons() == nil)
     local inboxWas = Legwork_Inbox.legwork
     Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps Navigation" } } }
-    check("installed but not loaded: Legwork says restart once", ns.NewAddons() == "Dungeon Maps Navigation")
+    check("installed but not loaded: Legwork says restart once", ns.NewAddons() == "Dungeon Maps Navigation is")
     local n0 = #PRINTED
     dn._scripts.OnClick(dn)
     check("and so does a click on the tile", PRINTED[#PRINTED]:find("Quit and start the game once", 1, true) ~= nil and #PRINTED == n0 + 1, PRINTED[#PRINTED])
@@ -558,7 +558,7 @@ do
     for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "LFGForever" then lfg = t end end
     check("LFG Forever has a tile that credits its author", lfg ~= nil and lfg.tipLines[2][1]:find("Artefius", 1, true) ~= nil and lfg.tipLines[2][1]:find("Comes with Legwork", 1, true) ~= nil)
     Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps Navigation" }, { folder = "LFGForever", name = "LFG Forever" } } }
-    check("two new addons are named in one restart line", ns.NewAddons() == "Dungeon Maps Navigation, LFG Forever", tostring(ns.NewAddons()))
+    check("two new addons are named in one restart line", ns.NewAddons() == "Dungeon Maps Navigation and LFG Forever are", tostring(ns.NewAddons()))
     Legwork_Inbox.legwork = inboxWas
     local oldLoaded2, oldMeta2, lfgOpened = C_AddOns.IsAddOnLoaded, C_AddOns.GetAddOnMetadata, nil
     C_AddOns.IsAddOnLoaded = function(n) if n == "LFGForever" then return true end return oldLoaded2(n) end
@@ -681,7 +681,8 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("no typed-question code left", ns.Window.AskText == nil and ns.Window.Chat == nil and ns.Window.SendLater == nil and ns.AppOpen == nil)
   ns.Window.Show("ask")
-  check("an old Ask tab opens Home", ns.Window.Tab() == "home", ns.Window.Tab())
+  check("the Ask tab is the chat", ns.Chat.IsShown() and not ns.Window.IsShown())
+  ns.Window.Show("home")
   local before = RELOADS
   check("blank guide ignored", ns.Window.Guide("   ") == false and RELOADS == before)
   check("guide me sent with one reload", ns.Window.Guide("Scholomance key") and RELOADS == before + 1)
@@ -798,7 +799,7 @@ do
   local n9 = boot(char({ now = 9400 }), { plans = {} }, { ui = { reopen = "ask" } })
   local ok = pcall(n9.fire, "PLAYER_LOGIN")
   check("bad reopen value doesn't break login", ok and LegworkDB.ui.reopen == nil)
-  check("and opens Home", n9.Window.Tab() == "home", n9.Window.Tab())
+  check("and opens the Ask tab", n9.Chat.IsShown() and not n9.Window.IsShown())
 end
 
 -- 32. A newer connector downloaded itself: the login note says it switches on with the app, not "go download".
@@ -2847,7 +2848,7 @@ end
 do
   local on, shots, reloads, plays = {}, 0, 0, 0
   local function start(saved, over, disk)
-    on, shots, reloads = { here = true, beat1 = true }, 0, 0
+    on, shots, reloads = { here = true, open = true }, 0, 0
     local st = char({ now = 30000, gt = 100, addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" }, disk = {},
       gear = { [1] = 9002 }, bags = { { 6948, 1 }, { 9001, 3 } }, log = { { id = 786, title = "Kolkar", level = 12, complete = false } }, objectives = { [786] = { { text = "Kolkar slain: 3/8", numFulfilled = 3, numRequired = 8, finished = false } } },
       items = { [18816] = { name = "Perdition's Blade" } } })
@@ -2856,7 +2857,7 @@ do
     local ns = boot(st, { written = 29000, plans = {}, legwork = { app = "Claude" } }, saved or { lastSync = 29000, choose = { shown = 1 } })
     ReloadUI = function() reloads = reloads + 1 end
     Screenshot = function() shots = shots + 1; for _, f in ipairs(FRAMES) do if (rawget(f, "_events") or {}).SCREENSHOT_SUCCEEDED and f._scripts.OnEvent then f._scripts.OnEvent(f, "SCREENSHOT_SUCCEEDED") end end end
-    PlaySoundFile = function(p) plays = plays + 1; local n = p:match("sig\\(.-)%.wav$"); return on[n] and true or false, on[n] and 7 or nil end
+    PlaySoundFile = function(p) plays = plays + 1; local n = p:match("sig\\(.-)%.wav$"); if on.open and n:find("^up") then on[n] = true end; return on[n] and true or false, on[n] and 7 or nil end
     StopSound = function() end
     CVARS.screenshotFormat = "jpeg"; CVARS.Sound_EnableAllSound = "1"
     ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
@@ -2901,6 +2902,7 @@ do
   MOCK.gt = 109; ns.Chat.Look(); check("chat: not heard, brighter", bright == true and ns.Chat.Pending().try == 2)
   MOCK.gt = 109 + 19; ns.Chat.Look()
   local line, button = ns.Chat.Status()
+  ns.Chat.Show(); check("chat: a question that got nowhere doesn't block the next one", ns.Chat.Frame().send._enabled ~= false)
   check("chat: then it offers the loading screen", button == "Send with a loading screen" and reloads == 0, tostring(line))
   ns.Chat.Press()
   check("chat: the question is in the save file", reloads == 1 and LegworkDB.ask and LegworkDB.ask.text:find("\nq=next\n", 1, true) ~= nil)
@@ -2940,6 +2942,56 @@ do
   -- What the buttons ask.
   ns.Chat.SawItem("|cffa335ee|Hitem:18816::|h[Perdition's Blade]|h|r")
   check("chat: the item you pointed at", ns.Chat.Chips()[2][2] == "Is Perdition's Blade better than what I have on?", ns.Chat.Chips()[2][2])
+
+  -- 0.32.1: one window with tabs. Ask is the chat; each tab takes the other's place.
+  local function tab(f, name) for _, b in ipairs(FRAMES) do if rawget(b, "_parent") == f and b.id == name and b.line then return b end end end
+  local function press(b) b._scripts.OnClick(b) end
+  answer = nil
+  ns = start(nil, nil, function() return { written = 30030, plans = {}, chat = { [KEY] = { { id = answer, a = "Go.", by = "ChatGPT", with = "chatgpt" } } } } end)
+  ns.Chat.Show(); press(tab(ns.Chat.Frame(), "plans"))
+  check("tabs: from Ask to Guides", ns.Window.IsShown() and ns.Window.Tab() == "plans" and not ns.Chat.IsShown())
+  press(tab(LegworkWindow, "ask"))
+  check("tabs: and back to Ask", ns.Chat.IsShown() and not ns.Window.IsShown())
+  check("tabs: the chat has all four", tab(LegworkChat, "ask"):IsShown() and tab(LegworkChat, "home") and tab(LegworkChat, "plans") and tab(LegworkChat, "more") ~= nil)
+  LegworkDB.settings = LegworkDB.settings or {}
+  local was = ns.Settings.On; ns.Settings.On = function(k) if k == "talk" then return false end return was(k) end
+  ns.Window.Show("ask")
+  check("tabs: no Ask tab when asking in the game is off", ns.Window.IsShown() and ns.Window.Tab() == "home" and not tab(LegworkWindow, "ask"):IsShown() and tab(LegworkWindow, "home"):IsShown())
+  ns.Settings.On = was
+  -- Who answers: Auto until you pick one; the pick goes with the next question only.
+  ns.Chat.Show()
+  local said; ns.Send.Picture = function(t) said = t; return true end
+  check("who answers: Auto at first", ns.Chat.With() == "auto" and ns.Chat.Frame().pick.label == "AI: Auto", ns.Chat.Frame().pick.label)
+  ns.Chat.NextPick(); ns.Chat.NextPick()
+  check("who answers: a click for the next one", ns.Chat.With() == "chatgpt" and ns.Chat.Frame().pick.label == "AI: ChatGPT", ns.Chat.With())
+  ns.Chat.Ask("hello"); answer = ns.Chat.Pending().id
+  check("who answers: said with the question", said:find("\na=chatgpt\n", 1, true) ~= nil, said)
+  on["001"] = true; ns.Chat.Look()
+  check("who answers: by name while it works", ns.Chat.Status():find("ChatGPT is working on it", 1, true) ~= nil, ns.Chat.Status())
+  on["002"] = true; ns.Chat.Look(); ns.Chat.Ask("again")
+  check("who answers: not said again, and it stays", ns.Chat.With() == "chatgpt" and not said:find("\na=", 1, true) and ns.Chat.List()[1].a == "Go.", said)
+  -- Is the AI app open? One file a minute, by the clock; the game keeps saying yes to one it has played.
+  ns = start(nil, nil, nil); on.open = nil; ns.Chat.Show()
+  local min = function() return ("up%03d"):format(math.floor(MOCK.now / 60) % 240) end
+  on[min()] = true; ns.Chat.Beat()
+  check("app: open", ns.Chat.Status():find("Ready", 1, true) ~= nil, ns.Chat.Status())
+  MOCK.now = MOCK.now + 60; ns.Chat.Beat()
+  check("app: still open while the next minute's file is on its way", ns.Chat.Status():find("Ready", 1, true) ~= nil, ns.Chat.Status())
+  MOCK.now = MOCK.now + 120; for _ = 1, 3 do ns.Chat.Beat() end
+  check("app: closed, though the old files still play", ns.Chat.Status():find("Open the Claude app", 1, true) ~= nil, ns.Chat.Status())
+  on[min()] = true; ns.Chat.Beat()
+  check("app: and open again", ns.Chat.Status():find("Ready", 1, true) ~= nil, ns.Chat.Status())
+  -- Only gear is offered for "Is it better?".
+  local info = GetItemInfoInstant
+  GetItemInfoInstant = function(id) return id, "", "", id == 4604 and "INVTYPE_NON_EQUIP_IGNORE" or "INVTYPE_WEAPON" end
+  ns.Chat.SawItem("|cffffffff|Hitem:4604::|h[Forest Mushroom Cap]|h|r")
+  check("chat: food is nothing to compare", ns.Chat.LastItem() == nil)
+  ns.Chat.SawItem("|cffffffff|Hitem:18816::|h[Perdition's Blade]|h|r")
+  check("chat: a weapon is", ns.Chat.LastItem() ~= nil)
+  GetItemInfoInstant = info
+  -- "Saved" is the last save the game made, whoever asked for the reload.
+  ns = start({ lastSync = 100, choose = { shown = 1 }, chars = { [KEY] = { time = 29940 } } })
+  check("window: saved a minute ago, not weeks", ns.Window.SavedAt() == 29940, tostring(ns.Window.SavedAt()))
   PlaySoundFile, StopSound, Screenshot = nil, nil, nil
 end
 

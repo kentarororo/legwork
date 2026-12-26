@@ -110,6 +110,12 @@ function ns.MissingLine()
   local m = ns.MissingRequired()
   if #m == 0 then return (not ns.OwnGuide()) and ns.Polestar and ns.Polestar.Problem() or nil end
   local names = #m > 1 and (table.concat(m, ", ", 1, #m - 1) .. " and " .. m[#m]) or m[1]
+  local here = {}
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  for _, a in pairs(lw and type(lw.installed) == "table" and lw.installed or {}) do if type(a) == "table" and a.name then here[a.name] = true end end
+  local all = true
+  for _, n in ipairs(m) do if not here[n] then all = false end end
+  if all then return ("%s %s installed. Quit and start the game once so Legwork can use %s."):format(names, #m > 1 and "are" or "is", #m > 1 and "them" or "it") end
   return ("Legwork needs %s. Open %s once and Legwork puts %s in for you; then restart the game. (CurseForge has %s too.)"):format(names, ns.AppName and ns.AppName() or "your AI app", #m > 1 and "them" or "it", #m > 1 and "them" or "it")
 end
 -- Optional helpers Legwork builds on when you have them (it reads their data; it never needs them running).
@@ -241,7 +247,8 @@ function ns.NewAddons()
   for _, a in pairs(lw.installed) do
     if type(a) == "table" and a.folder and Set.Uses(a.folder) and C.AddonState(a.folder) == "missing" then names[#names + 1] = a.name or a.folder end
   end
-  return #names > 0 and table.concat(names, ", ") or nil
+  if #names == 0 then return nil end
+  return #names > 1 and (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names] .. " are") or names[1] .. " is", #names > 1 and "they load" or "it loads"
 end
 
 function ns.VersionNotes()
@@ -298,7 +305,7 @@ function ns.AutoLog()
   end
   if want and ok and not on then
     pcall(LoggingCombat, true); weLogged = true
-    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in Settings (under More): orc icon, then My guides.")
+    print(L .. "combat logging on for this instance, for rotation reviews. Turn it off in Settings: orc icon, then More.")
   elseif not want and weLogged then
     pcall(LoggingCombat, false); weLogged = false
   end
@@ -314,7 +321,7 @@ function ns.NewPlan(now)
   local waits = newest and P.IsNew(newest) and not P.Arrived(newest)
   local plan, done, total = P.Evaluate()
   if waits then
-    UI.Toast(("%s is saved. Click the orc icon, then My guides, to play it."):format(newest.goal or "A new plan"))
+    UI.Toast(("%s is saved. Click the orc icon, then Guides, to play it."):format(newest.goal or "A new plan"))
     P.MarkSeen(newest)
     return true
   elseif plan and P.IsNew(plan) then
@@ -352,6 +359,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     if type(LegworkDB) ~= "table" then LegworkDB = {} end -- missing or broken save: a fresh start
     LegworkDB.replan = nil -- the in-game Replan button is gone; plans change by asking the AI
     LegworkDB.ui = LegworkDB.ui or {}
+    if ns.Window then local me = LegworkDB.chars and LegworkDB.chars[C.CharKey()]; ns.Window.Written(me and tonumber(me.time)) end
     P.Prune()
     if ns.Setup then ns.Setup.Login() end
     if ns.Kit then pcall(ns.Kit.Login) end -- an addon you asked for: here, or still on its way
@@ -359,8 +367,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     if ns.Sets then ns.Sets.Remember() end
     if ns.Arrow then ns.Arrow.Build() end
     if ns.Card then ns.Card.Build() end
-    local new = ns.NewAddons()
-    if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
+    local new, load = ns.NewAddons()
+    if new then print(("|cffffd14dLegwork:|r %s installed for you. Quit and start the game once so %s."):format(new, load)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
       print("|cffffd14dLegwork:|r click the orc icon by the minimap to pick what's on. After that it opens a small chat: ask anything about your character.")

@@ -8,8 +8,9 @@ import zlib from 'zlib';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { adler32, readPicture, readPng, COLS } from '../src/picture.mjs';
-import { clearSignals, createTalk, ensureSignals, freshen, parseMessage, plain, promptFor, ring, SIGNALS, sigDir } from '../src/talk.mjs';
+import { clearSignals, createTalk, ensureSignals, freshen, parseMessage, plain, promptFor, ring, SIGNALS, sigDir, up, upNow, UPS } from '../src/talk.mjs';
 import { ask, findClaude, insideDesktop } from '../src/claude.mjs';
+import { ANSWERERS, answererOf, codexArgs } from '../src/answerers.mjs';
 import { normalize, paths } from '../src/character.mjs';
 import { ensureSlots, SLOTS } from '../src/live.mjs';
 import { readInbox, writeInbox } from '../src/inbox.mjs';
@@ -40,12 +41,12 @@ function cells(text) {
   return execFileSync(lua, [path.join(here, '..', '..', 'harness', 'strip.lua'), f], { encoding: 'utf8' }).trim().split('\n').map(r => [...r].map(Number));
 }
 // A game picture with those cells in its top left corner. look(rgb) is what the screen does to a colour.
-function picture(rows, { width = 1920, height = 1080, cell = 4, lit = 90, look = c => c } = {}) {
+function picture(rows, { width = 1920, height = 1080, cell = 4, lit = 90, notch = 0, look = c => c } = {}) {
   const px = Buffer.alloc(width * height * 3);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const r = Math.floor(y / cell), c = Math.floor(x / cell);
+    const r = Math.floor((y - notch) / cell), c = Math.floor(x / cell);
     let v = [(x * 7 + y) % 256, (y * 3) % 256, 80];
-    if (r < rows.length && c < COLS) { const k = rows[r][c] ?? 0; v = [k & 4 ? lit : 0, k & 2 ? lit : 0, k & 1 ? lit : 0]; }
+    if (r >= 0 && r < rows.length && c < COLS) { const k = rows[r][c] ?? 0; v = [k & 4 ? lit : 0, k & 2 ? lit : 0, k & 1 ? lit : 0]; }
     v = look(v); const o = (y * width + x) * 3;
     px[o] = v[0]; px[o + 1] = v[1]; px[o + 2] = v[2];
   }
@@ -85,6 +86,7 @@ test('picture: what the addon draws is what the connector reads', () => {
   // Another cell size, a dim screen, washed-out colours, a colour filter and grain.
   assert.equal(readPicture(tga(picture(rows, { cell: 3 }))).text, text);
   assert.equal(readPicture(tga(picture(rows, { width: 3840, height: 2160, cell: 8 }))).text, text);
+  assert.equal(readPicture(tga(picture(rows, { width: 3472, height: 2266, notch: 80 }), { top: true, bpp: 32, rle: true })).text, text, 'under the notch of a MacBook');
   let i = 0; const grain = () => (i = (i * 1103515245 + 12345) & 0x7fffffff) % 9 - 4, fit = v => Math.max(0, Math.min(255, Math.round(v)));
   assert.equal(readPicture(tga(picture(rows, { lit: 60, look: ([r, g, b]) => [fit(20 + r * .7 + g * .2 + grain()), fit(25 + g * .8 + grain()), fit(30 + b * .6 + g * .15 + grain())] }))).text, text);
 });
@@ -144,18 +146,20 @@ test('Claude Code: found in the desktop app too, the newest one', () => {
 });
 
 // A stand-in for Claude Code: a small Node program that does what the test says.
-function fakeClaude(dir, body) {
-  const js = path.join(dir, 'fake.cjs'), bin = path.join(dir, process.platform === 'win32' ? 'claude.cmd' : 'claude');
-  fs.writeFileSync(js, `const a = process.argv.slice(2), fs = require('fs');\nif (a[0] === 'auth') { ${body.auth || "console.log(JSON.stringify({ loggedIn: true }))"}; process.exit(0); }\nlet q = ''; process.stdin.on('data', d => q += d).on('end', () => { fs.appendFileSync(${JSON.stringify(path.join(dir, 'seen.jsonl'))}, JSON.stringify({ a, q, key: process.env.ANTHROPIC_API_KEY || null }) + '\\n'); ${body.run} });`);
+function fakeClaude(dir, body) { return fakeAI(dir, 'claude', { ...body, status: `if (a[0] === 'auth') { ${body.auth || "console.log(JSON.stringify({ loggedIn: true }))"}; process.exit(0); }` }); }
+// Any of the three. status: what it does before it reads the question.
+function fakeAI(dir, name, body) {
+  const js = path.join(dir, `${name}.cjs`), bin = path.join(dir, process.platform === 'win32' ? `${name}.cmd` : name);
+  fs.writeFileSync(js, `const a = process.argv.slice(2), fs = require('fs');\n${body.status}\nlet q = ''; process.stdin.on('data', d => q += d).on('end', () => { fs.appendFileSync(${JSON.stringify(path.join(dir, 'seen.jsonl'))}, JSON.stringify({ a, q, name: ${JSON.stringify(name)}, key: process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY || null, run: process.env.LEGWORK_RUN || null }) + '\\n'); ${body.run} });`);
   fs.writeFileSync(bin, process.platform === 'win32' ? `@"${process.execPath}" "${js}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`, { mode: 0o755 });
   return bin;
 }
-function game(body, over = {}) {
+function game(body, over = {}, env = {}) {
   const root = tmp(), g = path.join(root, '_forever_'), p = paths(g), home = path.join(root, 'home');
   fs.mkdirSync(p.addons, { recursive: true }); fs.mkdirSync(path.join(g, 'Screenshots')); fs.mkdirSync(home);
   ensureSlots(p.addons); assert.equal(ensureSignals(p), true); assert.equal(ensureSignals(p), false);
   const bin = fakeClaude(root, body), logs = [];
-  const deps = { p, env: { ...process.env, LEGWORK_HOME: home, ANTHROPIC_API_KEY: 'never-this-one' }, findClaude: () => bin, callTool: async () => 'SHEET', readInbox: () => readInbox(p).inbox, writeInbox: i => writeInbox(p, i),
+  const deps = { p, env: { ...process.env, LEGWORK_HOME: home, ANTHROPIC_API_KEY: 'never-this-one', OPENAI_API_KEY: 'never-this-one', GEMINI_API_KEY: 'never-this-one', LEGWORK_CLAUDE_PATH: bin, LEGWORK_CODEX_PATH: path.join(root, 'no'), LEGWORK_AGY_PATH: path.join(root, 'no'), ...env }, callTool: async () => 'SHEET', readInbox: () => readInbox(p).inbox, writeInbox: i => writeInbox(p, i),
     mcp: async () => ({ newRun: () => ({ url: 'http://127.0.0.1:1/mcp', token: 't', calls: () => 2, end() {} }) }), log: o => logs.push(o), ...over };
   return { root, g, p, home, deps, logs, talk: createTalk(deps), seen: () => fs.readFileSync(path.join(root, 'seen.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)) };
 }
@@ -190,7 +194,7 @@ test('a question from a picture is answered and rung in; the player\'s own pictu
 });
 test('no Claude Code, not signed in, at the limit: said in the game, in plain words', { timeout: 60000 }, async () => {
   const one = async (t, q) => { t.talk.take(MESSAGE({ q }), 'picture'); await t.talk.idle(); return readInbox(t.p).inbox.chat['Hunter-Realm'][0]; };
-  let t = game({ run: '' }, { findClaude: () => null });
+  let t = game({ run: '' }, {}, { LEGWORK_CLAUDE_PATH: '/no/claude' });
   let a = await one(t, 'x'); assert.equal(a.err, true); assert.match(a.a, /click Code once/);
   const flag = path.join(tmp(), 'login');
   t = game({ auth: `if (a[1] === 'login') fs.writeFileSync(${JSON.stringify(flag)}, 'x'); else console.log(JSON.stringify({ loggedIn: false }))`, run: '' });
@@ -219,4 +223,76 @@ test('one of several connectors listens', () => {
 test('an older Claude Code is asked again without the options it does not know', { timeout: 60000 }, async () => {
   const dir = tmp(), bin = fakeClaude(dir, { run: "if (a.includes('--effort')) { process.stderr.write(\"error: unknown option '--effort'\"); process.exitCode = 1; } else console.log(JSON.stringify({ result: 'fine' }))" });
   assert.equal((await ask(bin, { system: 's', prompt: 'p', mcp: { url: 'u', token: 't' }, dir })).text, 'fine');
+});
+
+// ---------- ChatGPT and Gemini ----------
+const said = (t, i = 0) => readInbox(t.p).inbox.chat['Hunter-Realm'].at(-1 - i);
+const put = async (t, over) => { t.talk.take(MESSAGE(over), 'picture'); await t.talk.idle(); return said(t); };
+const CODEX_IN = "if (a[0] === 'login') { console.error('Logged in using ChatGPT'); process.exit(0); }";
+const CODEX_SAYS = "fs.writeFileSync(a[a.indexOf('--output-last-message') + 1], 'From ChatGPT.'); console.log(JSON.stringify({ type: 'turn.completed' }));";
+const AGY_IN = "if (a[0] === 'login') process.exit(0);";
+const AGY_SAYS = "fs.appendFileSync(DIR + '/mcp.jsonl', fs.readFileSync('.agents/mcp_config.json', 'utf8').replace(/\\n/g, '') + '\\n'); fs.appendFileSync(DIR + '/settings.jsonl', fs.readFileSync(a[a.indexOf('--settings') + 1], 'utf8') + '\\n'); console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'From Gemini.' } }));";
+const agySays = dir => AGY_SAYS.replaceAll('DIR', JSON.stringify(dir.replace(/\\/g, '/')));
+
+test('ChatGPT answers through Codex: signed in with the player\'s own account, tools only, nothing typed on the command line', { timeout: 60000 }, async () => {
+  const dir = tmp(), codex = fakeAI(dir, 'codex', { status: CODEX_IN, run: CODEX_SAYS });
+  const t = game({ run: '' }, { appName: () => 'ChatGPT' }, { LEGWORK_CODEX_PATH: codex });
+  const a = await put(t); assert.equal(a.a, 'From ChatGPT.'); assert.equal(a.by, 'ChatGPT'); assert.equal(a.with, 'auto'); assert.equal(a.err, undefined);
+  const run = JSON.parse(fs.readFileSync(path.join(dir, 'seen.jsonl'), 'utf8').trim());
+  assert.match(run.q, /The player asks: Is Perdition's Blade/); assert.equal(run.key, null); assert.equal(run.run, 't', 'the token goes in the environment');
+  assert.ok(!run.a.some(x => /Perdition|never-this/.test(x)));
+  for (const f of ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'computer_use', 'view_image', 'hooks']) assert.ok(run.a.some((x, i) => x === f && run.a[i - 1] === '--disable'), f);
+  assert.equal(run.a[run.a.indexOf('--sandbox') + 1], 'read-only'); assert.ok(run.a.includes('--ignore-user-config'));
+  assert.ok(run.a.includes("mcp_servers.legwork.url='http://127.0.0.1:1/mcp'"), run.a.join(' '));
+  assert.deepEqual(fs.readdirSync(path.join(t.home, 'talk')), []);
+});
+test('Codex: a key that costs money is not used, and what can\'t be switched off stops it', { timeout: 60000 }, async () => {
+  const mk = (status, run) => { const dir = tmp(); return game({ run: '' }, { appName: () => 'Codex' }, { LEGWORK_CODEX_PATH: fakeAI(dir, 'codex', { status, run }), LEGWORK_CLAUDE_PATH: '/no/claude' }); };
+  let a = await put(mk("if (a[0] === 'login') { console.error('Logged in using an API key - sk-x'); process.exit(0); }", CODEX_SAYS));
+  assert.equal(a.err, true); assert.match(a.a, /API key, which costs money/);
+  a = await put(mk("if (a[0] === 'login') { console.error('Not logged in'); process.exit(1); }", CODEX_SAYS)); assert.match(a.a, /ChatGPT's page is open in your web browser/);
+  a = await put(mk(CODEX_IN, `if (a.includes('goals')) { process.stderr.write('Error: Unknown feature flag: goals'); process.exitCode = 1; } else { ${CODEX_SAYS} }`)); assert.equal(a.a, 'From ChatGPT.', 'one it only spares itself');
+  a = await put(mk(CODEX_IN, `if (a.includes('shell_tool')) { process.stderr.write('Error: Unknown feature flag: shell_tool'); process.exitCode = 1; } else { ${CODEX_SAYS} }`)); assert.equal(a.err, true); assert.match(a.a, /newer than Legwork knows/);
+  a = await put(mk(CODEX_IN, "console.log(JSON.stringify({ type: 'turn.failed', error: { message: \"You've hit your usage limit. Try again in 2 hours.\" } })); process.exitCode = 1")); assert.match(a.a, /ChatGPT plan's limit is reached.*2 hours/);
+  assert.ok(codexArgs({ sys: "C:\\Users\\O'Neil\\s.txt", out: 'o', dir: 'd', url: 'u' }).includes("model_instructions_file=C:/Users/O'Neil/s.txt"));
+});
+test('Gemini answers through Antigravity: its own folder, no files or commands, whatever the player allows elsewhere', { timeout: 60000 }, async () => {
+  const dir = tmp(), agy = fakeAI(dir, 'agy', { status: AGY_IN, run: agySays(dir) });
+  const t = game({ run: '' }, { appName: () => 'Antigravity' }, { LEGWORK_AGY_PATH: agy });
+  const a = await put(t); assert.equal(a.a, 'From Gemini.'); assert.equal(a.by, 'Gemini');
+  const run = JSON.parse(fs.readFileSync(path.join(dir, 'seen.jsonl'), 'utf8').trim()), m = JSON.parse(run.q);
+  assert.equal(m.event, 'user'); assert.match(m.message.content, /^You are Legwork[^]*The player asks: Is Perdition's Blade/); assert.equal(run.key, null);
+  assert.ok(!run.a.some(x => /Perdition/.test(x)));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'mcp.jsonl'), 'utf8')).mcpServers['legwork-game'].headers.Authorization, 'Bearer t');
+  const set = JSON.parse(fs.readFileSync(path.join(dir, 'settings.jsonl'), 'utf8'));
+  assert.deepEqual(set.permissions.deny, ['command(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)']); assert.equal(set.permissions.allow.includes('mcp(legwork-game/*)'), true);
+  assert.deepEqual(fs.readdirSync(path.join(t.home, 'talk')), []);
+});
+test('who answers: the app that is open, then whoever is ready, and always the one you picked', { timeout: 60000 }, async () => {
+  assert.deepEqual(['Claude', 'Claude Code', 'ChatGPT', 'Codex', 'Antigravity', 'Gemini CLI', 'Cursor', ''].map(answererOf), ['claude', 'claude', 'chatgpt', 'chatgpt', 'gemini', 'gemini', null, null]);
+  const dir = tmp(), codex = fakeAI(dir, 'codex', { status: CODEX_IN, run: CODEX_SAYS }), agy = fakeAI(dir, 'agy', { status: AGY_IN, run: agySays(dir) });
+  const claude = "console.log(JSON.stringify({ result: 'From Claude.' }))";
+  const t = game({ run: claude }, { appName: () => 'Claude' }, { LEGWORK_CODEX_PATH: codex, LEGWORK_AGY_PATH: agy });
+  assert.equal((await put(t)).a, 'From Claude.');
+  let a = await put(t, { id: `${NOW}-2`, a: 'gemini' }); assert.equal(a.a, 'From Gemini.'); assert.equal(a.with, 'gemini');
+  assert.equal((await put(t, { id: `${NOW}-3` })).a, 'From Gemini.', 'the pick stays');
+  t.talk.setPick('chatgpt'); a = await put(t, { id: `${NOW}-4` }); assert.equal(a.a, 'From ChatGPT.'); assert.equal(a.with, 'chatgpt', 'picked from the AI app: the game hears it');
+  a = await put(t, { id: `${NOW}-5`, a: 'auto' }); assert.equal(a.a, 'From Claude.');
+  a = await put(t, { id: `${NOW}-6`, a: 'nobody' }); assert.equal(a.a, 'From Claude.');
+  const st = await t.talk.status(); assert.deepEqual([st.answers, st.state, st.with, st.each], ['claude', 'ready', 'auto', { claude: 'ready', chatgpt: 'ready', gemini: 'ready' }]);
+  // Cursor is open and there is no Claude: whoever is there. The one picked is missing: said, not swapped.
+  const c = game({ run: '' }, { appName: () => 'Cursor' }, { LEGWORK_CLAUDE_PATH: '/no/claude', LEGWORK_CODEX_PATH: codex });
+  assert.equal((await put(c)).a, 'From ChatGPT.');
+  a = await put(c, { id: `${NOW}-2`, a: 'gemini' }); assert.equal(a.err, true); assert.match(a.a, /One thing is missing: Antigravity CLI/); assert.equal(a.by, 'Gemini');
+  for (const x of Object.values(ANSWERERS)) assert.ok(x.install.windows.startsWith('irm https://') && x.install.mac.startsWith('curl -fsSL https://'));
+});
+
+test('the game can tell that the AI app is open: one file a minute, and old signals go off', () => {
+  const t = game({ run: '' }), p = t.p, on = n => fs.statSync(path.join(sigDir(p), `${n}.wav`)).size > 44;
+  fs.copyFileSync(path.join(sigDir(p), 'here.wav'), path.join(sigDir(p), `${up((upNow() + 7) % UPS)}.wav`)); // left behind by a connector that was cut off
+  ring(p, 9); ring(p, 10); const old = new Date(Date.now() - 700000); fs.utimesSync(path.join(sigDir(p), '009.wav'), old, old);
+  t.talk.start(); t.talk.stop();
+  const lit = Array.from({ length: UPS }, (_, i) => i).filter(i => on(up(i)));
+  assert.equal(lit.length, 1); assert.ok([0, 1].includes((upNow() - lit[0] + UPS) % UPS));
+  assert.equal(on('009'), false, 'ten minutes old'); assert.equal(on('010'), true);
 });

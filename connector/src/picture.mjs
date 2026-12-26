@@ -67,23 +67,28 @@ export function readPng(buf) {
 export function readMessage(img) {
   if (!img || img.width < COLS * 2 || img.height < 8) return null;
   const sum = (x, y) => { const [r, g, b] = img.at(x, y); return r + g + b; };
-  // The ruler: every change from lit to dark and back, along the first line of pixels that has them all.
-  let cell = 0, left = 0;
-  for (const y of [1, 0, 2, 3]) {
+  // The ruler: every change from lit to dark and back, along a line of pixels that has them all. It is at the top,
+  // or a little lower: on a MacBook the game's own windows start under the camera notch.
+  const ruler = y => {
     let lo = Infinity, hi = -1;
     for (let x = 0; x < 48; x++) { const v = sum(x, y); lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    if (hi - lo < 30) continue;
+    if (hi - lo < 30) return null;
     const mid = (hi + lo) / 2, turns = [];
     let was = sum(0, y) > mid;
-    if (!was) continue; // it starts lit
+    if (!was) return null; // it starts lit
     for (let x = 1; x < img.width && turns.length < COLS - 1; x++) { const on = sum(x, y) > mid; if (on !== was) { turns.push(x); was = on; } }
-    if (turns.length < COLS - 1) continue;
+    if (turns.length < COLS - 1) return null;
     const w = (turns[COLS - 2] - turns[0]) / (COLS - 2);
-    if (w < 1.9 || w > 40 || !turns.every((t, i) => Math.abs(t - (turns[0] + i * w)) <= 1.01)) continue;
-    cell = w; left = turns[0] - w; break;
+    return w < 1.9 || w > 40 || !turns.every((t, i) => Math.abs(t - (turns[0] + i * w)) <= 1.01) ? null : { cell: w, left: turns[0] - w };
+  };
+  let cell = 0, left = 0, top = 0;
+  for (let y = 0; y < Math.min(img.height / 6, 400) && !cell; y++) {
+    const r = ruler(y); if (!r) continue;
+    let end = y; while (end + 1 < img.height && end - y < r.cell && ruler(end + 1)) end++;
+    ({ cell, left } = r); top = y ? (y + end + 1 - cell) / 2 : 0;
   }
   if (!cell) return null;
-  const at = (c, r) => { const x = Math.round(left + (c + 0.5) * cell - 0.5), y = Math.round((r + 0.5) * cell - 0.5); return y < img.height && x < img.width && x >= 0 ? img.at(x, y) : null; };
+  const at = (c, r) => { const x = Math.round(left + (c + 0.5) * cell - 0.5), y = Math.round(top + (r + 0.5) * cell - 0.5); return y < img.height && x < img.width && x >= 0 ? img.at(x, y) : null; };
   const colours = []; for (let i = 0; i < 8; i++) { const c = at(i, 1); if (!c) return null; colours.push(c); }
   const near = c => { let best = 0, d = Infinity; for (let i = 0; i < 8; i++) { const p = colours[i], q = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2; if (q < d) { d = q; best = i; } } return best; };
   let n = 8, bits = 0, have = 0;

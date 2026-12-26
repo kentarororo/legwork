@@ -50,12 +50,13 @@ local function target()
 end
 
 -- The message: lines of key=value. The last ones are dropped when it gets too long for one picture.
--- ask = { id, q, s, reset, item = { id, name } }
+-- ask = { id, q, s, reset, with, item = { id, name } }
 function Q.Message(ask, drop)
   local out = {}
   local function add(k, v) if v and v ~= "" then out[#out + 1] = k .. "=" .. v end end
   add("v", "1"); add("id", ask.id); add("c", C.CharKey()); add("t", tostring(time())); add("s", n(ask.s))
   if ask.reset then add("r", "1") end
+  add("a", ask.with) -- who should answer, when the player just picked one
   add("q", ask.q)
   add("l", ("%s,%s,%s,%s,%s"):format(n(safe(UnitLevel, "player")), n(safe(UnitXP, "player")), n(safe(UnitXPMax, "player")), n(safe(GetXPExhaustion)), n(safe(GetMoney))))
   local map, x, y = C.Position()

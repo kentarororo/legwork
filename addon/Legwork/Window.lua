@@ -1,9 +1,10 @@
--- Legwork: the Legwork window. Opens from the orc icon's list (Choose.lua, "My guides"), the Escape menu, /lw or a key.
--- Tabs: Home (the dashboard: you, your guide, quick actions, every addon as a button), Guides, Settings.
+-- Legwork: the Legwork window. Opens from the orc icon, the Escape menu, /lw or a key.
+-- Tabs: Ask (the chat, Chat.lua: smaller, to keep open while you play), Home (the dashboard: you, your guide, quick
+-- actions, every addon as a button), Guides, More. Ask is a frame of its own, with the same top and in the same place.
 -- Every guide plays in Polestar (Polestar.lua); this window is where you ask for one and pick one.
 -- A player can set any partner addon to Not used (right-click its tile, or Settings): with Polestar
 -- not used, guides show on Legwork's own step card (Card.lua) and the Guides tab lists the steps.
--- Legwork never answers questions in game: ask your AI app, then press Load my plan. Guide me needs no AI: the
+-- Guide me needs no AI: the
 -- connector finds the guide (OneForAll, then Questie) after your Sync, and it loads at the Sync after that.
 -- Every reload comes from your click or key (ReloadUI only works from one).
 local ADDON, ns = ...
@@ -12,9 +13,10 @@ local Win = {}
 ns.Window = Win
 
 local W, H, PAD, ROWS, ROW_H = 500, 446, 12, 12, 22
-local TABS = { { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "more", label = "More" } }
+local TABS = { { id = "ask", label = "Ask" }, { id = "home", label = "Home" }, { id = "plans", label = "Guides" }, { id = "more", label = "More" } }
 -- Behind More: each opens from its line there, and More stays lit.
 local UNDER_MORE = { sets = true, settings = true }
+local TAB_W = 94 -- the same in both sizes, so the tabs stay under your mouse
 local frame, rows, tabs, offset = nil, {}, {}, 0
 local K -- colours
 
@@ -27,6 +29,11 @@ end
 -- When this UI loaded. The inbox was read then, and everything asked before it has reached the disk.
 local loadedAt = time()
 function Win.LoadedAt() return loadedAt end
+
+-- When your character was last written to the disk: at the last reload or logout, whoever made it.
+local written
+function Win.Written(t) written = t end
+function Win.SavedAt() local a, b = LegworkDB.lastSync, written; return a and b and math.max(a, b) or a or b end
 
 -- An ask nobody answered in this long is dropped, so the Guides tab never waits forever.
 local STALE = 15 * 60
@@ -105,18 +112,64 @@ local function loadNow()
 end
 
 -- ---------- building blocks ----------
-local function tabButton(i, t)
-  local b = CreateFrame("Button", nil, frame)
-  local w = (W - 2 * PAD) / #TABS
-  b:SetSize(w, 22)
-  b:SetPoint("TOPLEFT", PAD + (i - 1) * w, -52)
-  b.text = UI.Font(b, "GameFontNormal", K.GREY, "CENTER"); b.text:SetAllPoints(); b.text:SetText(t.label)
-  b.line = b:CreateTexture(nil, "ARTWORK"); b.line:SetColorTexture(unpack(K.GOLD)); b.line:SetHeight(2)
+local function tabButton(f, t)
+  local b = CreateFrame("Button", nil, f)
+  b:SetSize(TAB_W, 22)
+  b.text = UI.Font(b, "GameFontNormal", UI.COLORS.GREY, "CENTER"); b.text:SetAllPoints(); b.text:SetText(t.label)
+  b.line = b:CreateTexture(nil, "ARTWORK"); b.line:SetColorTexture(unpack(UI.COLORS.GOLD)); b.line:SetHeight(2)
   b.line:SetPoint("BOTTOMLEFT", 8, 0); b.line:SetPoint("BOTTOMRIGHT", -8, 0)
   local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.04)
   b:SetScript("OnClick", function() Win.Show(t.id) end)
   b.id = t.id
   return b
+end
+
+-- The top that the window and the chat share: logo, name, version, the line under it, the tabs. Both open in the
+-- same place, and dragging one moves both. Returns the tab buttons.
+function Win.Top(f, close)
+  f:SetClampedToScreen(true)
+  f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local x, y = self:GetLeft(), self:GetTop()
+    if x and y then LegworkDB.ui = LegworkDB.ui or {}; LegworkDB.ui.at = { x, y } end
+  end)
+  UI.Skin(f)
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", PAD + 2, -10)
+  icon:SetTexture(Win.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  f.title = UI.Font(f, "GameFontNormalLarge", UI.COLORS.GOLD)
+  f.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); f.title:SetText("Legwork")
+  f.ver = UI.Font(f, "GameFontDisableSmall", UI.COLORS.GREY)
+  f.ver:SetPoint("LEFT", f.title, "RIGHT", 6, -1)
+  f.close = UI.Button(f, "Close", close)
+  f.close:SetPoint("TOPRIGHT", -PAD, -11)
+  f.who = UI.Font(f, "GameFontHighlightSmall", UI.COLORS.GREY)
+  f.who:SetPoint("TOPLEFT", PAD + 2, -36); f.who:SetPoint("RIGHT", f, "RIGHT", -PAD, 0); f.who:SetWordWrap(false)
+  local rule = f:CreateTexture(nil, "ARTWORK"); rule:SetColorTexture(unpack(UI.COLORS.EDGE)); rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", PAD, -75); rule:SetPoint("TOPRIGHT", -PAD, -75)
+  local list = {}
+  for i, t in ipairs(TABS) do list[i] = tabButton(f, t) end
+  return list
+end
+-- Where it stands: where you dragged it, or right of the middle, clear of your character and the quest list.
+function Win.Place(f)
+  local at = LegworkDB and LegworkDB.ui and LegworkDB.ui.at
+  f:ClearAllPoints()
+  if type(at) == "table" and tonumber(at[1]) and tonumber(at[2]) then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2])
+  else f:SetPoint("TOPLEFT", UIParent, "RIGHT", -W - 260, 230) end
+end
+-- Lights the tab you are on. The Ask tab is only there while asking in the game is on.
+function Win.Light(f, list, on)
+  local n, talk = 0, Set.On("talk")
+  for _, b in ipairs(list) do
+    local show, lit = b.id ~= "ask" or talk, b.id == on or b.id == "more" and UNDER_MORE[on] or false
+    b:SetShown(show)
+    if show then b:ClearAllPoints(); b:SetPoint("TOPLEFT", PAD + n * TAB_W, -52); n = n + 1 end
+    b.text:SetTextColor(unpack(lit and UI.COLORS.GOLD or UI.COLORS.GREY)); b.line:SetShown(lit)
+  end
+  f.ver:SetText(C.AddonVersion() or "")
 end
 
 local function row(i)
@@ -168,32 +221,14 @@ function Win.Build()
   LegworkDB.ui = st
   frame = CreateFrame("Frame", "LegworkWindow", UIParent)
   frame:SetSize(W, H)
-  frame:SetPoint(st.winPoint or "CENTER", UIParent, st.winPoint or "CENTER", st.winX or 0, st.winY or 40)
-  frame:SetFrameStrata("DIALOG"); frame:SetClampedToScreen(true)
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local p, _, _, x, y = self:GetPoint()
-    st.winPoint, st.winX, st.winY = p, x, y
-  end)
+  frame:SetFrameStrata("DIALOG")
+  tabs = Win.Top(frame, function() Win.Hide() end)
   frame:EnableMouseWheel(true)
   frame:SetScript("OnMouseWheel", function(_, d)
     if frame.tab == "home" then Win.PageTiles(d) else offset = math.max(0, offset - d * 3) end
     Win.Refresh()
   end)
-  UI.Skin(frame)
   if UISpecialFrames then table.insert(UISpecialFrames, "LegworkWindow") end -- Escape closes it
-
-  local icon = frame:CreateTexture(nil, "ARTWORK")
-  icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", PAD + 2, -10)
-  icon:SetTexture(Win.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  frame.title = UI.Font(frame, "GameFontNormalLarge", K.GOLD)
-  frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("Legwork")
-  frame.ver = UI.Font(frame, "GameFontDisableSmall", K.GREY)
-  frame.ver:SetPoint("LEFT", frame.title, "RIGHT", 6, -1)
-  frame.close = UI.Button(frame, "Close", function() Win.Hide() end)
-  frame.close:SetPoint("TOPRIGHT", -PAD, -11)
   frame.sync = UI.Button(frame, "Load my plan", function()
       if not (Win.Unsent() or Win.LoadingFirst()) and ns.Live.Open() then return end
       loadNow()
@@ -202,12 +237,6 @@ function Win.Build()
   frame.whatson = UI.Button(frame, "What's on", function() Win.Hide(); ns.Choose.Show() end,
     "One short list: tick what you want on your screen and what Legwork may do for you.")
   frame.whatson:SetPoint("RIGHT", frame.sync, "LEFT", -6, 0)
-  frame.who = UI.Font(frame, "GameFontHighlightSmall", K.GREY)
-  frame.who:SetPoint("TOPLEFT", PAD + 2, -36); frame.who:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.who:SetWordWrap(false)
-
-  for i, t in ipairs(TABS) do tabs[i] = tabButton(i, t) end
-  local rule = frame:CreateTexture(nil, "ARTWORK"); rule:SetColorTexture(unpack(K.EDGE)); rule:SetHeight(1)
-  rule:SetPoint("TOPLEFT", PAD, -75); rule:SetPoint("TOPRIGHT", -PAD, -75)
 
   frame.head = UI.Font(frame, "GameFontNormal", K.WHITE)
   frame.head:SetPoint("TOPLEFT", PAD + 2, -84); frame.head:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.head:SetWordWrap(false)
@@ -264,8 +293,9 @@ end
 
 local function status(kind, rep)
   if ns.Restart and ns.Restart() then return "|cffff6060Legwork updated: quit and restart the game.|r" end
-  local new = ns.NewAddons and ns.NewAddons()
-  if new then return ("|cffffd14d%s is installed: quit and start the game once so it loads.|r"):format(new) end
+  local new, load
+  if ns.NewAddons then new, load = ns.NewAddons() end
+  if new then return ("|cffffd14d%s installed: quit and start the game once so %s.|r"):format(new, load) end
   local missing = ns.MissingLine and ns.MissingLine()
   if missing then return "|cffff6060" .. missing .. "|r" end
   if C.AddonState("Legwork_Inbox") == "missing" then
@@ -276,6 +306,9 @@ local function status(kind, rep)
   if rep and rep.err then return "|cffff7a6bNot found:|r " .. rep.err end
 end
 
+local function questions()
+  return Set.On("talk") and "Anything else: the Ask tab." or ("Anything else: ask %s, then press Load my plan."):format(ns.AppName())
+end
 local DRAW = {}
 function DRAW.plans()
   local plans, active = P.Plans(), P.Active()
@@ -305,8 +338,8 @@ function DRAW.plans()
   setRows(list)
   frame.ask:SetLabel("Guide me")
   local err = Win.GuideError()
-  frame.hint:SetText(status("guide", err) or ("Steps come from %s, and play in %s. For anything else, ask %s, then press Load my plan."):format(
-    Set.Uses("OneForAll") and "OneForAll, then Questie" or "Questie", ns.OwnGuide() and "Legwork's own step card" or "Polestar", ns.AppName()))
+  frame.hint:SetText(status("guide", err) or ("Steps come from %s, and play in %s. %s"):format(
+    Set.Uses("OneForAll") and "OneForAll, then Questie" or "Questie", ns.OwnGuide() and "Legwork's own step card" or "Polestar", questions()))
   frame.edit.Placeholder()
 end
 
@@ -563,7 +596,7 @@ function DRAW.home()
   h.me:SetText(("Level %s %s%s"):format(tostring(lvl), cls or "", zone ~= "" and (" in " .. zone) or ""))
   local log, ready, n = C.QuestLog(), 0, 0
   for _, q in pairs(log) do n = n + 1; if q.complete then ready = ready + 1 end end
-  h.meSub:SetText(("%d quest%s in your log, %d ready to hand in. Saved %s."):format(n, n == 1 and "" or "s", ready, UI.Ago(LegworkDB.lastSync)))
+  h.meSub:SetText(("%d quest%s in your log, %d ready to hand in. Saved %s."):format(n, n == 1 and "" or "s", ready, UI.Ago(Win.SavedAt())))
   h.handin:SetLabel(ready > 0 and ("Hand in %d"):format(ready) or "Hand in quests")
   h.handin:SetEnabled(ready > 0)
   -- Your guide.
@@ -579,8 +612,8 @@ function DRAW.home()
     now.title:SetText("No guide yet")
     now.step:SetText("Press What next?, Hand in, or type a goal below.")
     now.bar:SetWidth(1)
-    now.play:SetLabel("What next?")
   end
+  now.play:SetShown(plan ~= nil) -- without a guide, What next? is right under it
   local group = plan and P.NeedsGroup(plan) or false
   now.group:SetShown(group and true or false)
   now.play:ClearAllPoints()
@@ -610,7 +643,7 @@ function DRAW.home()
     end
   end
   local more = #list > per
-  frame.hint:SetText(status("home", Win.GuideError()) or (more and "Scroll for more addons. " or "") .. ("Questions? Ask %s, then press Load my plan."):format(ns.AppName()))
+  frame.hint:SetText(status("home", Win.GuideError()) or (more and "Scroll for more addons. " or "") .. questions())
 end
 
 function DRAW.more()
@@ -824,18 +857,14 @@ end
 
 function Win.Refresh()
   if not frame or not frame:IsShown() then return end
-  frame.ver:SetText(C.AddonVersion() or "")
   local v = ns.VersionNotes and ns.VersionNotes() or {}
   local note = v.mismatch and "|cffff6060Half of Legwork is older than the other half: restart your AI app, then the game.|r"
     or v.update and ("|cffffd14dNew Legwork out: ask %s: \"update Legwork from github.com/kentarororo/legwork\".|r"):format(ns.AppName())
-  frame.who:SetText(("%s, saved %s."):format(C.CharKey(), UI.Ago(LegworkDB.lastSync)) .. (note and ("  " .. note) or ""))
+  frame.who:SetText(("%s, saved %s."):format(C.CharKey(), UI.Ago(Win.SavedAt())) .. (note and ("  " .. note) or ""))
   local fighting = InCombatLockdown and InCombatLockdown()
   frame.sync:SetEnabled(not fighting)
   frame.sync:SetLabel("Load my plan")
-  for _, b in ipairs(tabs) do
-    local on = b.id == frame.tab or b.id == "more" and UNDER_MORE[frame.tab] or false
-    b.text:SetTextColor(unpack(on and K.GOLD or K.GREY)); b.line:SetShown(on)
-  end
+  Win.Light(frame, tabs, frame.tab)
   local t = frame.tab
   frame.home:SetShown(t == "home"); frame.head:SetShown(t ~= "home"); frame.sub:SetShown(t ~= "home")
   if t == "home" then setRows({}) end
@@ -844,19 +873,23 @@ function Win.Refresh()
   frame.edit.hint:SetText(t == "sets" and "Name what's on now: Raid" or "Onyxia attunement")
   frame.ask:SetEnabled(t == "sets" or not fighting)
   frame.hint:ClearAllPoints()
-  frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 40); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+  frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, t == "home" and 10 or 40); -- Home has no buttons under it, and its addons reach lower
+  frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
   DRAW[t]()
 end
 
 local TAB_IDS = {}
-for _, t in ipairs(TABS) do TAB_IDS[t.id] = true end
+for _, t in ipairs(TABS) do TAB_IDS[t.id] = t.id ~= "ask" or nil end
 for id in pairs(UNDER_MORE) do TAB_IDS[id] = true end
 function Win.Show(tab)
+  if tab == "ask" and Set.On("talk") then Win.Hide(); ns.Chat.Show(true); return end
   Win.Build()
   if tab == "addons" then tab = "home" end -- 0.16.0's Addons tab is part of Home now
   if tab and not TAB_IDS[tab] then tab = "home" end
   if not TAB_IDS[frame.tab or ""] then frame.tab = "home" end
   if tab and tab ~= frame.tab then offset = 0; frame.tab = tab; LegworkDB.ui.winTab = tab end
+  ns.Chat.Hide()
+  if not frame:IsShown() then Win.Place(frame) end
   frame:Show()
   Win.Refresh()
 end
@@ -909,7 +942,7 @@ function Win.BuildMinimap()
   end)
   mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   mm:SetScript("OnEnter", function(self)
-    UI.Tip(self, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan. Drag to move.", 1, 1, 1 } })
+    UI.Tip(self, { "Legwork", { "Click: ask something, your guides and what's on. Right-click: load my plan. Drag to move.", 1, 1, 1 } })
   end)
   mm:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- It comes and goes with the minimap.
@@ -929,7 +962,7 @@ end
 -- even with the minimap button switched off or hidden by another addon.
 function Legwork_OnAddonCompartmentClick(_, button) ns.Choose.Icon(button) end
 function Legwork_OnAddonCompartmentEnter(_, row)
-  UI.Tip(row, { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan.", 1, 1, 1 } })
+  UI.Tip(row, { "Legwork", { "Click: ask something, your guides and what's on. Right-click: load my plan.", 1, 1, 1 } })
 end
 function Legwork_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
@@ -958,7 +991,7 @@ function Win.BuildFloating()
     st.fbPoint, st.fbX, st.fbY = p, x, y
   end)
   fb:SetScript("OnEnter", function(self)
-    local lines = { "Legwork", { "Click: pick what's on, and open your guides. Right-click: load my plan. Drag to move.", 1, 1, 1 } }
+    local lines = { "Legwork", { "Click: ask something, your guides and what's on. Right-click: load my plan. Drag to move.", 1, 1, 1 } }
     local v = ns.VersionNotes and ns.VersionNotes() or {}
     if v.update then lines[#lines + 1] = { v.update, 1, 0.82, 0.3, true } end
     UI.Tip(self, lines)

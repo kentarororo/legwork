@@ -18,7 +18,7 @@ local Ch = {}
 ns.Choose = Ch
 
 local L = "|cffffd14dLegwork:|r "
-local W, PAD, ROW_H = 372, 14, 22
+local W, PAD, ROW_H = 412, 14, 22
 local frame, rows, heads = nil, {}, {}
 
 local function busy() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end

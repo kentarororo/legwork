@@ -83,9 +83,9 @@ test('Only one connector works an ask at a time', () => {
   assert.ok(!fs.existsSync(f));
 });
 
-test('The connector starts no program but the player\'s own Claude Code, and never on an API key', () => {
+test('The connector starts no program but the player\'s own AI, and never on an API key', () => {
   const only = fs.readFileSync(new URL('../src/claude.mjs', import.meta.url), 'utf8');
-  assert.match(only, /ANTHROPIC_API_KEY\)\$\/i\.test\(k\)\) delete e\[k\]/, 'the key is taken out before Claude Code starts');
+  assert.match(only, /ANTHROPIC_API_KEY\|OPENAI_API_KEY\|CODEX_API_KEY\|GEMINI_API_KEY\|GOOGLE_API_KEY\)\$\/i\.test\(k\)\) delete e\[k\]/, 'the keys are taken out before it starts');
   assert.equal(only.match(/spawnFn\(q\(bin\)/g).length, 1, 'one place that starts it');
   const src = fs.readdirSync(new URL('../src/', import.meta.url)).filter(f => f.endsWith('.mjs') && f !== 'claude.mjs')
     .map(f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n')

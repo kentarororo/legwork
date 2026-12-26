@@ -11,7 +11,7 @@ local GOLD   = { 1, 0.82, 0.3 }
 local WHITE  = { 0.95, 0.93, 0.88 }
 local GREY   = { 0.55, 0.53, 0.5 }
 local ORANGE = { 1, 0.55, 0.25 }
-local BG     = { 0.05, 0.045, 0.04, 0.88 }
+local BG     = { 0.05, 0.045, 0.04, 0.96 }
 local EDGE   = { 0.62, 0.5, 0.22, 0.9 }
 
 -- A 1px line around a frame.
@@ -43,11 +43,12 @@ local function ago(t)
   if not t or t == 0 then return "never" end
   local m = math.floor((time() - t) / 60)
   if m < 1 then return "just now" elseif m < 60 then return m .. "m ago" end
-  return math.floor(m / 60) .. "h ago"
+  if m < 2880 then return math.floor(m / 60) .. "h ago" end
+  return math.floor(m / 1440) .. " days ago"
 end
 
-local function tip(owner, lines)
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+local function tip(owner, lines, anchor)
+  GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
   for i, l in ipairs(lines) do
     if i == 1 then GameTooltip:AddLine(l, unpack(GOLD)) else GameTooltip:AddLine(l[1], l[2], l[3], l[4], true) end
   end
@@ -67,14 +68,16 @@ local function smallButton(parent, label, onClick, help, h)
     self.text:SetText(text)
     local w = self.text:GetStringWidth()
     self:SetWidth(math.max(40, ((w and w > 0) and w or #text * 6) + 16))
+    if self.hovered and self.help then tip(self, { text, { self.help, 1, 1, 1 } }) end -- pointed at while it changes
   end
   b:SetLabel(label)
   b:SetScript("OnClick", onClick)
   b:SetScript("OnEnable", function(self) self.text:SetTextColor(unpack(GOLD)) end)
   b:SetScript("OnDisable", function(self) self.text:SetTextColor(unpack(GREY)) end)
   if help then
-    b:SetScript("OnEnter", function(self) tip(self, { self.label, { help, 1, 1, 1 } }) end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.help = help
+    b:SetScript("OnEnter", function(self) self.hovered = true; tip(self, { self.label, { self.help, 1, 1, 1 } }) end)
+    b:SetScript("OnLeave", function(self) self.hovered = nil; GameTooltip:Hide() end)
   end
   return b
 end
@@ -91,7 +94,7 @@ function UI.Refresh()
       if ns.Play then ns.Play(nxt, true) end
       plan, done, total, first = P.Evaluate()
     elseif offer then
-      UI.Toast(("%s is done. Up next: %s, %d steps. Click the orc icon, then My guides, to play it."):format(plan.goal or "That plan",
+      UI.Toast(("%s is done. Up next: %s, %d steps. Click the orc icon, then Guides, to play it."):format(plan.goal or "That plan",
         (offer.goal or "a suggestion"):gsub("^Up next: ", ""), P.OpenSteps(offer)))
     end
     if not nxt and ns.Polestar and not (ns.OwnGuide and ns.OwnGuide()) and ns.Polestar.Back() then

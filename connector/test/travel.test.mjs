@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTravel, bestWay, groundSpeed, nearestFlightPoint, toWorld, toZone, SPEED } from '../src/travel.mjs';
+import { addTravel, bestWay, ISLE, groundSpeed, nearestFlightPoint, toWorld, toZone, SPEED } from '../src/travel.mjs';
 
 // Invented continent 1: three 2000-yard zones in a row (west to east), and continent 0 far away.
 const world = {
@@ -105,4 +105,18 @@ test('a hand-written "Fly to X" step points at the known flight master nearest t
   const here = nearestFlightPoint(ch(), null); // no step before: from where the player stands
   assert.equal(here.m, 10); assert.match(here.title, /West Camp/);
   assert.equal(nearestFlightPoint({ ...ch(), world: null }, null), null, 'no map data, no arrow');
+});
+
+test('Zephras Isle: the skyboat of your side, there and back, and the way to its dock first', () => {
+  const isle = (id, x) => ({ id, kind: 'start', leg: 'Zephras Isle', wp: { m: ISLE, x, y: 0.5 }, done: { t: 'manual' } });
+  const world = { ...ch().world, 1412: { c: 1, ax: 5000, ay: 1000, bx: 4000, by: 0 } };
+  const at = { ...ch({ world, faction: 'Horde' }), map: 20 };
+  const steps = [isle('a', 0.5), isle('b', 0.6), step('home', 10, 0.5, 0.5)];
+  addTravel(steps, { ...at, pos: { c: 0, x: 0, y: 0 } });
+  const boats = steps.filter(s => s.mode === 'boat');
+  assert.equal(boats.length, 2); assert.match(boats[0].text, /^Take the skyboat to Zephras Isle$/); assert.match(boats[1].text, /to Mulgore/);
+  assert.equal(steps[0].mode, 'cross', 'to Kalimdor first'); assert.match(steps[1].text, /cliff dock northwest of Thunder Bluff in Mulgore/); assert.equal(steps[1].wp.m, 1412); assert.equal(steps[steps.indexOf(boats[0]) + 1].id, 'a');
+  assert.ok(steps.every(s => s.kind !== 'boat'));
+  const there = [isle('a', 0.5)]; addTravel(there, { ...at, map: ISLE }); assert.equal(there.length, 1, 'already on the island');
+  const blind = [isle('a', 0.5)]; addTravel(blind, { map: 1420, faction: 'Alliance' }); assert.match(blind[0].text, /Dalaran/);
 });

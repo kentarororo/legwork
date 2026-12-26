@@ -8,8 +8,8 @@
 - Asking inside the game follows Forever AI Companion by lucasmenares,
   https://github.com/lucasmenares/forever-ai-companion. Taken from it, rewritten: telling the game something with sound
   files that are empty or silent (and asking again a moment later whether they play), a row of load-on-demand addons
-  that each bring one message, where Claude Code sits inside the Claude desktop app, the arguments that keep
-  `claude -p` to a plain chat, and the silent WAV. In `addon/Legwork/Chat.lua`, `connector/src/claude.mjs`,
+  that each bring one message, where Claude Code, Codex and Antigravity sit on a computer, the arguments that keep
+  each of them to a plain chat, and the silent WAV. In `addon/Legwork/Chat.lua`, `connector/src/claude.mjs`, `connector/src/answerers.mjs`,
   `connector/src/talk.mjs` and `connector/src/live.mjs`. None of its name, characters, stories, art or voice files is
   used. Its licence:
 

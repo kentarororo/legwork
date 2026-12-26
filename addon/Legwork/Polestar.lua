@@ -36,6 +36,10 @@ end
 function B.Problem()
   if B.API() then return nil end
   if C.AddonState("Polestar") == "missing" then
+    local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+    for _, a in pairs(lw and type(lw.installed) == "table" and lw.installed or {}) do
+      if type(a) == "table" and a.folder == "Polestar" then return "Polestar is installed. Quit and start the game once, then your guides show in it." end
+    end
     return "Legwork needs Polestar to show guides. Open your AI app once and Legwork puts it in for you; then restart the game. (Or set Polestar to Not used on Legwork's Settings tab.)"
   end
   return "Polestar is switched off or too old for Legwork. Turn it on in the AddOns list (or update it), then restart the game."

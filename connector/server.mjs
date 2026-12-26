@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { QuestieDB } from './src/db.mjs';
 import { INSTRUCTIONS, RULES } from './src/instructions.mjs';
 import { ensureSlots, liveSays } from './src/live.mjs';
+import { ANSWERERS } from './src/answerers.mjs';
 import { createTalk, ensureSignals } from './src/talk.mjs';
 import { startLocalMcp } from './src/localmcp.mjs';
 import { forget, KINDS as NOTE_KINDS, lately, memoryFile, noteSession, notesFor, remember } from './src/memory.mjs';
@@ -1775,23 +1776,36 @@ function liveTest(s) {
 
 server.registerTool('ask_in_game', {
   title: 'Asking inside the game',
-  description: 'The player can type a question in the game (orc icon) and gets the answer there, from their own Claude plan. This checks whether that works, and sets it up: Claude Code must be on this computer and signed in once. Use it when they ask to set it up, when it doesn\'t answer in the game, or when the game told them to sign in.',
-  inputSchema: { do: z.enum(['check', 'sign_in']).optional().describe('"check" (default), or "sign_in" to open Claude\'s sign-in page in their web browser when they asked for that') },
-}, wrap(async ({ do: what } = {}) => {
+  description: 'The player can type a question in the game (orc icon, Ask) and gets the answer there, from their own Claude, ChatGPT or Gemini, on their own plan. This checks whether that works and sets it up. Use it when they ask to set it up, want another AI to answer there, when it doesn\'t answer, or when the game told them to.',
+  inputSchema: {
+    do: z.enum(['check', 'sign_in']).optional().describe('"check" (default), or "sign_in" to open the AI\'s sign-in page in their web browser when they asked for that'),
+    with: z.enum(['auto', 'claude', 'chatgpt', 'gemini']).optional().describe('Who answers in the game from now on, when they asked for one. auto: the AI whose app is open'),
+  },
+}, wrap(async ({ do: what, with: who } = {}) => {
   const s = ctx();
   const made = ensureSlots(s.addonsDir) | ensureSignals(s.p);
   if (!talk) return { works: false, why: 'switched off with LEGWORK_TALK=0' };
-  if (what === 'sign_in') return talk.signIn() ? { opened: true, tellThePlayer: 'Claude\'s sign-in page is opening in your web browser. Click Authorize there, then ask again in the game. That is once.' } : { opened: false, tellThePlayer: NO_CLAUDE_CODE };
-  const t = await talk.status();
-  const chars = readLegworkDB(s.game)?.db;
+  if (who) talk.setPick(who);
+  if (what === 'sign_in') {
+    const c = await talk.signIn(who), a = ANSWERERS[c.id];
+    if (c.state === 'missing') return { opened: false, ...missingProgram(a) };
+    return c.state === 'ready' ? { opened: false, tellThePlayer: `${a.name} is signed in already. Ask in the game.` } : { opened: true, tellThePlayer: `${a.name}'s sign-in page is opening in your web browser. Finish it there, then ask again in the game. That is once.` };
+  }
+  const t = await talk.status(), a = ANSWERERS[t.answers];
   const say = made ? 'Quit and start the game once: it has to see a few new files first. Then click the orc icon and type a question.'
-    : t.claudeCode !== 'found' ? NO_CLAUDE_CODE : t.signedIn === false ? 'One sign-in is missing. Shall I open Claude\'s sign-in page in your web browser?'
-    : 'It is ready: click the orc icon in the game and type a question.';
-  return { claudeCode: t.claudeCode, signedIn: t.signedIn ?? 'unknown', listening: t.listening || 'another AI app on this computer is', needsRestart: made ? true : undefined, busyWith: t.busyWith,
+    : t.state === 'signedOut' ? `One sign-in is missing. Shall I open ${a.name}'s sign-in page in your web browser?`
+    : t.state === 'key' ? `${a.program} is signed in with an API key, which costs money for each question, so Legwork doesn't use it. Sign it in with your ${a.name} account, or pick another AI.`
+    : `It is ready, and ${a.name} answers: click the orc icon in the game and type a question.`;
+  return { answersWith: `${a.name}${t.with === 'auto' ? ' (picked by itself)' : ''}`, state: t.state, each: t.each, listening: t.listening || 'another AI app on this computer is', needsRestart: made ? true : undefined, busyWith: t.busyWith,
     sinceThisAppStarted: { asked: t.asked, answered: t.answered, picturesRead: t.pictures, picturesDamaged: t.damaged || undefined, lastProblem: t.lastError || undefined },
-    fromTheGame: chars?.talk || 'nothing asked yet', tellThePlayer: say };
+    fromTheGame: readLegworkDB(s.game)?.db?.talk || 'nothing asked yet', ...(t.state === 'missing' && !made ? missingProgram(a) : { tellThePlayer: say }) };
 }));
-const NO_CLAUDE_CODE = 'Claude Code isn\'t on this computer yet: it is the part of Claude that can answer inside the game, on your own Claude plan. In the Claude app, click Code once and let it finish. Then ask me to check again.';
+function missingProgram(a) {
+  const line = process.platform === 'win32' ? a.install.windows : a.install.mac;
+  return { tellThePlayer: `One thing is missing on this computer: ${a.missing}${a.name === 'Claude' ? '' : ` It is free to install; answers use your own ${a.name} account.`}`,
+    installLine: line, runIn: process.platform === 'win32' ? 'PowerShell' : 'Terminal',
+    next: `If you can run commands, ask the player for a yes, run installLine (it is ${a.program}'s own official installer), then call this with do: "sign_in". If you can't, give them the line and say where to paste it.` };
+}
 
 server.registerTool('doctor', {
   title: 'Check the setup',
@@ -1816,7 +1830,7 @@ server.registerTool('doctor', {
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
     r.plansWithoutLoadingScreen = ensureSlots(s.addonsDir) ? 'just set up: works after the game restarts once' : liveSays(readLegworkDB(s.game)?.db);
-    if (talk) { const t = await talk.status(); r.askInGame = t.claudeCode !== 'found' ? 'needs Claude Code (call ask_in_game)' : t.signedIn === false ? 'needs one sign-in (call ask_in_game)' : `ready${t.lastError ? `; last problem: ${t.lastError}` : ''}`; }
+    if (talk) { const t = await talk.status(), n = ANSWERERS[t.answers]; r.askInGame = t.state === 'ready' ? `ready, ${n.name} answers${t.lastError ? `; last problem: ${t.lastError}` : ''}` : t.state === 'missing' ? `needs ${n.program} (call ask_in_game)` : `${n.name} needs one sign-in (call ask_in_game)`; }
     r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
     // The guide sources, each found / loaded / failed.
     const ofa = oneForAll(s);
@@ -1913,6 +1927,7 @@ server.registerPrompt('dungeon', {
 const APP_NAMES = [[/claude/i, 'Claude'], [/chatgpt|openai/i, 'ChatGPT'], [/codex/i, 'Codex'], [/antigravity/i, 'Antigravity'], [/gemini/i, 'Gemini'], [/cursor/i, 'Cursor'], [/vs ?code|copilot/i, 'VS Code'], [/devin|windsurf|cascade/i, 'Devin'], [/lm ?studio/i, 'LM Studio']];
 let watcher = null;
 server.server.oninitialized = () => {
+  if (process.env.LEGWORK_ANSWERING) return; // started by a program that is answering a question from the game
   try { markGood(VERSION); } catch {}
   setTimeout(() => startGuideWatch(), 1500);
   try {
@@ -2015,7 +2030,7 @@ function startKit(game, p) {
     } catch {}
   }, 5000).unref?.();
 }
-// Questions typed in the game: Claude Code answers them with these same tools, reached on this computer only.
+// Questions typed in the game: the player's own AI answers them with these same tools, reached on this computer only.
 const NOT_IN_GAME = new Set(['connect_game', 'update_legwork', 'feedback_report', 'doctor', 'ask_in_game', 'archive_plan', 'forget']);
 let localMcp = null;
 function localTools() {
@@ -2026,9 +2041,9 @@ function localTools() {
   return (localMcp = localMcp || startLocalMcp({ tools, version: VERSION }));
 }
 function startTalk(game, p) {
-  if (talk || process.env.LEGWORK_TALK === '0') return;
+  if (talk || process.env.LEGWORK_TALK === '0' || process.env.LEGWORK_ANSWERING) return;
   talk = createTalk({ p, callTool, mcp: localTools, readInbox: () => readInbox(p).inbox, writeInbox: i => writeInbox(p, i), log: o => appendLog(p, o),
-    savedAt: () => findSavedVariables(game)?.mtime, pending: () => readLegworkDB(game)?.db?.ask?.text || null, appName: () => clientApp || 'Claude' });
+    savedAt: () => findSavedVariables(game)?.mtime, pending: () => readLegworkDB(game)?.db?.ask?.text || null, appName: () => clientApp });
   talk.start();
 }
 let broughtIn = false;

@@ -2,7 +2,7 @@
 //   Out of the game: the addon draws the question as a strip of small cells and has the game take one picture
 //   (picture.mjs reads it, and deletes that picture and no other). When that doesn't work on a computer, the
 //   question goes with a loading screen instead, in the save file.
-//   The answer: the player's own Claude Code with Legwork's tools (claude.mjs, localmcp.mjs).
+//   The answer: the player's own Claude, ChatGPT or Gemini with Legwork's tools (answerers.mjs, localmcp.mjs).
 //   Into the game: the answer goes in the inbox and its copies (live.mjs). Which moment to look is told with
 //   sound files, the one thing the game reads again from disk while it runs: an empty one doesn't play, a silent
 //   one does. That idea, and reading an addon that loads on demand, come from Forever AI Companion
@@ -11,9 +11,15 @@ import fs from 'fs';
 import path from 'path';
 import { homeDir } from './selfupdate.mjs';
 import { readPicture } from './picture.mjs';
-import { ask, findClaude, signedIn, signIn, SIGNED_OUT } from './claude.mjs';
+import { SIGNED_OUT } from './claude.mjs';
+import { ANSWERERS, ORDER, choose } from './answerers.mjs';
 
 export const SIGNALS = 400;
+// "Your AI app is open": one file a minute, by the clock. The game keeps a sound it has played once, so a file that is
+// switched off again would go on saying yes: each one counts for its own minute only, and comes round after four hours.
+export const UPS = 240;
+export const up = i => `up${String(i).padStart(3, '0')}`;
+export const upNow = (t = Date.now()) => Math.floor(t / 60000) % UPS;
 const KEEP = 20, SHOW = 8, BEAT = 4000, LOOK = 500, OLD = 15 * 60;
 const num = v => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? n : null; };
 const now = () => Math.floor(Date.now() / 1000);
@@ -39,7 +45,9 @@ export function ensureSignals(p) {
   fs.mkdirSync(sigDir(p), { recursive: true });
   const have = new Set(fs.readdirSync(sigDir(p))); let made = false;
   for (let i = 1; i <= SIGNALS; i++) { const f = sigFile(p, i); if (!have.has(path.basename(f))) { put(f, NONE); made = true; } }
-  for (const [n, b] of [['here', SILENT], ['beat1', NONE], ['beat2', NONE]]) if (!have.has(`${n}.wav`)) { put(sigFile(p, n), b); made = true; }
+  if (!have.has('here.wav')) { put(sigFile(p, 'here'), SILENT); made = true; }
+  for (let i = 0; i < UPS; i++) if (!have.has(`${up(i)}.wav`)) { put(sigFile(p, up(i)), NONE); made = true; }
+  for (const n of ['beat1', 'beat2']) if (have.has(`${n}.wav`)) try { fs.unlinkSync(sigFile(p, n)); } catch {} // 0.31
   return made;
 }
 export const ring = (p, n) => n >= 1 && n <= SIGNALS && put(sigFile(p, n), SILENT);
@@ -55,7 +63,7 @@ export function parseMessage(text) {
   const [level, xp, xpMax, rested, money] = list0(f.l), [map, x, y, wc, wx, wy] = list0(f.p), [zone, subzone] = (f.z || '').split('|');
   const [itemId, itemName] = split1(f.h), [tName, tLevel, tId, tKind] = (f.w || '').split('|');
   return {
-    id: f.id, key: f.c, t: num(f.t) || now(), s: num(f.s) || 0, reset: f.r === '1', q: f.q.slice(0, 600),
+    id: f.id, key: f.c, t: num(f.t) || now(), s: num(f.s) || 0, reset: f.r === '1', by: f.a || null, q: f.q.slice(0, 600),
     level, xp, xpMax, rested, money, map, x, y, wc, wx, wy, zone: zone || null, subzone: subzone || null,
     gear: 'g' in f ? list(f.g).map(g => g.split(':').map(Number)).filter(([s, id]) => s > 0 && id > 0) : null,
     handedIn: list(f.d).map(Number).filter(n => n > 0),
@@ -98,7 +106,7 @@ export function freshen(ch, m) {
   return out;
 }
 
-// ---------- what Claude is told ----------
+// ---------- what the AI is told ----------
 export const SYSTEM = `You are Legwork, the player's assistant inside World of Warcraft: Forever. They typed a question in a small chat window in the game and read your answer there while they play.
 
 - Answer first, in one to four short lines, under 450 characters. Plain text: no markdown, no headings, no tables, no links, no emoji. A list is lines that start with "- ".
@@ -106,6 +114,7 @@ export const SYSTEM = `You are Legwork, the player's assistant inside World of W
 - Forever is not Classic Era: quests, items, drops and dungeons differ. Take facts from the Legwork tools. Only when they don't cover it, use web search for WoW Forever. Never guess: say what you couldn't find.
 - What you get with the question is the game as it is this second. Don't ask them to save or reload, and don't mention files, tools, snapshots or "press Load my plan": a plan you save shows up by itself in their guide with the arrow.
 - When the answer is a route or several steps (a goal, an attunement, "take me to", "what next"), save it as a plan with guide, or resolve_goal then save_plan, and answer with the first step and that it's in their guide. Keep the plan they are on when this is on the side (switch: false).
+- When it is in another zone than they are, say in a few words how they get there. For something small, weigh the trip: name what is close by too.
 - "This" or "it" is the item they last pointed at, or their target. For "is it better", call compare_items: verdict and size of the gap first.
 - A few tool calls at most: they are waiting. No follow-up question unless you can't answer without it.
 - You plan, they play. Never offer to automate anything.`;
@@ -133,10 +142,10 @@ export function plain(text, max = 900) {
 // save file or null, savedAt() -> when the game last saved, log(obj), appName(), env, spawnFn
 export function createTalk(deps) {
   const env = deps.env || process.env, home = homeDir(env), p = deps.p;
-  const files = { chat: path.join(home, 'talk.json'), live: path.join(home, 'live.json'), lock: path.join(home, 'talk.lock'), dir: path.join(home, 'talk') };
+  const files = { chat: path.join(home, 'talk.json'), live: path.join(home, 'live.json'), lock: path.join(home, 'talk.lock'), pick: path.join(home, 'talk-with.json'), dir: path.join(home, 'talk') };
   const shots = path.join(p.game, 'Screenshots');
   const seen = new Map(), stats = { pictures: 0, damaged: 0, asked: 0, answered: 0, lastError: null };
-  let leader = false, beat = 0, lastSave = 0, queue = Promise.resolve(), timers = [], started = Date.now(), doing = null, signInAsked = 0;
+  let leader = false, slot = null, lastSave = 0, queue = Promise.resolve(), timers = [], started = Date.now(), doing = null, signInAsked = {};
 
   // Claude desktop and another AI app can each run a connector: one of them listens.
   function lead() {
@@ -146,9 +155,13 @@ export function createTalk(deps) {
     return (leader = readJson(files.lock).pid === process.pid);
   }
   function tick() {
-    if (!lead()) return;
-    const a = (beat = 1 - beat) ? 'beat1' : 'beat2', b = beat ? 'beat2' : 'beat1';
-    if (fs.existsSync(sigDir(p))) { put(sigFile(p, a), SILENT); put(sigFile(p, b), NONE); }
+    if (!lead()) { slot = null; return; }
+    const n = upNow();
+    if (n === slot || !fs.existsSync(sigDir(p))) return;
+    for (let i = 0; i < UPS; i++) if (i !== n && (slot === null || i === slot)) { try { if (fs.statSync(sigFile(p, up(i))).size) put(sigFile(p, up(i)), NONE); } catch {} }
+    if (put(sigFile(p, up(n)), SILENT)) slot = n;
+    // An old signal is switched off: a game that was cut off starts counting from an older number.
+    for (let i = 1; i <= SIGNALS; i++) { try { const f = sigFile(p, i), st = fs.statSync(f); if (st.size && Date.now() - st.mtimeMs > 600000) put(f, NONE); } catch {} }
   }
   const history = key => { const l = readJson(files.chat)[key]; return Array.isArray(l) ? l : []; };
   function keep(key, row) {
@@ -159,31 +172,37 @@ export function createTalk(deps) {
   function deliver(key) {
     const inbox = deps.readInbox();
     if (!inbox.chat || typeof inbox.chat !== 'object' || Array.isArray(inbox.chat)) inbox.chat = {};
-    inbox.chat[key] = history(key).slice(-SHOW).map(({ id, a, t, err, plan }) => ({ id, a, t, err: err ? true : undefined, plan: plan || undefined }));
+    inbox.chat[key] = history(key).slice(-SHOW).map(({ id, a, t, err, plan, by }) => ({ id, a, t, err: err ? true : undefined, plan: plan || undefined, by: by || undefined, with: pick() }));
     deps.writeInbox(inbox);
   }
-  const app = () => deps.appName?.() || 'Claude';
+  const app = () => deps.appName?.() || '', list = deps.answerers || ANSWERERS, o = { env, spawnFn: deps.spawnFn };
+  // The player's pick, from the button in the game's chat or from their AI app. The game's word comes with every question.
+  const pick = () => { const w = readJson(files.pick).with; return list[w] ? w : 'auto'; };
+  function setPick(w) { if (w === 'auto' || list[w]) writeJson(files.pick, { with: w }); return pick(); }
+  const chosen = want => choose({ want: want || pick(), app: app(), ...o, list });
+  function signInNeeded({ id, bin }) {
+    if (Date.now() - (signInAsked[id] || 0) > 600000) { signInAsked[id] = Date.now(); list[id].signIn(bin, o); }
+    return `One sign-in is needed, once. ${list[id].name}'s page is open in your web browser: finish it there, then ask again here.`;
+  }
   // Why there can't be an answer yet, in words for the game, or null.
-  async function ready(bin) {
-    if (!bin) return `One thing is missing: Claude Code, the part of Claude that can answer in the game. Open the Claude app, click Code once and let it finish, then ask again. (Or tell ${app()}: "set up asking in the game".)`;
-    if (await signedIn(bin, { env, spawnFn: deps.spawnFn }) === false) return signInNeeded(bin);
+  function notReady(c) {
+    const w = list[c.id];
+    if (c.state === 'missing') return `One thing is missing: ${w.missing} Your AI app can put it in for you: tell it "set up asking in the game".`;
+    if (c.state === 'signedOut') return signInNeeded(c);
+    if (c.state === 'key') return `${w.program} is signed in with an API key, which costs money for each question, so Legwork doesn't use it. Sign ${w.program} in with your ${w.name} account instead, or pick another AI below.`;
     return null;
   }
-  function signInNeeded(bin) {
-    if (Date.now() - signInAsked > 600000) { signInAsked = Date.now(); signIn(bin, { env, spawnFn: deps.spawnFn }); }
-    return 'One sign-in is needed, once. Claude\'s page is open in your web browser: click Authorize there, then ask again here.';
-  }
   async function answer(m) {
-    const bin = (deps.findClaude || findClaude)(env), no = await ready(bin);
-    if (no) return { a: no, err: true };
+    const c = await chosen(m.by), no = notReady(c), by = list[c.id].name;
+    if (no) return { a: no, err: true, by };
     let sheet = ''; try { sheet = (await deps.callTool('get_character', { character: m.key })).slice(0, 14000); } catch {}
     const before = history(m.key).filter(x => !x.err && x.id !== m.id && x.t > now() - 7200).slice(-4);
     const plans = () => JSON.stringify(deps.readInbox().plans?.[m.key] || []), was = plans();
     const run = (await deps.mcp()).newRun();
     let r;
-    try { r = await ask(bin, { system: SYSTEM, prompt: promptFor(m, sheet, before), mcp: run, dir: files.dir, env, spawnFn: deps.spawnFn }); } finally { run.end(); }
-    if (!r.ok) return { a: r.why === SIGNED_OUT ? signInNeeded(bin) : r.error, err: true };
-    return { a: plain(r.text), plan: plans() !== was || undefined, tools: run.calls() };
+    try { r = await list[c.id].ask(c.bin, { system: SYSTEM, prompt: promptFor(m, sheet, before), mcp: run, dir: files.dir, env, spawnFn: deps.spawnFn }); } finally { run.end(); }
+    if (!r.ok) return { a: r.why === SIGNED_OUT ? signInNeeded(c) : r.error, err: true, by };
+    return { a: plain(r.text), plan: plans() !== was || undefined, tools: run.calls(), by };
   }
   // A question, from a picture or from the save file. The same one can come twice: it is answered once.
   function take(text, via) {
@@ -193,6 +212,7 @@ export function createTalk(deps) {
     const old = history(m.key).find(x => x.id === m.id);
     seen.set(m.id, old ? 'done' : 'busy');
     if (m.reset) clearSignals(p);
+    if (m.by) setPick(m.by);
     if (old) { deliver(m.key); ring(p, m.s); ring(p, m.s + 1); return m; }
     const live = readJson(files.live); live[m.key] = m; writeJson(files.live, live);
     stats.asked++; stats.via = via;
@@ -201,12 +221,12 @@ export function createTalk(deps) {
       const t0 = Date.now(); doing = m;
       let r; try { r = await answer(m); } catch (e) { r = { a: `Something went wrong: ${String(e.message || e).slice(0, 160)}`, err: true }; }
       doing = null;
-      keep(m.key, { id: m.id, q: m.q, a: r.a, t: now(), err: r.err, plan: r.plan });
+      keep(m.key, { id: m.id, q: m.q, a: r.a, t: now(), err: r.err, plan: r.plan, by: r.by });
       seen.set(m.id, 'done');
       try { deliver(m.key); } catch (e) { r.err = true; stats.lastError = String(e.message || e); }
       ring(p, m.s + 1);
       if (r.err) stats.lastError = r.a; else stats.answered++;
-      deps.log?.({ e: 'talk', via, ok: !r.err, secs: Math.round((Date.now() - t0) / 1000), tools: r.tools, plan: r.plan });
+      deps.log?.({ e: 'talk', via, ok: !r.err, secs: Math.round((Date.now() - t0) / 1000), tools: r.tools, plan: r.plan, by: r.by });
     });
     return m;
   }
@@ -252,10 +272,18 @@ export function createTalk(deps) {
     take, look, saved, lead, idle: () => queue, stats, history,
     // The newest word from the game about a character, whichever AI app asks.
     freshen: ch => freshen(ch, readJson(files.live)[ch.key]),
+    // Each AI on this computer, who would answer now, and how it has been going.
     async status() {
-      const bin = (deps.findClaude || findClaude)(env);
-      return { claudeCode: bin ? 'found' : 'not found', signedIn: bin ? await signedIn(bin, { env, spawnFn: deps.spawnFn }) : null, bin, listening: leader, busyWith: doing?.q, ...stats };
+      const each = {};
+      for (const id of ORDER) if (list[id]) { const c = await choose({ want: id, ...o, list }); each[id] = c.state; }
+      const c = await chosen();
+      return { with: pick(), answers: c.id, state: c.state, each, listening: leader, busyWith: doing?.q, ...stats };
     },
-    signIn() { const bin = (deps.findClaude || findClaude)(env); if (bin) { signInAsked = Date.now(); signIn(bin, { env, spawnFn: deps.spawnFn }); } return !!bin; },
+    setPick,
+    async signIn(id) {
+      const c = await chosen(list[id] ? id : null);
+      if (c.bin && c.state !== 'ready') { signInAsked[c.id] = Date.now(); list[c.id].signIn(c.bin, o); }
+      return c;
+    },
   };
 }

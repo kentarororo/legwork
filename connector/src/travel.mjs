@@ -134,11 +134,40 @@ export function nearestFlightPoint(ch, fromWp, fallback = []) {
   return best ? nodeStep(best, world, 'wp', knownNodes(ch, []).length > 0).wp || null : null;
 }
 
+// Zephras Isle (Forever's Skyborne start) has no flight master and no portal in: two skyboats go there, one from each
+// side's lands, and anyone may board. Docks: overgear.com/guides/how-to-get/wow-forever/how-to-get-to-zephras-isle, 16 Dec 2026.
+export const ISLE = 2521;
+const DOCK = {
+  Horde: { wp: { m: 1412, x: 0.343, y: 0.258, title: 'Skyboat dock', f: 'l' }, at: 'the cliff dock northwest of Thunder Bluff in Mulgore (34.3, 25.8)', isle: { m: ISLE, x: 0.579, y: 0.809, title: 'Skyboat dock', f: 'l' }, isleAt: 'the western Valanaar dock (57.9, 80.9)', to: 'Mulgore' },
+  Alliance: { wp: { m: 1416, x: 0.125, y: 0.518, title: 'Skyboat dock', f: 'l' }, at: 'the dock on the north side of Dalaran in Alterac Mountains (12.5, 51.8)', isle: { m: ISLE, x: 0.659, y: 0.835, title: 'Skyboat dock', f: 'l' }, isleAt: 'the eastern Valanaar dock (65.9, 83.5)', to: 'Dalaran' },
+};
+// Puts the skyboat between the island and the rest of the world, both ways. Returns how many it put in.
+function addSkyboats(steps, ch) {
+  const d = DOCK[ch?.faction];
+  if (!d || ch.map == null) return 0;
+  let on = Number(ch.map) === ISLE, n = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const m = steps[i].wp?.m;
+    if (m == null || (Number(m) === ISLE) === on) continue;
+    on = !on;
+    const leg = steps[i].leg, from = on ? d.wp : d.isle, r = on ? 0.03 : 0.05;
+    const go = { kind: 'boat', id: `dock-${i}`, leg, text: `Go to ${on ? d.at : d.isleAt}`, why: `The skyboat to ${on ? 'Zephras Isle' : d.to} leaves from there, about every 5 minutes. Anyone may board.`, wp: { ...from }, done: { t: 'near', m: from.m, x: from.x, y: from.y, r, name: from.title, f: 'l' } };
+    const ride = { kind: 'boat', mode: 'boat', id: `skyboat-${i}`, leg, text: `Take the skyboat to ${on ? 'Zephras Isle' : d.to}`, why: on ? 'The only way onto the island.' : 'The way off the island.',
+      done: on ? { t: 'zone', map: ISLE, name: 'Zephras Isle' } : { t: 'near', m: d.wp.m, x: d.wp.x, y: d.wp.y, r: 0.08, name: d.to, f: 'l' } };
+    steps.splice(i, 0, go, ride); i += 2; n += 2;
+  }
+  return n;
+}
+
 // Insert travel steps (fly / hearth / cross) into a finished, ordered step list, in place.
 // Returns { added, mode } where mode says what the network was built from.
 export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {}) {
+  const boats = addSkyboats(steps, ch);
+  try { return addWays(steps, ch, fallbackNodes, rxpTimes, boats); } finally { for (const s of steps) if (s.kind === 'boat') s.kind = 'travel'; }
+}
+function addWays(steps, ch, fallbackNodes, rxpTimes, boats) {
   const world = ch?.world;
-  if (!world || !ch) return { added: 0, mode: 'none' };
+  if (!world || !ch) return { added: boats, mode: 'none' };
   const recorded = knownNodes(ch, []);
   const nodes = recorded.length ? recorded : fallbackNodes;
   const live = recorded.length > 0;
@@ -155,10 +184,13 @@ export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {
   const hearthName = ch.hearthPos?.name || ch.hearth;
 
   let cur = ch.pos || toWorld(ch.map != null ? { m: Number(ch.map), x: Number(ch.x), y: Number(ch.y) } : null, world);
-  let clock = 0, added = 0;
+  if (Number(ch.map) === ISLE) cur = null;
+  let clock = 0, added = boats;
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     if (s.kind === 'travel') continue;
+    if (s.mode === 'boat') { if (s.done.t === 'near') cur = toWorld(s.done, world); clock += 600; continue; } // off the island: on from that dock
+    if (Number(s.wp?.m) === ISLE) { clock += PER_STEP; continue; } // everything there is a walk
     const to = toWorld(s.wp, world);
     if (!to) continue;
     if (!cur) { cur = to; clock += PER_STEP; continue; }

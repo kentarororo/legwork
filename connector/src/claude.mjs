@@ -1,4 +1,5 @@
-// Runs the player's own Claude Code for a question they typed in the game: `claude -p`, signed in with their Claude
+// Starts the player's own AI program (answerers.mjs has the other two) and holds the Claude one.
+// Claude Code, for a question typed in the game: `claude -p`, signed in with their Claude
 // plan, with Legwork's tools and web search and nothing else (no files, no commands, none of their own settings).
 // Where Claude Code is found, and the arguments that keep it to a plain chat, follow Forever AI Companion
 // (MIT, (c) 2026 lucasmenares; see THIRD_PARTY.md).
@@ -8,9 +9,9 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { mcpConfigFor } from './localmcp.mjs';
 
-const WIN = process.platform === 'win32';
-const kids = d => { try { return fs.readdirSync(d); } catch { return []; } };
-const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+export const WIN = process.platform === 'win32';
+export const kids = d => { try { return fs.readdirSync(d); } catch { return []; } };
+export const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 const byVersion = (a, b) => { const x = a.v.split('.').map(Number), y = b.v.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0); return 0; };
 
 // The copy inside the Claude desktop app: <base>/<version>/<hash>/claude(.exe).
@@ -29,16 +30,21 @@ export function insideDesktop(env = process.env, platform = process.platform, ho
 export function findClaude(env = process.env) {
   const own = String(env.LEGWORK_CLAUDE_PATH || '').trim();
   if (own && !own.includes('${')) return isFile(own) ? own : null;
+  return onPath('claude', env) || insideDesktop(env)[0] || null;
+}
+// A program by name: where installers put it, then the PATH.
+export function onPath(name, env = process.env, extra = []) {
   const home = os.homedir();
-  const names = WIN ? ['claude.exe', 'claude.cmd'] : ['claude'];
-  const dirs = [path.join(home, '.local', 'bin'), ...(env.PATH || env.Path || '').split(path.delimiter), path.join(home, '.claude', 'local'),
+  const names = WIN ? [`${name}.exe`, `${name}.cmd`] : [name];
+  const dirs = [...extra, path.join(home, '.local', 'bin'), ...(env.PATH || env.Path || '').split(path.delimiter), path.join(home, '.claude', 'local'),
     path.join(home, '.npm-global', 'bin'), path.join(home, '.bun', 'bin'), path.join(home, '.volta', 'bin'),
     ...(WIN ? [env.APPDATA && path.join(env.APPDATA, 'npm')] : ['/opt/homebrew/bin', '/usr/local/bin'])].filter(d => d && path.isAbsolute(d));
   for (const d of dirs) for (const n of names) if (isFile(path.join(d, n))) return path.join(d, n);
-  return insideDesktop(env)[0] || null;
+  return null;
 }
 
 // A .cmd needs a shell on Windows; nothing the player typed is ever part of the command line.
+// (cmd reads " itself: a value with quotes in it is written with single ones.)
 function start(bin, args, o, spawnFn) {
   const shell = WIN && /\.(cmd|bat)$/i.test(bin);
   const q = a => (shell ? `"${String(a).replace(/"/g, '')}"` : a);
@@ -47,7 +53,8 @@ function start(bin, args, o, spawnFn) {
 function cleanEnv(env) {
   const e = { ...env };
   // Not a session inside another one, and never on an API key: the player's own plan pays, or it says so.
-  for (const k of Object.keys(e)) if (/^(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_SSE_PORT|ANTHROPIC_API_KEY)$/i.test(k)) delete e[k];
+  for (const k of Object.keys(e)) if (/^(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_SSE_PORT|ANTHROPIC_API_KEY|OPENAI_API_KEY|CODEX_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY)$/i.test(k)) delete e[k];
+  e.LEGWORK_ANSWERING = '1'; // Legwork inside that program, if the player has it there, keeps quiet (server.mjs)
   return e;
 }
 export function run(bin, args, { input, env = process.env, timeout = 180000, cwd = os.tmpdir(), spawnFn = spawn } = {}) {
@@ -76,6 +83,13 @@ export function signIn(bin, o) {
 }
 
 export const SIGNED_OUT = 'signedOut';
+// What went wrong, from what the program said.
+export function failure(say, name) {
+  if (/not (?:logged|signed) in|\/login|log ?in again|please sign ?in|sign ?in (?:again|required|to)|authenticat|oauth|\b401\b|unauthori[sz]ed/i.test(say)) return { ok: false, why: SIGNED_OUT, error: `${name} is not signed in.` };
+  if (/limit|quota|\b429\b|exhausted|out of credits/i.test(say)) return { ok: false, why: 'limit', error: `Your ${name} plan's limit is reached: ${say}` };
+  return { ok: false, why: 'failed', error: `${name} couldn't answer: ${say}` };
+}
+export const LATE = { ok: false, why: 'late', error: 'That took too long. Ask again, or ask something smaller.' };
 // One question. Returns { ok, text } or { ok: false, why, error }.
 export async function ask(bin, { system, prompt, mcp, dir, env = process.env, spawnFn, timeout }) {
   fs.mkdirSync(dir, { recursive: true });
@@ -91,11 +105,9 @@ export async function ask(bin, { system, prompt, mcp, dir, env = process.env, sp
     // An older Claude Code doesn't know the newest options: once more without them.
     if (/unknown option/i.test(r.err) && !r.out.trim()) r = await run(bin, args.filter((a, i) => !['--effort', '--setting-sources', '--disable-slash-commands'].includes(a) && !['--effort', '--setting-sources'].includes(args[i - 1])), { input: prompt, env, cwd: dir, spawnFn, timeout });
   } finally { for (const f of [sys, cfg]) try { fs.unlinkSync(f); } catch {} }
-  if (r.late) return { ok: false, why: 'late', error: 'That took too long. Ask again, or ask something smaller.' };
+  if (r.late) return LATE;
   let j = null; try { j = JSON.parse(r.out.trim().split('\n').pop()); } catch {}
   if (j && !j.is_error && String(j.result || '').trim()) return { ok: true, text: String(j.result).trim() };
   const say = String(j?.result || r.err || r.out || `it stopped (${r.code})`).trim().split('\n').slice(-2).join(' ').slice(0, 220);
-  if (/not logged in|\/login|log ?in again|sign ?in|authenticat|oauth/i.test(say)) return { ok: false, why: SIGNED_OUT, error: 'Claude Code is not signed in.' };
-  if (/limit/i.test(say)) return { ok: false, why: 'limit', error: `Your Claude plan's limit is reached: ${say}` };
-  return { ok: false, why: 'failed', error: `Claude couldn't answer: ${say}` };
+  return failure(say, 'Claude');
 }

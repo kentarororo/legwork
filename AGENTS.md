@@ -40,7 +40,7 @@ After installing or updating, tell the player to:
 
 1. restart their AI app,
 2. quit and restart the game once (WoW only loads new addon files at startup),
-3. in game, click the orc icon by the minimap, tick what they want on, then **My guides** and **Load my plan**.
+3. in game, click the orc icon by the minimap, tick what they want on, then **My guides** and **Load my plan**. After that first time the orc icon opens the Ask tab; the list is behind **What's on**.
 
 Claude desktop users can skip all of this: they drag `legwork.mcpb` onto Settings > Extensions.
 
@@ -57,6 +57,6 @@ If you have the Legwork tools, call `connect_game` first with a new player: it c
 - An addon Legwork comes with is never just gone. `connector/src/companions.mjs` puts a missing or broken one back without asking, unless the player set it to Not used, and the list behind the orc icon keeps a line for each one that says where it stands (`addon/Legwork/Kit.lua`).
 - Don't put any of those addons' code or data into Legwork's own files, and never write to their settings. The two exceptions are documented in docs/REFERENCE.md: PathLab's **Follow guides**, and the starting settings of TacoTip for a player who never ran it. OneForAll's author asks other addons not to touch its saved settings, frames or functions: don't. Asking an addon for something through its own chat command (`/polestar lite`, `/pathlab services`, `/dnav overlay`) is the same as the player typing it; it happens when the player ticks its line, or once when Legwork starts small.
 - Don't put anything new on the player's screen by default. The kit starts calm (`addon/Legwork/Screen.lua`): a new window, button or pop-up starts off, or stays away while the switch `calm` is on, and gets a line in the list behind the orc icon (`addon/Legwork/Choose.lua`). That list is the one thing that opens by itself, once.
-- Asking inside the game: `ask_in_game` checks it and opens the one sign-in when the player asks for that. The connector starts one program only, the player's own Claude Code (`connector/src/claude.mjs`), only to answer a question they typed in the game, and never on an API key.
+- Asking inside the game: `ask_in_game` checks it and opens the one sign-in when the player asks for that. The connector starts one kind of program only, the player's own AI (Claude Code, Codex or Antigravity: `connector/src/answerers.mjs`, started by `claude.mjs`), only to answer a question they typed in the game or to open its sign-in, and never on an API key.
 - Don't send players to chat commands. Whatever they need is a click: the orc icon's list, the Legwork window, or a button. Text the player sees in game names no commands.
 - Don't switch on a helper that acts for the player (sell grey items, repair, accept and hand in quests) unless the player asked for it.

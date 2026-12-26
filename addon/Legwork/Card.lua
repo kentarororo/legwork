@@ -112,7 +112,7 @@ function Card.Refresh(plan, done, total, first)
   else
     cur = nil
     card.step:SetText(("All %d steps done."):format(total))
-    card.where:SetText("Pick your next guide: click the orc icon, then My guides.")
+    card.where:SetText("Pick your next guide: click the orc icon, then Guides.")
     card.done:Hide(); card.skip:Hide(); card.group:Hide()
   end
   card:Show()
