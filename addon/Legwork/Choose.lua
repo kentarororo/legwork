@@ -226,7 +226,7 @@ function Ch.Build()
   frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("What do you want on?")
   frame.sub = UI.Font(frame, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 })
   frame.sub:SetPoint("TOPLEFT", PAD, -42); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
-  frame.sub:SetText("Pick one, or tick your own. The orc icon opens this again.")
+  frame.sub:SetText("Pick one, or tick your own. Behind the orc icon: What's on.")
   frame.presets = {}
   local w = (W - 2 * PAD - 6) / 2
   for i, p in ipairs(Ch.PRESETS) do
@@ -297,20 +297,26 @@ function Ch.IsShown() return frame ~= nil and frame:IsShown() and true or false 
 function Ch.Rows() return rows end
 function Ch.Frame() return frame end
 
--- The orc icon, wherever it was clicked. The Legwork window and this list are never open together.
+local function memo()
+  LegworkDB.choose = type(LegworkDB.choose) == "table" and LegworkDB.choose or {}
+  return LegworkDB.choose
+end
+-- The orc icon, wherever it was clicked. The Legwork window, the chat and this list are never open together.
 function Ch.Icon(button)
   if button == "RightButton" then ns.LoadPlan(); return end
-  if ns.Window.IsShown() then ns.Window.Hide() elseif Ch.IsShown() then Ch.Hide() else Ch.Answered(); Ch.Show() end
+  if ns.Window.IsShown() then ns.Window.Hide(); return end
+  if ns.Chat.IsShown() then ns.Chat.Hide(); return end
+  if Ch.IsShown() then Ch.Hide(); return end
+  -- The first time: what do you want on? From then on the chat, which has a button for this list.
+  local new = not memo().shown
+  Ch.Answered()
+  if new or not Set.On("talk") then Ch.Show() else ns.Chat.Show(true) end
 end
 
 -- ---------- the first start ----------
 -- Opens by itself at a quiet moment, until the player has answered it: a click on anything in it, or on the
 -- orc icon. Escape is no answer (it closes every window at once), so the list comes back at the next start,
 -- one time. After that it stays behind the orc icon.
-local function memo()
-  LegworkDB.choose = type(LegworkDB.choose) == "table" and LegworkDB.choose or {}
-  return LegworkDB.choose
-end
 function Ch.Answered()
   local d = memo()
   d.shown = d.shown or time()

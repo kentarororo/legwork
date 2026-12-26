@@ -27,6 +27,12 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      # Asking inside the game starts a program and writes into a running game's folder: try that on the real systems.
+      - uses: actions/checkout@v4
+        with: { path: src }
+      - name: Asking inside the game
+        run: npm ci && node --test test/talk.test.mjs
+        working-directory: src/connector
       - name: Make a stand-in game folder
         shell: bash
         run: |

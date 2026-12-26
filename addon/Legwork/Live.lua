@@ -1,7 +1,8 @@
 -- Legwork: a plan without a loading screen. The game reads an addon's files from disk at the moment it loads
 -- that addon, and an addon marked LoadOnDemand loads when another one asks for it. So the connector (in the
--- player's AI app) keeps a copy of the newest inbox in a few small addons, Legwork_Live1 to Legwork_Live5, and
--- the "Load my plan" button loads the next one: a plan that is newer than what the game has shows at once.
+-- player's AI app) keeps a copy of the newest inbox in a few small addons, Legwork_Live1 to Legwork_Live40, and
+-- the "Load my plan" button loads the next one: a plan that is newer than what the game has shows at once. An
+-- answer to a question asked in the game (Chat.lua) comes in the same way.
 -- Each of them loads once until the next loading screen. When there is nothing newer in it, when they are used
 -- up or in a fight, the button does what it always did: one loading screen, which also saves the character.
 -- Measured on Forever by others, new here: the outcome of every try is kept in LegworkDB.live, and two tries
@@ -10,7 +11,7 @@ local ADDON, ns = ...
 local C, P, Set = ns.C, ns.Plan, ns.Settings
 local V = {}
 ns.Live = V
-V.SLOTS = 5
+V.SLOTS = 40
 local L = "|cffffd14dLegwork:|r "
 
 function V.Slot(i) return "Legwork_Live" .. i end
@@ -55,10 +56,9 @@ function V.Fetch()
   return box
 end
 
--- Shows what the AI app sent since the last loading screen. True when that worked, so none is needed.
-function V.Open()
-  local box = V.Fetch()
-  if not box then return false end
+-- Takes over an inbox that came in this way: new plans play. False when it holds something only a loading screen
+-- can apply. quiet: say nothing when there is no new plan.
+function V.Take(box, quiet)
   local old = _G.Legwork_Inbox
   local change = type(box.settings) == "table" and box.settings.id
   local known = LegworkDB.ui and LegworkDB.ui.settingsId
@@ -71,7 +71,7 @@ function V.Open()
   local shown = ns.NewPlan(true)
   if test then
     print(L .. ("the test worked: this was sent %d seconds ago and came in without a loading screen."):format(math.max(0, time() - box.test.t)))
-  elseif not shown then
+  elseif not shown and not quiet then
     print(L .. "up to date, without a loading screen.")
   end
   if ns.Records and ns.Records.Lookup then pcall(ns.Records.Lookup) end
@@ -79,6 +79,14 @@ function V.Open()
   ns.UI.Refresh()
   if ns.Window then ns.Window.Refresh() end
   return true
+end
+
+-- Shows what the AI app sent since the last loading screen. True when that worked, so none is needed.
+function V.Open()
+  local box = V.Fetch()
+  if not box then return false end
+  if ns.Chat then ns.Chat.Read(box) end
+  return V.Take(box)
 end
 
 -- At login, after a loading screen that followed an empty try: was there something newer on disk all along?

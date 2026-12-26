@@ -363,7 +363,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     if new then print(("|cffffd14dLegwork:|r %s is installed for you. Quit and start the game once so it loads."):format(new)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
-      print("|cffffd14dLegwork:|r click the orc icon by the minimap to pick what's on and open your guides.")
+      print("|cffffd14dLegwork:|r click the orc icon by the minimap to pick what's on. After that it opens a small chat: ask anything about your character.")
     end
     -- Once: the helpers exist, and the ones that act start off. (Not on a calm screen: fewer lines at login.)
     if not LegworkDB.ui.toldHelpers and not Set.On("calm") then
@@ -373,6 +373,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- A plan that arrived since last time plays in Polestar: you asked for it (Guide me or your AI app).
     -- A side plan (Up next, or one saved with switch false) waits while the plan you follow has steps left.
     if ns.Live then pcall(ns.Live.Login) end
+    if ns.Chat then pcall(ns.Chat.Login) end
     ns.NewPlan()
     UI.Refresh()
     -- After a Sync from the window, open it again where the player was, and say what to do next.
@@ -459,6 +460,7 @@ f:SetScript("OnEvent", function(self, event, ...)
   else
     if event == "PLAYER_REGEN_ENABLED" and ns.Screen and ns.Screen.waiting then pcall(ns.Screen.Login) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Choose and loginDone then pcall(ns.Choose.First) end
+    if event == "QUEST_TURNED_IN" and ns.Send then ns.Send.OnQuestTurnedIn((...)) end
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
     if event == "ZONE_CHANGED_NEW_AREA" then
       ns.WatchBosses(self); ns.AutoLog()
@@ -487,7 +489,9 @@ SlashCmdList.LEGWORK = function(msg)
   elseif cmd == "lfg" then ns.LFG()
   elseif cmd == "check" then ns.CheckDeps(true); ns.CheckVersions(true)
   elseif cmd == "settings" or cmd == "plans" then ns.Window.Show(cmd)
-  elseif cmd == "ask" then ns.Window.Show("plans"); print("|cffffd14dLegwork:|r ask " .. ns.AppName() .. ", then press Load my plan. Guide me finds keys, attunements and quest chains in game.")
+  elseif cmd == "ask" then
+    if not Set.On("talk") then ns.Window.Show("plans"); print(L .. "asking in the game is switched off in Settings. Ask " .. ns.AppName() .. ", then press Load my plan.")
+    else ns.Chat.Show(true); if rest ~= "" then ns.Chat.Ask(rest) end end
   elseif cmd == "next" then ns.Window.Show("plans"); ns.Window.Guide("what next")
   elseif cmd == "guide" or cmd == "g" then
     ns.Window.Show("plans")

@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
+.frame{height:620px}
+.win.c{position:absolute;left:52px;top:34px;width:660px;height:552px;padding:16px 20px}
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:14px}.hd b{font-size:26px;color:var(--gold)}
+.log{font-size:20.5px;line-height:1.36;height:372px}
+.q{color:#f3ede0}.q b{color:var(--gold)}.a{color:#cfe0ff;margin:3px 0 17px}.a i{font-style:normal;color:#c77dff}.a em{font-style:normal;color:#70d070}
+.st2{font-size:17.5px;color:#c9c1b1;margin-bottom:9px}.st2 span{color:#70d070}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:10px}
+.ask{display:flex;gap:9px}.box{flex:1;border:1px solid #736647;background:#0a0907;font-size:19px;color:#f3ede0;display:flex;align-items:center;padding:0 11px}
+.say{position:absolute;left:762px;right:40px;top:48px}.say h2{font-size:38px;line-height:1.12}
+.pt{display:grid;grid-template-columns:30px 1fr;gap:16px 14px;margin-top:24px;font-size:20px;line-height:1.28;color:#e6dcc8}
+.pt b{color:var(--gold)}
+</style></head><body><div class="frame"><div class="art brush"></div>
+<div class="win c"><div class="hd"><span id="l"></span><b>Ask Legwork</b><span style="flex:1"></span><div class="btn">My guides</div><div class="btn">What's on</div><div class="btn">x</div></div>
+<div class="log"><div class="q"><b>You:</b> Is this dagger better than what I have on?</div>
+<div class="a">Not worth it. <i>[Fang of the Mire]</i> is 3 points behind your sword, too close to notice. Let someone else have it and keep saving for the bow.</div>
+<div class="q"><b>You:</b> ok, take me to the Blackmaw Hold quests then</div>
+<div class="a">Done. Four quests to pick up, two in Azshara where you stand now. Start with the scout by the shore. You are one level under the last boss, so bring a healer.<br><em>In your guide now, with the arrow.</em></div></div>
+<div class="st2"><span>Claude is open</span></div>
+<div class="chips"><div class="btn">What next?</div><div class="btn">Is it better?</div><div class="btn">How did I do?</div></div>
+<div class="ask"><div class="box">how much gold do I need for my mount?</div><div class="btn">Ask</div></div></div>
+<div class="say"><h2>Ask without leaving the game</h2><div class="pt">
+<span class="dot">1</span><span><b>Click the orc and type.</b> No loading screen, no second window.</span>
+<span class="dot">2</span><span><b>It knows this second.</b> Your gear, bags, quest counts and the item you just pointed at.</span>
+<span class="dot">3</span><span><b>Plans start by themselves.</b> The guide and its arrow are there when the answer is.</span>
+<span class="dot">4</span><span><b>Your own Claude.</b> It runs on the plan you have.</span></div></div>
+<div class="note">Illustration</div><div class="rim"></div></div>
+<script src="scene.js"></script><script>put('#l', logo(30));</script></body></html>

@@ -5,6 +5,30 @@
   Unlicense terms, which are compatible with GPL-3.0-only.
 - fengari (MIT): a Lua VM in JavaScript, used to read OneForAll's data files from your install.
 
+- Asking inside the game follows Forever AI Companion by lucasmenares,
+  https://github.com/lucasmenares/forever-ai-companion. Taken from it, rewritten: telling the game something with sound
+  files that are empty or silent (and asking again a moment later whether they play), a row of load-on-demand addons
+  that each bring one message, where Claude Code sits inside the Claude desktop app, the arguments that keep
+  `claude -p` to a plain chat, and the silent WAV. In `addon/Legwork/Chat.lua`, `connector/src/claude.mjs`,
+  `connector/src/talk.mjs` and `connector/src/live.mjs`. None of its name, characters, stories, art or voice files is
+  used. Its licence:
+
+  > MIT License
+  >
+  > Copyright (c) 2026 lucasmenares
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  > documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  > rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  > permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+  > Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  > WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - Stat weights for level 60 damage builds in `connector/src/weights.mjs`: from MythicSim,
   https://mythicsim.com/wow-forever/stat-priority (read 26 Dec 2026), licensed CC BY 4.0
   (https://creativecommons.org/licenses/by/4.0/). Changed: hit, crit, haste and expertise are given per 1% instead of

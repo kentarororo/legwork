@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { QuestieDB } from './src/db.mjs';
 import { INSTRUCTIONS, RULES } from './src/instructions.mjs';
 import { ensureSlots, liveSays } from './src/live.mjs';
+import { createTalk, ensureSignals } from './src/talk.mjs';
+import { startLocalMcp } from './src/localmcp.mjs';
 import { forget, KINDS as NOTE_KINDS, lately, memoryFile, noteSession, notesFor, remember } from './src/memory.mjs';
 import { Zones } from './src/zones.mjs';
 import { Planner } from './src/planner.mjs';
@@ -92,8 +94,10 @@ function checkNow(s, force) {
 // The character for an answer. A hunter's way of fighting comes from the combat log and is remembered, so a melee
 // hunter is not rated as an archer. used: who this answer is about, for the line that says what it was checked against.
 let used = null;
+let talk = null; // questions typed in the game (src/talk.mjs)
 function loadCharacter(game, who) {
-  const ch = readCharacter(game, who);
+  let ch = readCharacter(game, who);
+  if (talk) try { ch = talk.freshen(ch); } catch {} // the game told more with a question asked in it
   if (ch.classFile === 'HUNTER') {
     try {
       const book = readAdvice(ch.key), seen = fightingStyle(game, ch);
@@ -1755,7 +1759,7 @@ server.registerTool('settings', {
   };
 }));
 
-// The trial of plans without a loading screen: a message goes into the five small addons, and the button in
+// The trial of plans without a loading screen: a message goes into the small live addons, and the button in
 // game says how long it took to arrive.
 function liveTest(s) {
   const made = ensureSlots(s.addonsDir);
@@ -1765,9 +1769,29 @@ function liveTest(s) {
   appendLog(s.p, { e: 'live_test', made: made || undefined });
   return {
     sent: true, needsRestart: made || undefined, soFar: liveSays(readLegworkDB(s.game)?.db),
-    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs five small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the orc icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
+    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs a few small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the orc icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
   };
 }
+
+server.registerTool('ask_in_game', {
+  title: 'Asking inside the game',
+  description: 'The player can type a question in the game (orc icon) and gets the answer there, from their own Claude plan. This checks whether that works, and sets it up: Claude Code must be on this computer and signed in once. Use it when they ask to set it up, when it doesn\'t answer in the game, or when the game told them to sign in.',
+  inputSchema: { do: z.enum(['check', 'sign_in']).optional().describe('"check" (default), or "sign_in" to open Claude\'s sign-in page in their web browser when they asked for that') },
+}, wrap(async ({ do: what } = {}) => {
+  const s = ctx();
+  const made = ensureSlots(s.addonsDir) | ensureSignals(s.p);
+  if (!talk) return { works: false, why: 'switched off with LEGWORK_TALK=0' };
+  if (what === 'sign_in') return talk.signIn() ? { opened: true, tellThePlayer: 'Claude\'s sign-in page is opening in your web browser. Click Authorize there, then ask again in the game. That is once.' } : { opened: false, tellThePlayer: NO_CLAUDE_CODE };
+  const t = await talk.status();
+  const chars = readLegworkDB(s.game)?.db;
+  const say = made ? 'Quit and start the game once: it has to see a few new files first. Then click the orc icon and type a question.'
+    : t.claudeCode !== 'found' ? NO_CLAUDE_CODE : t.signedIn === false ? 'One sign-in is missing. Shall I open Claude\'s sign-in page in your web browser?'
+    : 'It is ready: click the orc icon in the game and type a question.';
+  return { claudeCode: t.claudeCode, signedIn: t.signedIn ?? 'unknown', listening: t.listening || 'another AI app on this computer is', needsRestart: made ? true : undefined, busyWith: t.busyWith,
+    sinceThisAppStarted: { asked: t.asked, answered: t.answered, picturesRead: t.pictures, picturesDamaged: t.damaged || undefined, lastProblem: t.lastError || undefined },
+    fromTheGame: chars?.talk || 'nothing asked yet', tellThePlayer: say };
+}));
+const NO_CLAUDE_CODE = 'Claude Code isn\'t on this computer yet: it is the part of Claude that can answer inside the game, on your own Claude plan. In the Claude app, click Code once and let it finish. Then ask me to check again.';
 
 server.registerTool('doctor', {
   title: 'Check the setup',
@@ -1792,6 +1816,7 @@ server.registerTool('doctor', {
     const created = ensureInboxAddon(s.p);
     r.legworkInbox = created ? 'was missing, so I created it: restart the game once' : 'installed';
     r.plansWithoutLoadingScreen = ensureSlots(s.addonsDir) ? 'just set up: works after the game restarts once' : liveSays(readLegworkDB(s.game)?.db);
+    if (talk) { const t = await talk.status(); r.askInGame = t.claudeCode !== 'found' ? 'needs Claude Code (call ask_in_game)' : t.signedIn === false ? 'needs one sign-in (call ask_in_game)' : `ready${t.lastError ? `; last problem: ${t.lastError}` : ''}`; }
     r.optionalAddons = Object.fromEntries(addonStatus(s.addonsDir).map(a => [a.name, a.installed ? `installed: ${a.adds}` : `not installed (adds ${a.adds})`]));
     // The guide sources, each found / loaded / failed.
     const ofa = oneForAll(s);
@@ -1990,6 +2015,22 @@ function startKit(game, p) {
     } catch {}
   }, 5000).unref?.();
 }
+// Questions typed in the game: Claude Code answers them with these same tools, reached on this computer only.
+const NOT_IN_GAME = new Set(['connect_game', 'update_legwork', 'feedback_report', 'doctor', 'ask_in_game', 'archive_plan', 'forget']);
+let localMcp = null;
+function localTools() {
+  const tools = new Map([...TOOLS].filter(([n]) => !NOT_IN_GAME.has(n)).map(([n, { cfg, handler }]) => [n, { cfg, handler: async a => {
+    const r = await handler(a);
+    return r?.isError || !RULES[n] ? r : { ...r, content: [...(r.content || []), { type: 'text', text: `How to use this: ${RULES[n]}` }] };
+  } }]));
+  return (localMcp = localMcp || startLocalMcp({ tools, version: VERSION }));
+}
+function startTalk(game, p) {
+  if (talk || process.env.LEGWORK_TALK === '0') return;
+  talk = createTalk({ p, callTool, mcp: localTools, readInbox: () => readInbox(p).inbox, writeInbox: i => writeInbox(p, i), log: o => appendLog(p, o),
+    savedAt: () => findSavedVariables(game)?.mtime, pending: () => readLegworkDB(game)?.db?.ask?.text || null, appName: () => clientApp || 'Claude' });
+  talk.start();
+}
 let broughtIn = false;
 function bringIn() {
   if (broughtIn) return;
@@ -2000,7 +2041,8 @@ function bringIn() {
     if (game) {
       const p = s ? s.p : paths(game);
       ensureInboxAddon(p);
-      try { ensureSlots(p.addons); } catch {}
+      try { ensureSlots(p.addons); ensureSignals(p); } catch {}
+      startTalk(game, p);
       readInbox(p); // restores lost plans from the backup
       const a = installAddon(p, path.join(HERE, 'addon'));
       if (s) s.addon = a;

@@ -11,7 +11,7 @@ end
 -- A fresh game for each scenario.
 local function boot(state, inbox, saved)
   MOCK = state
-  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow", "LegworkChoose" }) do _G[k] = nil end
+  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow", "LegworkChoose", "LegworkChat" }) do _G[k] = nil end
   dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua"); dofile(here .. "/polestar.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
@@ -593,9 +593,10 @@ do
   -- The game's addon menu under the minimap still opens Legwork with the button off.
   ns.Window.Hide()
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
-  check("addon menu entry opens the list of what's on", ns.Choose.IsShown())
+  check("addon menu entry opens the chat, once the first list is answered", ns.Chat.IsShown() and not ns.Choose.IsShown())
   Legwork_OnAddonCompartmentClick(nil, "LeftButton")
-  check("and closes it", not ns.Choose.IsShown())
+  check("and closes it", not ns.Chat.IsShown())
+  ns.Settings.Toggle("talk", false)
   local told = 0
   for _, l in ipairs(PRINTED) do if l:find("click the orc icon by the minimap", 1, true) then told = told + 1 end end
   check("login says once where Legwork's button is", told == 1 and LegworkDB.ui.toldWhere == true, told)
@@ -940,17 +941,16 @@ do
   check("delete: ticks once it's gone", ns.Plan.IsDone(p, del, true))
 end
 
--- 37. Nothing in game offers to answer questions: /lw ask points to the AI app, and no text says
--- "ask Claude directly".
+-- 37. With asking in the game switched off, /lw ask points to the AI app, and no text says "ask Claude directly".
 do
-  local ns = boot(char({ now = 9970 }), { plans = {}, legwork = { connector = "0.14.1", app = "Claude" } }, {})
+  local ns = boot(char({ now = 9970 }), { plans = {}, legwork = { connector = "0.14.1", app = "Claude" } }, { settings = { talk = false } })
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   local said = {}; local say0 = print
   print = function(m) said[#said + 1] = tostring(m) end
   SlashCmdList.LEGWORK("ask what next")
   print = say0
   local all = table.concat(said, " ")
-  check("/lw ask: points to the app, then the button", all:find("ask Claude, then press Load my plan", 1, true) ~= nil, all)
+  check("/lw ask: points to the app, then the button", all:find("Ask Claude, then press Load my plan", 1, true) ~= nil, all)
   check("/lw ask: opens the Guide tab", ns.Window.IsShown() and ns.Window.Tab() == "plans")
   check("nothing says ask directly", not all:find("directly", 1, true) and not (LegworkWindow.hint:GetText() or ""):find("directly", 1, true))
 end
@@ -1074,7 +1074,7 @@ end
 do
   local dir = "../addon/Legwork/"
   local files = { "Compat.lua", "Settings.lua", "Plan.lua", "Snapshot.lua", "Records.lua", "Journal.lua", "UI.lua",
-                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua", "Choose.lua", "Kit.lua", "Live.lua" }
+                  "Polestar.lua", "Window.lua", "Core.lua", "Helpers.lua", "Card.lua", "Arrow.lua", "Sets.lua", "Overlap.lua", "Route.lua", "Setup.lua", "Dungeon.lua", "Screen.lua", "Choose.lua", "Kit.lua", "Live.lua", "Send.lua", "Chat.lua" }
   local function code(f)
     local out, n = {}, 0
     for line in io.lines(dir .. f) do
@@ -1089,7 +1089,7 @@ do
                       "MoveForwardStart", "TurnLeftStart", "JumpOrAscendStart", "InteractUnit", "DeleteCursorItem",
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
-  local SYNC_CALLERS = { ["Choose.lua"] = { "^  ns%.Sync%(%)$", '^  if button == "RightButton" then ns%.LoadPlan%(%); return end$' }, ["Live.lua"] = { "^  ns%.Sync%(%)$" }, ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
+  local SYNC_CALLERS = { ["Choose.lua"] = { "^  ns%.Sync%(%)$", '^  if button == "RightButton" then ns%.LoadPlan%(%); return end$' }, ["Live.lua"] = { "^  ns%.Sync%(%)$" }, ["Chat.lua"] = { "^  ns%.Sync%(%)$" }, ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
                          ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"", "^    leaveOpen%(\"home\"%); ns%.Sync%(%); return true$" } }
   local bad = {}
   for _, f in ipairs(files) do
@@ -1116,6 +1116,10 @@ do
   local winAsk = false
   for _, l in ipairs(code("Window.lua")) do if l.text:find("^function Win%.Ask%(") then winAsk = true end end
   check("lint: Win.Ask is the window's only bare Sync", winAsk)
+  -- The chat's loading screen: only its own button (a click) gets there, by way of A.Press.
+  local ways = {}
+  for _, l in ipairs(code("Chat.lua")) do if l.text:find("A%.WithScreen%(") or l.text:find("A%.Press%(") then ways[#ways + 1] = l.text:gsub("^%s+", "") end end
+  check("lint: the chat reloads only from its button", #ways == 4 and ways[1]:find("^function A%.WithScreen") and ways[2]:find("^function A%.Press") and ways[3] == "return A.WithScreen()" and ways[4]:find("A%.WithScreen%(%) else A%.Press%(%) end$"), table.concat(ways, " / "))
   -- The other one is reload() on the Sets tab: only the lines of that tab (onClick handlers) may call it.
   local inSets, strays, calls = false, 0, 0
   for _, l in ipairs(code("Window.lua")) do
@@ -1174,7 +1178,7 @@ do
   local xml = io.open(dir .. "Bindings.xml"):read("*a")
   local calls = {}
   for body in xml:gmatch(">([^<]+)</Binding>") do calls[#calls + 1] = body end
-  check("lint: the only binding opens the window", #calls == 1 and calls[1]:match("^%s*LegworkWindow_Toggle%(%)%s*$") ~= nil, table.concat(calls, " | "))
+  check("lint: the bindings only open the window and the chat", #calls == 2 and calls[1]:match("^%s*LegworkWindow_Toggle%(%)%s*$") ~= nil and calls[2]:match("^%s*LegworkChat_Toggle%(%)%s*$") ~= nil, table.concat(calls, " | "))
   -- No mock of a Classic-only global the Forever client lacks.
   check("lint: the mock has no Classic quest log or skill globals", GetQuestLogTitle == nil and GetSkillLineInfo == nil)
 end
@@ -2475,7 +2479,8 @@ do
   ns = play({ saved = db, polestar = PolestarDB, pathlab = PathlabOptions, keep = true })
   check("next login: nothing asked, no list", #asked == 0 and not ns.Choose.IsShown() and PathlabOptions.panel == true, table.concat(asked, ", "))
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  check("next login: the orc icon shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
+  LegworkChat.on._scripts.OnClick(LegworkChat.on)
+  check("next login: the orc icon, then What's on, shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
 
   -- A whole addon: off for this character, with one loading screen from Done.
   click(ns, "score")
@@ -2836,6 +2841,106 @@ do
   end
   check("role: melee hunter for a hunter", roles("HUNTER").meleehunter == true)
   check("role: not for a mage", roles("MAGE").meleehunter == nil and roles("MAGE").caster == true)
+end
+
+-- 50. 0.31.0: a question asked in the game goes out as a picture, and its answer comes back in without a loading screen.
+do
+  local on, shots, reloads, plays = {}, 0, 0, 0
+  local function start(saved, over, disk)
+    on, shots, reloads = { here = true, beat1 = true }, 0, 0
+    local st = char({ now = 30000, gt = 100, addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" }, disk = {},
+      gear = { [1] = 9002 }, bags = { { 6948, 1 }, { 9001, 3 } }, log = { { id = 786, title = "Kolkar", level = 12, complete = false } }, objectives = { [786] = { { text = "Kolkar slain: 3/8", numFulfilled = 3, numRequired = 8, finished = false } } },
+      items = { [18816] = { name = "Perdition's Blade" } } })
+    for i = 1, 40 do st.addons["Legwork_Live" .. i] = "demand"; st.disk["Legwork_Live" .. i] = function() Legwork_Live = disk and disk() end end
+    for k, v in pairs(over or {}) do st[k] = v end
+    local ns = boot(st, { written = 29000, plans = {}, legwork = { app = "Claude" } }, saved or { lastSync = 29000, choose = { shown = 1 } })
+    ReloadUI = function() reloads = reloads + 1 end
+    Screenshot = function() shots = shots + 1; for _, f in ipairs(FRAMES) do if (rawget(f, "_events") or {}).SCREENSHOT_SUCCEEDED and f._scripts.OnEvent then f._scripts.OnEvent(f, "SCREENSHOT_SUCCEEDED") end end end
+    PlaySoundFile = function(p) plays = plays + 1; local n = p:match("sig\\(.-)%.wav$"); return on[n] and true or false, on[n] and 7 or nil end
+    StopSound = function() end
+    CVARS.screenshotFormat = "jpeg"; CVARS.Sound_EnableAllSound = "1"
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    reloads = 0
+    return ns, st
+  end
+  local answer
+  local box = function() return { written = 30010, plans = {}, chat = { [KEY] = { { id = answer, a = "Yes, by 12 points.\n[item:18816] is |cffbetter", t = 30009 } } } } end
+  local ns, st = start(nil, nil, box)
+  local text = "Is |cffa335ee|Hitem:18816::::|h[Perdition's Blade]|h|r better?"
+  check("ask: a link becomes its name and number", ns.Send.Clean(text) == "Is Perdition's Blade (item 18816) better?", ns.Send.Clean(text))
+  check("ask: a link in the newer colours too", ns.Send.Clean("|cnIQ4:|Hitem:5::|h[Belt]|h|r?") == "Belt (item 5)?", ns.Send.Clean("|cnIQ4:|Hitem:5::|h[Belt]|h|r?"))
+  ns.Chat.Show()
+  ns.Send.OnQuestTurnedIn(42)
+  local sent; local real = ns.Send.Picture
+  ns.Send.Picture = function(t, b, d) sent = t; return real(t, b, d) end
+  check("ask: it goes out", ns.Chat.Ask(text, { id = 18816, name = "Perdition's Blade" }) == true)
+  local r = ns.Chat.Pending(); answer = r.id
+  local pic; for _, f in ipairs(FRAMES) do if (rawget(f, "_events") or {}).SCREENSHOT_SUCCEEDED then pic = f end end
+  check("ask: the picture format is set for this one only", CVARS.screenshotFormat == "tga")
+  table.remove(TIMERS, 1)() -- one of them is the picture
+  for _ = 1, 3 do if shots == 0 then table.remove(TIMERS, 1)() end end
+  check("ask: one picture, and the player's format back", pic ~= nil and shots == 1 and CVARS.screenshotFormat == "jpeg", shots .. " " .. tostring(CVARS.screenshotFormat))
+  for _, want in ipairs({ "v=1", "c=Hunter-Realm", "q=Is Perdition's Blade (item 18816) better?", "h=18816|Perdition's Blade", "d=42", "g=1:9002", "o=786:0:3/8", "b=6948x1,9001x3", "s=1" }) do
+    check("ask: the message has " .. want, ("\n" .. sent .. "\n"):find("\n" .. want .. "\n", 1, true) ~= nil, sent)
+  end
+  check("ask: one question at a time", ns.Chat.Ask("And this?") == false)
+  ns.Chat.Look(); check("chat: sending", ns.Chat.Status():find("Sending", 1, true) ~= nil, ns.Chat.Status())
+  on["001"] = true; ns.Chat.Look()
+  check("chat: heard", ns.Chat.Status():find("Claude is working on it", 1, true) ~= nil, ns.Chat.Status())
+  MOCK.combat = true; on["002"] = true; ns.Chat.Look()
+  check("chat: an answer waits for the end of a fight", ns.Chat.Pending() ~= nil and ns.Chat.Status():find("after the fight", 1, true) ~= nil and (MOCK.loads or 0) == 0)
+  MOCK.combat = nil; ns.Chat.Look()
+  check("chat: the answer is in, without a loading screen", ns.Chat.Pending() == nil and r.a ~= nil and reloads == 0 and MOCK.loads == 1, tostring(r.a))
+  local shown = ns.Chat.Links(r.a)
+  check("chat: items are links, and codes in an answer do nothing", shown:find("|Hitem:18816::|h", 1, true) ~= nil and not shown:find("|cffbetter", 1, true), shown)
+  check("chat: the next question has its own two signals", (function() ns.Chat.Ask("next"); return ns.Chat.Pending().s end)() == 3)
+
+  -- Not heard: once more in full colours, then the loading screen that always works, from the button.
+  RUN_TIMERS()
+  local bright; ns.Send.Picture = function(_, b, d) bright = b; return true end
+  MOCK.gt = 109; ns.Chat.Look(); check("chat: not heard, brighter", bright == true and ns.Chat.Pending().try == 2)
+  MOCK.gt = 109 + 19; ns.Chat.Look()
+  local line, button = ns.Chat.Status()
+  check("chat: then it offers the loading screen", button == "Send with a loading screen" and reloads == 0, tostring(line))
+  ns.Chat.Press()
+  check("chat: the question is in the save file", reloads == 1 and LegworkDB.ask and LegworkDB.ask.text:find("\nq=next\n", 1, true) ~= nil)
+  local db = LegworkDB
+  ns = start(db, nil, function() return { written = 30020, plans = {}, chat = { [KEY] = { { id = LegworkDB.ask.id, a = "Go on." } } } } end)
+  check("chat: open again after it, still waiting", ns.Chat.IsShown() and ns.Chat.Pending() ~= nil and ns.Chat.Status():find("working", 1, true) ~= nil, ns.Chat.Status())
+  on["004"] = true; ns.Chat.Look()
+  check("chat: and the answer still comes in by itself", ns.Chat.Pending() == nil and LegworkDB.ask == nil and ns.Chat.List()[2].a == "Go on.")
+
+  -- The window is closed: the answer is said in chat.
+  answer = nil
+  ns = start(nil, nil, box); ns.Chat.Ask("hello"); answer = ns.Chat.Pending().id; ns.Chat.Hide()
+  on["001"], on["002"] = true, true; PRINTED = {}; ns.Chat.Look()
+  check("chat: closed, so it's a chat line", (PRINTED[1] or ""):find("Yes, by 12 points.", 1, true) ~= nil, PRINTED[1])
+  -- A game that says yes to every file: asked again a frame later.
+  local handles = {}
+  ns = start(nil, nil, box); ns.Chat.Ask("hello"); RUN_TIMERS()
+  PlaySoundFile = function(p) local n = p:match("sig\\(.-)%.wav$"); handles[#handles + 1] = n; return true, #handles end
+  C_Sound = { IsPlaying = function(h) return on[handles[h]] == true end }
+  ns.Chat.Look(); RUN_TIMERS()
+  check("chat: an empty file that says it plays is not a signal", ns.Chat.Pending() ~= nil and not ns.Chat.Pending().heard and (MOCK.loads or 0) == 0)
+  C_Sound = nil
+  -- Files the game hasn't seen: a restart, said once and plainly.
+  ns = start(nil, nil, nil); on = {}; ns.Chat.Show(); ns.Chat.Ask("hello"); MOCK.gt = 110; ns.Chat.Look()
+  check("chat: the first time needs one restart of the game", ns.Chat.Status():find("start the game once", 1, true) ~= nil, ns.Chat.Status())
+  -- No sound: it looks by itself every now and then.
+  ns = start({ lastSync = 29000, choose = { shown = 1 }, talk = { answers = 3 } }, nil, box); on = {}; CVARS.Sound_EnableAllSound = "0"
+  ns.Chat.Ask("hello"); answer = ns.Chat.Pending().id; ns.Chat.Pending().sent = 100; MOCK.gt = 113; ns.Chat.Look()
+  check("chat: works with the game's sound off", ns.Chat.Pending() == nil)
+  -- Used-up signals start again at one.
+  ns = start({ lastSync = 29000, choose = { shown = 1 }, talk = { sig = 401 } }, nil, box); ns.Chat.Ask("hello")
+  check("chat: signals start over", ns.Chat.Pending().s == 1 and ns.Chat.Pending().reset == true)
+  -- A long message: bags go first, then quests, never the question.
+  ns = start(nil, { bags = (function() local b = {}; for i = 1, 160 do b[i] = { 10000 + i * 37, i } end return b end)(), log = (function() local l = {}; for i = 1, 25 do l[i] = { id = 5000 + i * 91, title = "Q", level = 50, objectives = {} } end return l end)() })
+  local long = ns.Send.Fitting({ id = "1-1", q = ("why "):rep(100), s = 1 })
+  check("ask: a full bag still fits in one picture", long and #ns.Send.Packet(long) <= ns.Send.MOST and long:find("why why", 1, true) ~= nil)
+  -- What the buttons ask.
+  ns.Chat.SawItem("|cffa335ee|Hitem:18816::|h[Perdition's Blade]|h|r")
+  check("chat: the item you pointed at", ns.Chat.Chips()[2][2] == "Is Perdition's Blade better than what I have on?", ns.Chat.Chips()[2][2])
+  PlaySoundFile, StopSound, Screenshot = nil, nil, nil
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

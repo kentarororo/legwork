@@ -20,6 +20,14 @@ You ask in your own words. Your AI checks your level, quests, bags and gear, loo
 | *"How did that run go?"* | This run against your last one, read from your combat log: what to press more, and which buffs you were missing. |
 | *"There's too much on my screen."* | A calmer screen. Your AI changes the setup for you. |
 
+## Ask without leaving the game
+
+![In game: you ask whether a dagger is better, the answer comes back in the same window, and a plan starts in your guide](docs/img/chat.jpg)
+
+Click the orc icon and type. Your own Claude answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of your Claude plan.
+
+It needs the Claude desktop app open on the same computer, with its Code part, and one sign-in the first time. Every question counts toward your Claude plan's limits. **This part is new and on trial:** it works in every test outside the game, and players are trying it in the real one now. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](docs/REFERENCE.md#asking-inside-the-game).
+
 ## In the game
 
 ![In game: two routes on the map, one arrow, the guide window and gear score on a tooltip](docs/img/ingame.jpg)
@@ -82,7 +90,7 @@ Don't want one? Untick it, or tell your AI. Prices for gold plans come from [Auc
 
 - **It never plays for you.** It doesn't move your character, cast or pick targets, and it never deletes items.
 - **It does no chores unasked.** Selling grey items, repairing, and taking or handing in your guide's quests stay off until you switch them on.
-- **It sends nothing by itself.** From the internet it fetches only its own files from this repository. When your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs.
+- **It sends nothing by itself.** From the internet it fetches only its own files from this repository. When your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. A question you type in the game goes to Anthropic the same way, through your own Claude.
 - **It never needs control of your screen,** and it never changes a permission for you.
 
 Legwork reads the files the game writes and saves your plans in an addon file, the way other companion apps do. Blizzard hasn't reviewed it, so use it at your own risk.
@@ -91,7 +99,7 @@ Legwork reads the files the game writes and saves your plans in an addon file, t
 
 ![Your AI app, Legwork and the game, and what goes between them](docs/img/how.jpg)
 
-An addon can't go online or read files while you play. So the game saves your character at each loading screen, Legwork reads it for your AI, checks every plan against the game's data, and puts it where the game picks it up. More: [how it works](docs/REFERENCE.md#how-it-works) and [how plans are checked](docs/HARNESS.md).
+An addon can't go online or read files while you play. So, apart from [questions you type in the game](docs/REFERENCE.md#asking-inside-the-game), the game saves your character at each loading screen, Legwork reads it for your AI, checks every plan against the game's data, and puts it where the game picks it up. More: [how it works](docs/REFERENCE.md#how-it-works) and [how plans are checked](docs/HARNESS.md).
 
 **New, and still being tested in the real game.** Most of Legwork is tested against a mocked game and the addons' real files. See the [known gaps](docs/REFERENCE.md#known-gaps), and [tell us](https://github.com/kentarororo/legwork/issues) when a guide goes wrong.
 
@@ -104,6 +112,6 @@ An addon can't go online or read files while you play. So the game saves your ch
 
 ## Credits and licence
 
-Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm.
+Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm, and to lucasmenares, whose Forever AI Companion showed how a question can be answered inside the game.
 
 Legwork is a fan project, not made or endorsed by Blizzard Entertainment or by the authors of the addons it works with. Its code is written with AI (Claude). The pictures on this page are illustrations: the orc and the landscapes are AI-made, the windows are drawn to match the real ones, and none of it is Blizzard's art.

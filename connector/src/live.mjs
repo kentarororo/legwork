@@ -1,18 +1,19 @@
 // Plans without a loading screen. The game reads an addon's files from disk at the moment it loads that addon,
 // and an addon marked LoadOnDemand is loaded only when another one asks. So the connector keeps a copy of the
-// newest inbox in five small addons (Legwork_Live1 to 5); "Load my plan" in game loads the next one and shows
-// what is new (addon/Legwork/Live.lua). A new folder is only seen after the game restarts once.
+// newest inbox in small addons (Legwork_Live1 to 40); "Load my plan" and every answer to a question asked in the game
+// load the next one and show what is new (addon/Legwork/Live.lua, Chat.lua). Each loads once until a loading screen. A new folder is only seen after the game restarts once.
 import fs from 'fs';
 import path from 'path';
 import { VERSION } from './version.mjs';
 
-export const SLOTS = 5;
+export const SLOTS = 40;
 export const slotName = i => `Legwork_Live${i}`;
 const EMPTY = '-- Written by the Legwork connector. Nothing in it yet.\nLegwork_Live = nil\n';
 const toc = i => `## Interface: 16001, 16002
 ## Title: Legwork live slot ${i}
 ## Notes: Lets Legwork show a new plan without a loading screen. Leave it on. Managed by the connector.
 ## Category: Legwork
+## Group: Legwork
 ## LoadOnDemand: 1
 ## Dependencies: Legwork
 ## Version: ${VERSION}

@@ -4,7 +4,7 @@
 
 The [front page](../README.md) shows what Legwork is and how to install it. This page explains every part. For a walkthrough with troubleshooting, read the [guide](GUIDE.md).
 
-**On this page:** [Install](#install) · [What is on out of the box](#what-is-on-out-of-the-box) · [The addons](#the-addons-legwork-comes-with) · [Sets](#sets-your-own-combinations-of-addons) · [Other AI apps](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) · [Using it](#use) · [Settings](#settings) · [How it works](#how-it-works) · [Build and test](#build-and-test) · [Known gaps](#known-gaps)
+**On this page:** [Install](#install) · [What is on out of the box](#what-is-on-out-of-the-box) · [The addons](#the-addons-legwork-comes-with) · [Sets](#sets-your-own-combinations-of-addons) · [Other AI apps](#use-it-with-chatgpt-codex-gemini-or-any-mcp-app) · [Using it](#use) · [Asking inside the game](#asking-inside-the-game) · [Settings](#settings) · [How it works](#how-it-works) · [Build and test](#build-and-test) · [Known gaps](#known-gaps)
 
 ## Install
 
@@ -245,11 +245,28 @@ If neither knows the goal, the tab says so. Ask your AI app instead: it can look
 1. Ask in your own words. Every answer starts from your last save: place, quest log, finished quests, gear and bags. The app saves the plan.
 2. Press **Load my plan** in game. The plan opens in Polestar.
 
+### Asking inside the game
+
+*New in 0.31.0, on trial. Tested against a mocked game, not yet in the real one.*
+
+Click the orc icon (or bind a key under Options > Keybindings > Legwork) and type. The three buttons ask the usual things for you, and **Is it better?** means the last item you pointed at. Shift-click an item to put it in your question. You can walk on while it works; if you closed the window, the answer comes in chat. In a fight it waits until the fight is over.
+
+What you need: the Claude desktop app open on the same computer, and Claude Code, which comes with that app (click **Code** in it once) or on its own. The first question may open Claude's sign-in page in your web browser: click **Authorize**, once. Say *"does asking in the game work?"* to your AI and it checks each part.
+
+- **Who answers:** your own Claude, on your own Claude plan. It counts toward that plan's limits. Legwork never uses an API key for it and there is nothing to buy. It has Legwork's tools and web search, and no access to your files.
+- **How the question gets out:** an addon can't go online. When you press Ask, Legwork paints the question as a small block of coloured dots in the top left corner, takes one screenshot with the game's own screenshot function, and clears it, in about a tenth of a second. Legwork's connector reads that picture and deletes it. It looks at the newest pictures in the game's Screenshots folder for those dots, and leaves every other picture alone. Your question, and the things on your character it needs (level, place, gear, bags, quest counts, target), are in the dots.
+- **How the answer gets back:** the connector writes it into the forty helper addons, and makes a tiny silent sound file play or not, which is how the game notices. That is why the game has to be restarted once after this version arrives, and why it takes a few seconds longer with the game's sound off.
+- **If the picture doesn't work on your computer** (some screen filters and capture tools change colours), the window offers one loading screen instead. After two misses it does that by itself.
+- **About forty answers per login**, then the button asks for a loading screen, which starts a new forty.
+- **Your account:** Legwork uses only functions the game gives every addon, presses no keys for you and reads no game memory. Blizzard hasn't approved this way of talking to an addon and could close it. If that worries you, switch off **Ask Legwork in the game** in Settings: the orc icon then opens the Legwork window as before.
+
+For the technically minded: `LEGWORK_ANSWER_EFFORT` (low, medium, high) and `LEGWORK_ANSWER_MODEL` change how Claude answers, `LEGWORK_CLAUDE_PATH` names Claude Code when it isn't found, and `LEGWORK_TALK=0` keeps the connector from listening at all.
+
 **It remembers how you play.** Say "I only have an hour in the evening" or "I'm after Rhok'delar", and your AI keeps it as one line in a plain text file on your computer (`memory.md` in Legwork's folder). Every new chat, in any AI app, starts from it, together with what you did the last few days. Read it, change it, or say "forget that".
 
 **It follows up on its own advice.** What your AI tells you to go for is kept as a short line, and Legwork checks the outcome in your save and your combat log: you wear the item, the quest is done, you use the ability more. The next answer opens with that and with what changed since you last asked. "I lost the roll on that ring" keeps the ring as a target. "That was wrong, it starts in Kargath" is kept too, and comes back whenever that quest does. Ask *"how has your advice worked out?"* to see it all. It sits in `advice.json` in Legwork's folder on your computer, next to `memory.md`; delete it to start over.
 
-**Without a loading screen (new, on trial).** **Load my plan** first looks for the plan in one of five tiny helper addons (Legwork live slot 1 to 5), which the game can load while you play. If there is nothing new there, you get the usual short loading screen, which also saves your character. Ask your AI to *"test live delivery"* to see whether it works on your computer.
+**Without a loading screen (new, on trial).** **Load my plan** first looks for the plan in the next of forty tiny helper addons (Legwork live slot 1 to 40), which the game can load while you play. If there is nothing new there, you get the usual short loading screen, which also saves your character. Ask your AI to *"test live delivery"* to see whether it works on your computer.
 
 In Claude desktop, the **What next**, **Research a bigger goal**, **Replan**, **Gear**, **Gold**, **Dungeon**, **Review my rotation** and **Send feedback** prompts do the asking for you. "Guide me to the Onyxia attunement" in any AI app uses the same OneForAll guide as the game.
 
@@ -424,6 +441,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 ## Known gaps
 
+- Asking inside the game (0.31.0) has not been played in the real game yet. What is tested: the picture as the addon draws it, read back at several screen sizes, dimmed and with colours changed; the way back into a mocked game; and starting Claude Code on Windows, Mac and Linux with a stand-in for its answers.
 - Almost nothing from 0.20.0 on has been played in the real game yet (one dungeon run on 22 Dec 2026): the step card, the helpers, the overlap check, the fit check, the calm screen, the list of what's on and the first-run install of the seven addons are tested against a mocked game and the addons' real files only.
 - The addons Legwork comes with are pinned to the versions it was tested with. An author's newer release reaches you when a new Legwork carries it, or straight away from CurseForge.
 - Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.

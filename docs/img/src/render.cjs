@@ -1,6 +1,6 @@
 // Renders the README pictures: node render.cjs [name]   (all of them without a name)
 const { chromium } = require('playwright');
-const SHOTS = { banner: 438, social: 640, ingame: 720, choose: 760, home: 596, install: 380, how: 372 };
+const SHOTS = { banner: 438, social: 640, ingame: 720, choose: 760, chat: 620, home: 596, install: 380, how: 372 };
 (async () => {
   const b = await chromium.launch();
   for (const [f, h] of Object.entries(SHOTS)) {

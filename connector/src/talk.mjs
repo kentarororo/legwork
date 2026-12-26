@@ -1,0 +1,261 @@
+// Ask Legwork inside the game. The player types a question in the game and reads the answer there.
+//   Out of the game: the addon draws the question as a strip of small cells and has the game take one picture
+//   (picture.mjs reads it, and deletes that picture and no other). When that doesn't work on a computer, the
+//   question goes with a loading screen instead, in the save file.
+//   The answer: the player's own Claude Code with Legwork's tools (claude.mjs, localmcp.mjs).
+//   Into the game: the answer goes in the inbox and its copies (live.mjs). Which moment to look is told with
+//   sound files, the one thing the game reads again from disk while it runs: an empty one doesn't play, a silent
+//   one does. That idea, and reading an addon that loads on demand, come from Forever AI Companion
+//   (MIT, (c) 2026 lucasmenares; see THIRD_PARTY.md).
+import fs from 'fs';
+import path from 'path';
+import { homeDir } from './selfupdate.mjs';
+import { readPicture } from './picture.mjs';
+import { ask, findClaude, signedIn, signIn, SIGNED_OUT } from './claude.mjs';
+
+export const SIGNALS = 400;
+const KEEP = 20, SHOW = 8, BEAT = 4000, LOOK = 500, OLD = 15 * 60;
+const num = v => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? n : null; };
+const now = () => Math.floor(Date.now() / 1000);
+const readJson = f => { try { const v = JSON.parse(fs.readFileSync(f, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+function writeJson(f, v) { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v), 'utf8'); fs.renameSync(f + '.tmp', f); } catch {} }
+
+// ---------- sound files ----------
+export function silence(ms = 300, rate = 22050) {
+  const data = Math.round(rate * ms / 1000) * 2, b = Buffer.alloc(44 + data);
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(36 + data, 4); b.write('WAVEfmt ', 8, 'latin1'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36, 'latin1'); b.writeUInt32LE(data, 40);
+  return b;
+}
+const SILENT = silence(), NONE = Buffer.alloc(0);
+export const sigDir = p => path.join(p.inboxDir, 'sig');
+const sigFile = (p, n) => path.join(sigDir(p), `${typeof n === 'number' ? String(n).padStart(3, '0') : n}.wav`);
+function put(f, buf) {
+  for (let i = 0; i < 4; i++) { try { fs.writeFileSync(f, buf); return true; } catch { const until = Date.now() + 40; while (Date.now() < until) { /* the game has it open for a moment */ } } }
+  return false;
+}
+// The game only sees files that were there when it started, so they are all made at once. True: restart it once.
+export function ensureSignals(p) {
+  fs.mkdirSync(sigDir(p), { recursive: true });
+  const have = new Set(fs.readdirSync(sigDir(p))); let made = false;
+  for (let i = 1; i <= SIGNALS; i++) { const f = sigFile(p, i); if (!have.has(path.basename(f))) { put(f, NONE); made = true; } }
+  for (const [n, b] of [['here', SILENT], ['beat1', NONE], ['beat2', NONE]]) if (!have.has(`${n}.wav`)) { put(sigFile(p, n), b); made = true; }
+  return made;
+}
+export const ring = (p, n) => n >= 1 && n <= SIGNALS && put(sigFile(p, n), SILENT);
+export function clearSignals(p) { for (let i = 1; i <= SIGNALS; i++) { try { if (fs.statSync(sigFile(p, i)).size) put(sigFile(p, i), NONE); } catch {} } }
+
+// ---------- the message ----------
+// Lines "key=value", see addon/Legwork/Send.lua. Null when it isn't one.
+export function parseMessage(text) {
+  const f = {};
+  for (const l of String(text || '').split('\n')) { const m = /^([a-z]+)=(.*)$/.exec(l); if (m && !(m[1] in f)) f[m[1]] = m[2].trim(); }
+  if (f.v !== '1' || !/^[\w.-]{3,40}$/.test(f.id || '') || !f.c || f.c.length > 80 || !f.q) return null;
+  const list = (s, sep = ',') => (s ? s.split(sep).filter(Boolean) : []);
+  const [level, xp, xpMax, rested, money] = list0(f.l), [map, x, y, wc, wx, wy] = list0(f.p), [zone, subzone] = (f.z || '').split('|');
+  const [itemId, itemName] = split1(f.h), [tName, tLevel, tId, tKind] = (f.w || '').split('|');
+  return {
+    id: f.id, key: f.c, t: num(f.t) || now(), s: num(f.s) || 0, reset: f.r === '1', q: f.q.slice(0, 600),
+    level, xp, xpMax, rested, money, map, x, y, wc, wx, wy, zone: zone || null, subzone: subzone || null,
+    gear: 'g' in f ? list(f.g).map(g => g.split(':').map(Number)).filter(([s, id]) => s > 0 && id > 0) : null,
+    handedIn: list(f.d).map(Number).filter(n => n > 0),
+    log: 'o' in f ? list(f.o, ';').map(o => { const [id, done, parts] = o.split(':'); return { id: Number(id), done: done === '1', parts: list(parts).map(p => p.split('/').map(Number)) }; }).filter(o => o.id > 0) : null,
+    bags: 'b' in f ? list(f.b).map(b => b.split('x').map(Number)).filter(([id, n]) => id > 0 && n > 0) : null,
+    item: num(itemId) ? { id: Number(itemId), name: itemName || undefined } : null,
+    target: tName ? { name: tName, level: num(tLevel), npc: num(tId), kind: tKind || undefined } : null,
+    group: num(f.n), inside: f.i || null,
+  };
+}
+const list0 = s => (s ? s.split(',').map(num) : []);
+const split1 = s => { const i = (s || '').indexOf('|'); return i < 0 ? [s || '', ''] : [s.slice(0, i), s.slice(i + 1)]; };
+
+// The character as last saved, brought up to what the game said with the question.
+export function freshen(ch, m) {
+  if (!m || m.key !== ch.key || !(m.t > (ch.time || 0))) return ch;
+  const raw = { ...ch.raw }, out = { ...ch, raw, time: m.t, liveAt: m.t };
+  const set = (k, v, both = true) => { if (v != null) { out[k] = v; if (both) raw[k] = v; } };
+  for (const k of ['level', 'xp', 'xpMax', 'rested', 'money', 'zone']) { if (m[k] != null) raw[k] = m[k]; }
+  set('level', m.level); set('money', m.money);
+  if (m.zone) { set('zone', m.zone); out.subzone = raw.subzone = m.subzone || undefined; }
+  if (m.map) {
+    set('map', m.map); out.x = raw.x = m.x ?? undefined; out.y = raw.y = m.y ?? undefined;
+    out.pos = m.wc != null && m.wx != null && m.wy != null ? { c: m.wc, x: m.wx, y: m.wy } : null;
+    raw.wc = m.wc ?? undefined; raw.wx = m.wx ?? undefined; raw.wy = m.wy ?? undefined;
+  }
+  if (m.gear) {
+    const was = Array.isArray(ch.raw?.gear) ? ch.raw.gear : Object.values(ch.raw?.gear || {});
+    raw.gear = m.gear.map(([s, id]) => was.find(g => g.s === s && g.id === id) || { ...(was.find(g => g.id === id) || {}), s, id });
+  }
+  if (m.handedIn.length) out.completed = new Set([...ch.completed, ...m.handedIn]);
+  if (m.log) {
+    out.log = new Map(m.log.map(o => {
+      const q = ch.log.get(o.id) || { id: o.id }, objs = Array.isArray(q.objectives) ? q.objectives : Object.values(q.objectives || {});
+      return [o.id, { ...q, complete: o.done, objectives: o.parts.length ? o.parts.map(([have, need], i) => ({ ...(objs[i] || {}), text: String(objs[i]?.text || '').replace(/\d+\s*\/\s*\d+/, `${have}/${need}`) || undefined, have, need, done: have >= need })) : objs }];
+    }));
+    raw.log = [...out.log.values()];
+  }
+  if (m.bags) { out.bags = new Map(m.bags); raw.bags = Object.fromEntries(m.bags); }
+  return out;
+}
+
+// ---------- what Claude is told ----------
+export const SYSTEM = `You are Legwork, the player's assistant inside World of Warcraft: Forever. They typed a question in a small chat window in the game and read your answer there while they play.
+
+- Answer first, in one to four short lines, under 450 characters. Plain text: no markdown, no headings, no tables, no links, no emoji. A list is lines that start with "- ".
+- Write an item you name as [item:ID], for example [item:18816]; the game turns it into a link they can point at. Only with an id you got from a tool or from the message. Don't write the name next to it.
+- Forever is not Classic Era: quests, items, drops and dungeons differ. Take facts from the Legwork tools. Only when they don't cover it, use web search for WoW Forever. Never guess: say what you couldn't find.
+- What you get with the question is the game as it is this second. Don't ask them to save or reload, and don't mention files, tools, snapshots or "press Load my plan": a plan you save shows up by itself in their guide with the arrow.
+- When the answer is a route or several steps (a goal, an attunement, "take me to", "what next"), save it as a plan with guide, or resolve_goal then save_plan, and answer with the first step and that it's in their guide. Keep the plan they are on when this is on the side (switch: false).
+- "This" or "it" is the item they last pointed at, or their target. For "is it better", call compare_items: verdict and size of the gap first.
+- A few tool calls at most: they are waiting. No follow-up question unless you can't answer without it.
+- You plan, they play. Never offer to automate anything.`;
+
+export function promptFor(m, sheet, before = []) {
+  const bits = [];
+  if (before.length) bits.push('Earlier in this chat (oldest first):', ...before.map(b => `Player: ${b.q}\nYou: ${b.a}`), '');
+  const now_ = [m.zone && `in ${[m.subzone, m.zone].filter(Boolean).join(', ')}`, m.inside && `inside ${m.inside}`, m.group > 1 && `in a group of ${m.group}`].filter(Boolean).join(', ');
+  bits.push(`${m.key} is ${now_ || 'in the game'}.`);
+  if (m.item) bits.push(`Last item they pointed at: ${m.item.name || 'item'} (item ${m.item.id}).`);
+  if (m.target) bits.push(`Their target: ${m.target.name}${m.target.level ? `, level ${m.target.level < 0 ? '?? (a boss)' : m.target.level}` : ''}${m.target.kind ? `, ${m.target.kind}` : ''}${m.target.npc ? ` (npc ${m.target.npc})` : ''}.`);
+  if (sheet) bits.push('', 'What get_character says right now:', sheet);
+  bits.push('', `The player asks: ${m.q}`);
+  return bits.join('\n');
+}
+// What fits the game's window: no markdown, no control characters, nothing that the game would read as its own codes.
+export function plain(text, max = 900) {
+  let s = String(text || '').replace(/\r/g, '').replace(/```[a-z]*\n?/g, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\[([^\]\n]+)\]\((?:https?:)[^)\s]+\)/g, '$1').replace(/^\s*[*•]\s+/gm, '- ').replace(/\|/g, '/').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return s.length > max ? s.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : s;
+}
+
+// ---------- the watcher ----------
+// deps: p (paths), callTool(name, args), mcp() -> local tool endpoint, readInbox(), writeInbox(inbox), pending() -> message text from the
+// save file or null, savedAt() -> when the game last saved, log(obj), appName(), env, spawnFn
+export function createTalk(deps) {
+  const env = deps.env || process.env, home = homeDir(env), p = deps.p;
+  const files = { chat: path.join(home, 'talk.json'), live: path.join(home, 'live.json'), lock: path.join(home, 'talk.lock'), dir: path.join(home, 'talk') };
+  const shots = path.join(p.game, 'Screenshots');
+  const seen = new Map(), stats = { pictures: 0, damaged: 0, asked: 0, answered: 0, lastError: null };
+  let leader = false, beat = 0, lastSave = 0, queue = Promise.resolve(), timers = [], started = Date.now(), doing = null, signInAsked = 0;
+
+  // Claude desktop and another AI app can each run a connector: one of them listens.
+  function lead() {
+    const l = readJson(files.lock);
+    if (l.pid && l.pid !== process.pid && Date.now() - l.t < 20000) { let alive = true; try { process.kill(l.pid, 0); } catch (e) { alive = e.code === 'EPERM'; } if (alive) return (leader = false); }
+    writeJson(files.lock, { pid: process.pid, t: Date.now() });
+    return (leader = readJson(files.lock).pid === process.pid);
+  }
+  function tick() {
+    if (!lead()) return;
+    const a = (beat = 1 - beat) ? 'beat1' : 'beat2', b = beat ? 'beat2' : 'beat1';
+    if (fs.existsSync(sigDir(p))) { put(sigFile(p, a), SILENT); put(sigFile(p, b), NONE); }
+  }
+  const history = key => { const l = readJson(files.chat)[key]; return Array.isArray(l) ? l : []; };
+  function keep(key, row) {
+    const all = readJson(files.chat), l = history(key).filter(x => x.id !== row.id);
+    all[key] = [...l, row].slice(-KEEP); writeJson(files.chat, all);
+  }
+  // Puts the answers in the inbox: every copy of it has the last few.
+  function deliver(key) {
+    const inbox = deps.readInbox();
+    if (!inbox.chat || typeof inbox.chat !== 'object' || Array.isArray(inbox.chat)) inbox.chat = {};
+    inbox.chat[key] = history(key).slice(-SHOW).map(({ id, a, t, err, plan }) => ({ id, a, t, err: err ? true : undefined, plan: plan || undefined }));
+    deps.writeInbox(inbox);
+  }
+  const app = () => deps.appName?.() || 'Claude';
+  // Why there can't be an answer yet, in words for the game, or null.
+  async function ready(bin) {
+    if (!bin) return `One thing is missing: Claude Code, the part of Claude that can answer in the game. Open the Claude app, click Code once and let it finish, then ask again. (Or tell ${app()}: "set up asking in the game".)`;
+    if (await signedIn(bin, { env, spawnFn: deps.spawnFn }) === false) return signInNeeded(bin);
+    return null;
+  }
+  function signInNeeded(bin) {
+    if (Date.now() - signInAsked > 600000) { signInAsked = Date.now(); signIn(bin, { env, spawnFn: deps.spawnFn }); }
+    return 'One sign-in is needed, once. Claude\'s page is open in your web browser: click Authorize there, then ask again here.';
+  }
+  async function answer(m) {
+    const bin = (deps.findClaude || findClaude)(env), no = await ready(bin);
+    if (no) return { a: no, err: true };
+    let sheet = ''; try { sheet = (await deps.callTool('get_character', { character: m.key })).slice(0, 14000); } catch {}
+    const before = history(m.key).filter(x => !x.err && x.id !== m.id && x.t > now() - 7200).slice(-4);
+    const plans = () => JSON.stringify(deps.readInbox().plans?.[m.key] || []), was = plans();
+    const run = (await deps.mcp()).newRun();
+    let r;
+    try { r = await ask(bin, { system: SYSTEM, prompt: promptFor(m, sheet, before), mcp: run, dir: files.dir, env, spawnFn: deps.spawnFn }); } finally { run.end(); }
+    if (!r.ok) return { a: r.why === SIGNED_OUT ? signInNeeded(bin) : r.error, err: true };
+    return { a: plain(r.text), plan: plans() !== was || undefined, tools: run.calls() };
+  }
+  // A question, from a picture or from the save file. The same one can come twice: it is answered once.
+  function take(text, via) {
+    const m = parseMessage(text);
+    if (!m) return null;
+    if (seen.has(m.id)) { if (seen.get(m.id) === 'done') { deliver(m.key); ring(p, m.s); ring(p, m.s + 1); } return m; }
+    const old = history(m.key).find(x => x.id === m.id);
+    seen.set(m.id, old ? 'done' : 'busy');
+    if (m.reset) clearSignals(p);
+    if (old) { deliver(m.key); ring(p, m.s); ring(p, m.s + 1); return m; }
+    const live = readJson(files.live); live[m.key] = m; writeJson(files.live, live);
+    stats.asked++; stats.via = via;
+    ring(p, m.s); // heard
+    queue = queue.then(async () => {
+      const t0 = Date.now(); doing = m;
+      let r; try { r = await answer(m); } catch (e) { r = { a: `Something went wrong: ${String(e.message || e).slice(0, 160)}`, err: true }; }
+      doing = null;
+      keep(m.key, { id: m.id, q: m.q, a: r.a, t: now(), err: r.err, plan: r.plan });
+      seen.set(m.id, 'done');
+      try { deliver(m.key); } catch (e) { r.err = true; stats.lastError = String(e.message || e); }
+      ring(p, m.s + 1);
+      if (r.err) stats.lastError = r.a; else stats.answered++;
+      deps.log?.({ e: 'talk', via, ok: !r.err, secs: Math.round((Date.now() - t0) / 1000), tools: r.tools, plan: r.plan });
+    });
+    return m;
+  }
+
+  // New pictures only, by the name the game gives them. One without a message is the player's: it is left alone.
+  const looked = new Map(); let dirAt = 0;
+  function look() {
+    let d; try { d = fs.statSync(shots).mtimeMs; } catch { return; }
+    const open = [...looked.values()].some(v => v > 0);
+    if (d === dirAt && !open) return;
+    dirAt = d;
+    let names = []; try { names = fs.readdirSync(shots); } catch { return; }
+    for (const n of names) {
+      if (!/^WoWScrnShot_.*\.(tga|png)$/i.test(n)) continue;
+      const tries = looked.get(n); if (tries === 0) continue;
+      const f = path.join(shots, n);
+      let st; try { st = fs.statSync(f); } catch { continue; }
+      if (st.mtimeMs < started - 120000 || st.size > 200e6) { looked.set(n, 0); continue; }
+      let got = null; try { got = readPicture(fs.readFileSync(f)); } catch {}
+      if (!got) { const left = (tries ?? 8) - 1; looked.set(n, left); continue; } // half written, or the player's own
+      looked.set(n, 0); stats.pictures++;
+      if (got.damaged) stats.damaged++; else take(got.text, 'picture');
+      try { fs.unlinkSync(f); } catch { setTimeout(() => { try { fs.unlinkSync(f); } catch {} }, 2000).unref?.(); }
+    }
+    if (looked.size > 5000) looked.clear();
+  }
+  function saved() {
+    const at = deps.savedAt?.() || 0;
+    if (!at || at === lastSave) return;
+    lastSave = at;
+    let text = null; try { text = deps.pending?.(); } catch {}
+    const m = text && parseMessage(text);
+    if (m && now() - m.t < OLD) take(text, 'save');
+  }
+  return {
+    start() {
+      if (timers.length) return;
+      tick();
+      const loop = (fn, ms) => { const t = setInterval(() => { try { fn(); } catch {} }, ms); t.unref?.(); timers.push(t); };
+      loop(tick, BEAT); loop(() => { if (leader) look(); }, LOOK); loop(() => { if (leader) saved(); }, 2000);
+    },
+    stop() { timers.forEach(clearInterval); timers = []; },
+    take, look, saved, lead, idle: () => queue, stats, history,
+    // The newest word from the game about a character, whichever AI app asks.
+    freshen: ch => freshen(ch, readJson(files.live)[ch.key]),
+    async status() {
+      const bin = (deps.findClaude || findClaude)(env);
+      return { claudeCode: bin ? 'found' : 'not found', signedIn: bin ? await signedIn(bin, { env, spawnFn: deps.spawnFn }) : null, bin, listening: leader, busyWith: doing?.q, ...stats };
+    },
+    signIn() { const bin = (deps.findClaude || findClaude)(env); if (bin) { signInAsked = Date.now(); signIn(bin, { env, spawnFn: deps.spawnFn }); } return !!bin; },
+  };
+}
