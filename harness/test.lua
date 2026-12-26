@@ -1262,6 +1262,14 @@ do
   check("complete and turn in", t[2].t == "complete" and t[3].t == "turnin" and t[3].npcName == "Warlord Goretooth")
   check("collect with a count and a name from the text", t[4].t == "collect" and t[4].count == 2 and t[4].itemName == "Fire Plume Forged", t[4].itemName)
   do
+    local cross = { id = "c", mode = "cross", text = "Travel to Kalimdor: by zeppelin", done = { t = "continent", c = 1 } }
+    local dock = { id = "d", text = "Go to the dock", wp = { m = 1412, x = 0.343, y = 0.258, f = "l" }, done = { t = "near", m = 1412, x = 0.343, y = 0.258, r = 0.03, f = "l" } }
+    local bare = { id = "e", text = "Say hello", done = { t = "manual" } }
+    local o, ids = ns.Polestar.Steps({ id = "sea", steps = { cross, dock } })
+    check("over the sea: Polestar gets the place, and draws the way there itself", #o == 1 and ids[1] == "d" and o[1].goals[1].t == "goto", #o)
+    check("a crossing with no place after it stays", #ns.Polestar.Steps({ id = "sea2", steps = { cross, bare } }) == 2)
+  end
+  do
     local wp = { m = 1420, x = 0.6012, y = 0.5339, title = "Oliver Dwor" }
     local a = ns.Polestar.Step({ id = "b1", text = "Head north to Brill. Buy the Wooden Mallet from Oliver Dwor (60.1, 53.4).", wp = wp, done = { t = "item", id = 2493, n = 1 } }).goals[1]
     check("a step to buy something is a buy goal, with the seller", a.t == "buy" and a.item == 2493 and a.itemName == "Wooden Mallet" and a.npcName == "Oliver Dwor" and a.count == 1 and a.map == 1420, a.t)

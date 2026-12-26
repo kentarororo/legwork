@@ -159,6 +159,12 @@ function addSkyboats(steps, ch) {
   return n;
 }
 
+// The well-known ways between the continents, for players without Polestar (which draws the way itself).
+const CROSS = {
+  Horde: { 1: "the zeppelin to Orgrimmar from the tower outside Undercity, or the boat from Booty Bay to Ratchet", 0: "the zeppelin to Undercity or Grom'gol from the tower outside Orgrimmar, or the boat from Ratchet to Booty Bay" },
+  Alliance: { 1: 'the boat from Menethil Harbor in Wetlands to Theramore or Auberdine, or from Booty Bay to Ratchet', 0: 'the boat from Theramore or Auberdine to Menethil Harbor, or from Ratchet to Booty Bay' },
+};
+
 // Insert travel steps (fly / hearth / cross) into a finished, ordered step list, in place.
 // Returns { added, mode } where mode says what the network was built from.
 export function addTravel(steps, ch, { fallbackNodes = [], rxpTimes = null } = {}) {
@@ -199,7 +205,7 @@ function addWays(steps, ch, fallbackNodes, rxpTimes, boats) {
     const leg = s.leg;
     if (way?.mode === 'cross') {
       const name = CONTINENT[way.c] || 'the other continent';
-      ins.push({ kind: 'travel', mode: 'cross', id: `go-c${way.c}-${i}`, leg, text: `Travel to ${name} (boat or zeppelin)`, why: `The next stop is on ${name}.`, done: { t: 'continent', c: way.c } });
+      ins.push({ kind: 'travel', mode: 'cross', id: `go-c${way.c}-${i}`, leg, text: `Travel to ${name}: ${CROSS[ch.faction]?.[way.c] || 'by boat or zeppelin'}`, why: `The next stop is on ${name}.`, done: { t: 'continent', c: way.c } });
     } else if (way) {
       if (way.mode.startsWith('hearth')) {
         const hz = toZone(hearthPos, world);

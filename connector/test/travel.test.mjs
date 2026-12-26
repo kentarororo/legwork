@@ -70,7 +70,12 @@ test('another continent gets a boat or zeppelin step that ticks on arrival', () 
   const steps = [step('ek', 20, 0.5, 0.5)];
   addTravel(steps, ch());
   assert.equal(steps[0].mode, 'cross');
-  assert.equal(steps[0].text, 'Travel to Eastern Kingdoms (boat or zeppelin)');
+  assert.match(steps[0].text, /^Travel to Eastern Kingdoms: /);
+  for (const [faction, way] of [['Horde', /zeppelin to Undercity.+Orgrimmar/], ['Alliance', /boat from Theramore/]]) {
+    const own = [step('ek', 20, 0.5, 0.5)];
+    addTravel(own, ch({ faction }));
+    assert.match(own[0].text, way, 'names the line for ' + faction);
+  }
   assert.deepEqual(steps[0].done, { t: 'continent', c: 0 });
 });
 

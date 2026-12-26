@@ -274,9 +274,14 @@ end
 -- (being level 1 or more), so the guide ends by itself: Polestar takes no empty list. That is the third value.
 function B.Steps(plan, keep)
   local out, ids, last = {}, {}, nil
-  for _, s in ipairs(plan.steps or {}) do
+  local all = plan.steps or {}
+  for i, s in ipairs(all) do
     if type(s) == "table" then
-      if slain(plan, s) and not (keep and keep[s.id]) then last = s
+      local to = s.mode == "cross" and type(all[i + 1]) == "table" and type(all[i + 1].wp) == "table"
+      -- "Travel to Kalimdor": left out when the next step has a place, for Polestar then draws the whole way there,
+      -- with the right zeppelin or boat. The bare line had no arrow.
+      if to and not (keep and keep[s.id]) then -- left out
+      elseif slain(plan, s) and not (keep and keep[s.id]) then last = s
       else out[#out + 1] = B.Step(s); ids[#ids + 1] = s.id or false end
     end
   end
