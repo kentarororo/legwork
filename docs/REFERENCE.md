@@ -48,6 +48,7 @@ Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLa
 | Polestar's extras | Polestar runs in its own Lite Mode: guide, arrow, routes, dungeons and attunements. |
 | Routes and travel buttons (PathLab) | The whole addon rests. Polestar still draws its own route. |
 | Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles on Legwork's Home open them. No such line when OneForAll gathers minimap buttons into its own bar. |
+| Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The three buttons never touch it. |
 | Orc icon on my screen | Only the one by the minimap. |
 | Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The three buttons on top never touch these. |
 

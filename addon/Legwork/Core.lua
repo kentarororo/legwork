@@ -197,6 +197,13 @@ function ns.Play(plan, quiet)
   return true
 end
 
+-- Is this guide the one on your screen now? (Polestar can show another one.)
+function ns.Showing(plan)
+  if not plan then return false end
+  if ns.OwnGuide() then local on = P.Active(); return on ~= nil and on.id == plan.id end
+  return ns.Polestar ~= nil and ns.Polestar.Shows(plan)
+end
+
 -- Find a group for the step you're on: opens LFG Forever (its own window, the same as its minimap
 -- entry) and says which dungeon to pick there. Without LFG Forever, a line for the chat box.
 ns.GROUP_FINDER = { name = "LFG Forever", folder = "LFGForever", slash = "/lfg" }
@@ -258,6 +265,7 @@ function ns.VersionNotes()
   if lw and lw.connector and mine and lw.connector ~= mine then
     if lw.addonUpdated == lw.connector then
       -- The connector already put the new addon files in place; the game loads them on a restart.
+      out.loads = lw.connector
       out.mismatch = ("Legwork %s is installed. Quit and start the game to load it (you're still running %s)."):format(lw.connector, mine)
     else
       out.mismatch = ("Your Legwork addon is %s but the connector in %s is %s. Quit and start %s, then the game, and they match again."):format(mine, ns.AppName(), lw.connector, ns.AppName())
@@ -326,7 +334,7 @@ function ns.NewPlan(now)
     return true
   elseif plan and P.IsNew(plan) then
     P.MarkSeen(plan)
-    local msg = ("new guide, %s: %d steps, %d already done."):format(plan.goal or "untitled", total, done)
+    local msg = ("new guide, %s: %d step%s%s."):format(plan.goal or "untitled", total, total == 1 and "" or "s", done > 0 and (", %d already done"):format(done) or "")
     local function play()
       if ns.Play(plan, true) then
         UI.Toast(msg .. (ns.OwnGuide() and " It's on Legwork's step card." or " Playing it in Polestar."))
@@ -403,6 +411,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- Polestar and PathLab: both routes, or one when the player wants that.
     C_Timer.After(3, function() if ns.Route then pcall(ns.Route.Login) end end)
     -- The calm screen (Screen.lua): after the kit has built its buttons and panels, before the overlaps are said.
+    C_Timer.After(15, function() if ns.Screen then pcall(ns.Screen.QuestList) end end)
     C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end
       loginDone = true
       if ns.Choose then pcall(ns.Choose.First) end end) -- the first start: what do you want on?

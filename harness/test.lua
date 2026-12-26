@@ -648,7 +648,7 @@ do
   LegworkDB.settings = { updates = false }
   check("update note off with the switch", ns.VersionNotes().update == nil)
   ns.Window.Show("plans")
-  check("window shows the mismatch", (LegworkWindow.who:GetText() or ""):find("older than the other half", 1, true) ~= nil)
+  check("window shows the mismatch", (LegworkWindow.who:GetText() or ""):find("older", 1, true) ~= nil)
 end
 
 -- 24. Combat logging turns on inside a dungeon and off when you leave (only if Legwork turned it on).
@@ -1261,6 +1261,13 @@ do
   check("accept: place x100 on the live map", t[1].map == 1418 and t[1].x == 5.4 and t[1].y == 47.7 and t[1].f == nil, t[1].x)
   check("complete and turn in", t[2].t == "complete" and t[3].t == "turnin" and t[3].npcName == "Warlord Goretooth")
   check("collect with a count and a name from the text", t[4].t == "collect" and t[4].count == 2 and t[4].itemName == "Fire Plume Forged", t[4].itemName)
+  do
+    local wp = { m = 1420, x = 0.6012, y = 0.5339, title = "Oliver Dwor" }
+    local a = ns.Polestar.Step({ id = "b1", text = "Head north to Brill. Buy the Wooden Mallet from Oliver Dwor (60.1, 53.4).", wp = wp, done = { t = "item", id = 2493, n = 1 } }).goals[1]
+    check("a step to buy something is a buy goal, with the seller", a.t == "buy" and a.item == 2493 and a.itemName == "Wooden Mallet" and a.npcName == "Oliver Dwor" and a.count == 1 and a.map == 1420, a.t)
+    local b = ns.Polestar.Step({ id = "b2", text = "Get Wooden Mallet: sold by Oliver Dwor in Tirisfal Glades", wp = wp, done = { t = "item", id = 2493 } }).goals[1]
+    check("so is one that says who sells it", b.t == "buy" and b.itemName == "Wooden Mallet", b.t)
+  end
   check("destroy and equip (name from the game when it knows it)", t[5].t == "destroy" and t[5].itemName == "Old Key" and t[6].t == "equip" and t[6].itemName == "Lucky Hat", t[6].itemName)
   check("kill a boss by name and npc", t[7].t == "kill" and t[7].target == "General Drakkisath" and t[7].npc == 10363)
   check("level, skill", t[8].t == "level" and t[8].level == 58 and t[9].t == "skill" and t[9].skill == "Alchemy" and t[9].level == 250)
@@ -2981,6 +2988,30 @@ do
   check("app: closed, though the old files still play", ns.Chat.Status():find("Open the Claude app", 1, true) ~= nil, ns.Chat.Status())
   on[min()] = true; ns.Chat.Beat()
   check("app: and open again", ns.Chat.Status():find("Ready", 1, true) ~= nil, ns.Chat.Status())
+  -- An answer with a spot in it and no guide yet: one click makes the guide.
+  local keep_ = ns.Chat.List
+  ns.Chat.List = function() return { { q = "q", a = "Buy it from Oliver Dwor in Brill (60.1, 53.4)." } } end
+  check("chat: a spot in the answer offers the way there", ns.Chat.Chips()[1][1] == "Take me there")
+  ns.Chat.List = function() return { { q = "q", a = "In Brill (60.1, 53.4).", plan = true } } end
+  check("chat: not when the guide is made", ns.Chat.Chips()[1][1] == "What next?")
+  ns.Chat.List = keep_
+  -- Questie's quest list under Polestar's guide: closed once, said, and back with a tick.
+  do
+    local X, state = ns.Screen, C_AddOns.GetAddOnInfo
+    local keepQ, keepG, keepB, keepC = Questie, PolestarGuideFrame, Questie_BaseFrame, SlashCmdList.QUESTIECLASSIC
+    local real = ns.C.AddonState; ns.C.AddonState = function(f) if f == "Questie" or f == "Polestar" then return "loaded" end; return real(f) end
+    Questie = { db = { profile = { trackerEnabled = true } } }
+    SLASH_QUESTIECLASSIC1 = "/questie"; SlashCmdList.QUESTIECLASSIC = function(t) if t == "tracker" then Questie.db.profile.trackerEnabled = not Questie.db.profile.trackerEnabled end end
+    local function box(x, y, w, h) return { GetRect = function() return x, y, w, h end, IsVisible = function() return true end, GetEffectiveScale = function() return 1 end } end
+    LegworkDB.calm = {}
+    PolestarGuideFrame, Questie_BaseFrame = box(1000, 300, 250, 300), box(300, 300, 200, 200)
+    check("quest list: left alone when it is in the clear", not X.QuestList() and X.QuestListOn())
+    Questie_BaseFrame = box(1050, 350, 200, 200)
+    check("quest list: closed when the guide covers it", X.QuestList() and not X.QuestListOn())
+    check("quest list: a tick brings it back", ns.Choose.Find("questlist").set(true) and X.QuestListOn())
+    check("quest list: and then it stays", not X.QuestList() and X.QuestListOn())
+    ns.C.AddonState = real; Questie, PolestarGuideFrame, Questie_BaseFrame, SlashCmdList.QUESTIECLASSIC, SLASH_QUESTIECLASSIC1 = keepQ, keepG, keepB, keepC, nil
+  end
   -- Only gear is offered for "Is it better?".
   local info = GetItemInfoInstant
   GetItemInfoInstant = function(id) return id, "", "", id == 4604 and "INVTYPE_NON_EQUIP_IGNORE" or "INVTYPE_WEAPON" end

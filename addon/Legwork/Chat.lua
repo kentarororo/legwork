@@ -335,11 +335,18 @@ function A.SawItem(link)
 end
 function A.LastItem() return last.item and GetTime() - last.at < 180 and last.item or nil end
 
+-- The last answer names a spot, and there is no guide to it yet: one click makes one.
+function A.Spot()
+  local list = A.List()
+  local r = list[#list]
+  return r ~= nil and r.a ~= nil and not r.err and not r.plan and r.a:find("%(%d+%.?%d*, ?%d+%.?%d*%)") ~= nil
+end
 function A.Chips()
   local item = A.LastItem()
   local inside = IsInInstance ~= nil and IsInInstance() and true or false
   return {
-    inside and { "This dungeon", "Brief me on this dungeon: my quests here, the bosses in order and the drops I want." }
+    A.Spot() and { "Take me there", "Take me there: put the way to what you just told me in my guide." }
+      or inside and { "This dungeon", "Brief me on this dungeon: my quests here, the bosses in order and the drops I want." }
       or { "What next?", "What should I do next?" },
     item and { "Is it better?", ("Is %s better than what I have on?"):format(item.name), item = item, help = item.name }
       or { "My best upgrade", "What is my best gear upgrade I can realistically get now?" },
@@ -353,6 +360,7 @@ local function render()
   if #list == 0 then
     frame.empty:Show()
   else frame.empty:Hide() end
+  local newest; for _, r in ipairs(list) do if r.plan then newest = r end end -- where its guide is now
   for _, r in ipairs(list) do
     frame.log:AddMessage("|cffffd14dYou:|r " .. r.q, 0.95, 0.93, 0.88)
     if r.a then
@@ -361,7 +369,7 @@ local function render()
       for line in (text .. "\n"):gmatch("(.-)\n") do
         if line ~= "" then if r.err then frame.log:AddMessage(line, 1, 0.69, 0.38) else frame.log:AddMessage(line, 0.8, 0.88, 1) end end
       end
-      if r.plan then frame.log:AddMessage(ns.MissingLine and ns.MissingLine() and "Saved on the Guides tab." or "In your guide now, with the arrow.", 0.44, 0.82, 0.44) end
+      if r.plan and r == newest then frame.log:AddMessage(ns.Showing(ns.Plan.Active()) and "In your guide now, with the arrow." or "Saved on the Guides tab: click it there to play it.", 0.44, 0.82, 0.44) end
       frame.log:AddMessage(" ")
     end
   end

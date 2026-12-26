@@ -318,7 +318,7 @@ function DRAW.plans()
   for _, p in ipairs(plans) do
     local n = #(p.steps or {})
     local isActive = active and active.id == p.id
-    list[#list + 1] = { a = isActive and "Playing" or "", b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
+    list[#list + 1] = { a = isActive and (ns.Showing(p) and "Playing" or "Your guide") or "", b = p.goal or p.id, c = ("%d steps, saved %s"):format(n, UI.Ago(p.created)),
       onClick = function() ns.Play(p); UI.Refresh(); Win.Refresh() end,
       tip = { p.goal or p.id, { ("Click to play this guide in %s."):format(ns.Player()), 1, 1, 1 } } }
   end
@@ -858,7 +858,8 @@ end
 function Win.Refresh()
   if not frame or not frame:IsShown() then return end
   local v = ns.VersionNotes and ns.VersionNotes() or {}
-  local note = v.mismatch and "|cffff6060Half of Legwork is older than the other half: restart your AI app, then the game.|r"
+  local note = v.loads and ("|cffffd14dVersion %s is in: restart the game once.|r"):format(v.loads)
+    or v.mismatch and "|cffff6060Half of it is older: restart your AI app, then the game.|r"
     or v.update and ("|cffffd14dNew Legwork out: ask %s: \"update Legwork from github.com/kentarororo/legwork\".|r"):format(ns.AppName())
   frame.who:SetText(("%s, saved %s."):format(C.CharKey(), UI.Ago(Win.SavedAt())) .. (note and ("  " .. note) or ""))
   local fighting = InCombatLockdown and InCombatLockdown()

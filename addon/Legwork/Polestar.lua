@@ -72,7 +72,7 @@ local function round(v) return math.floor(v * 100 + 0.5) / 100 end
 -- What each goal needs, as Polestar's guide format lists it (docs/PACK_FORMAT.md, "Goals").
 local NEEDS = {
   accept = { quest = num, title = str }, turnin = { quest = num, title = str }, complete = { quest = num, title = str },
-  destroy = { item = num, itemName = str }, equip = { item = num, itemName = str }, collect = { item = num, itemName = str },
+  destroy = { item = num, itemName = str }, equip = { item = num, itemName = str }, collect = { item = num, itemName = str }, buy = { item = num, itemName = str },
   kill = { target = str }, ["goto"] = { map = num, x = num, y = num }, enter = { location = str },
   sethome = { location = str }, fly = { location = str }, hearth = { location = str }, getfp = { location = str },
   die = { location = str, map = num, x = num, y = num }, level = { level = num }, skill = { skill = str, level = num },
@@ -127,6 +127,7 @@ local function itemName(id, text)
   text = type(text) == "string" and text or ""
   local n = text:match("^Get (.-):") or text:match("^Have (.+)$") or text:match("^Delete (.+)$")
     or text:match("^Equip (.+)$") or text:match("^Buy %d+ (.+)$")
+    or text:match("[Bb]uy the (.-) from ") or text:match("[Bb]uy (.-) from ")
   if str(n) then return (n:gsub("%.$", "")) end
   return "Item " .. tostring(id)
 end
@@ -179,6 +180,9 @@ local function goalOf(step, d)
     return { t = "accept", quest = id, title = questTitle(id, text), npcName = str(step.npc) and step.npc or nil, minLevel = num(step.lvl) and step.lvl or nil }
   elseif t == "quest_ready" then return { t = "complete", quest = id, title = questTitle(id, text) }
   elseif t == "quest_done" then return { t = "turnin", quest = id, title = questTitle(id, text), npcName = str(step.npc) and step.npc or nil }
+  elseif t == "item" and str(text) and (text:find("^Buy ") or text:find("[%.,] [Bb]uy ") or text:find(": sold by ", 1, true)) then
+    local who = type(step.wp) == "table" and str(step.wp.title) and step.wp.title or nil
+    return { t = "buy", item = id, itemName = itemName(id, text), npcName = str(step.npc) and step.npc or who, count = num(d.n) and d.n > 1 and d.n or 1 }
   elseif t == "item" then return { t = "collect", item = id, itemName = itemName(id, text), count = num(d.n) and d.n > 1 and d.n or nil }
   elseif t == "noitem" then return { t = "destroy", item = id, itemName = itemName(id, text) }
   elseif t == "gear" then return { t = "equip", item = id, itemName = itemName(id, text) }
@@ -441,7 +445,13 @@ function B.Play(plan, quiet)
   if type(before) == "string" and not B.PlanOf(before) and not before:find("^lookup/") then back = before end
   LegworkDB.polestar = { plan = plan.id, guide = gid, t = time(), back = back }
   if not quiet then say(("playing %s in Polestar."):format(goal)) end
+  if ns.Screen and C_Timer then C_Timer.After(3, function() pcall(ns.Screen.QuestList) end) end -- its window may have opened over the quest list
   return true
+end
+
+function B.Shows(plan)
+  local on = type(shown) == "string" and B.PlanOf(shown)
+  return on and on.id == plan.id or false
 end
 
 -- Hooked as this file loads: Polestar is an OptionalDep, so it's loaded already.

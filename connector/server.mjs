@@ -1824,7 +1824,7 @@ server.registerTool('ask_in_game', {
     : t.state === 'signedOut' ? `One sign-in is missing. Shall I open ${a.name}'s sign-in page in your web browser?`
     : t.state === 'key' ? `${a.program} is signed in with an API key, which costs money for each question, so Legwork doesn't use it. Sign it in with your ${a.name} account, or pick another AI.`
     : `It is ready, and ${a.name} answers: click the orc icon in the game and type a question.`;
-  return { answersWith: `${a.name}${t.with === 'auto' ? ' (picked by itself)' : ''}`, state: t.state, each: t.each, listening: t.listening || 'another AI app on this computer is', needsRestart: made ? true : undefined, busyWith: t.busyWith,
+  return { answersWith: `${a.name}${t.with === 'auto' ? ' (picked by itself)' : ''}`, state: t.state, each: t.each, listening: t.listening || 'yes, through another window or AI app that also runs Legwork on this computer', needsRestart: made ? true : undefined, busyWith: t.busyWith,
     sinceThisAppStarted: { asked: t.asked, answered: t.answered, picturesRead: t.pictures, picturesDamaged: t.damaged || undefined, lastProblem: t.lastError || undefined },
     fromTheGame: readLegworkDB(s.game)?.db?.talk || 'nothing asked yet', ...(t.state === 'missing' && !made ? missingProgram(a) : { tellThePlayer: say }) };
 }));
@@ -1888,7 +1888,7 @@ server.registerTool('doctor', {
     const mism = [toc && toc !== VERSION ? `addon folder is ${toc}` : null, ...new Set(synced.filter(v => v !== VERSION).map(v => `last save came from addon ${v}`))].filter(Boolean);
     const up = await updateCheck(s);
     r.updates = up.off ? 'update check switched off' : up.error ? up.error : up.text || 'not checked yet';
-    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. The player quits and starts this app, then the game: Legwork puts the matching addon in by itself.` : `all ${VERSION}`;
+    r.versions = mism.length ? `MISMATCH with connector ${VERSION}: ${mism.join('; ')}. ${toc === VERSION ? 'The new addon is in its folder: the player restarts the game once. (If they did since, one loading screen brings a fresh save.)' : 'Legwork puts the matching addon in by itself; then the player restarts the game once. If it stays, restart this app, then the game.'}` : `all ${VERSION}`;
     const ib = readInbox(s.p);
     if (ib.restored) r.restored = 'Saved plans were missing from the game folder; restored them from the backup.';
     r.plans = Object.fromEntries(Object.entries(ib.inbox.plans || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : Object.values(v)).map(p => p.goal)]));

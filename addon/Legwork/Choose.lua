@@ -79,6 +79,10 @@ local overlay = switch("dungeonmap", "Dungeon Maps", "Map on screen inside dunge
 overlay.of = "DungeonNav"
 overlay.get = function() return ns.Dungeon.Shown() end
 
+local list = { key = "questlist", who = "Questie", label = "Quest list", help = "All your quests with their counts, on your screen. Your guide's window shows the ones you're on.",
+  has = function() return ns.Screen.HasQuestList() end, get = function() return ns.Screen.QuestListOn() end, set = function(on) return ns.Screen.SetQuestList(on) end,
+  own = true } -- yours to tick: the two buttons leave it
+
 -- few: ticked in "My guide and helpers", which is how Legwork starts.
 Ch.LIST = {
   { head = "ON MY SCREEN" },
@@ -86,7 +90,7 @@ Ch.LIST = {
   addon("ofa", "OneForAll", "OneForAll", "Dungeon tracker and loot feed", "OneForAll's windows: bosses and quests while you're in a dungeon, what you looted, and more on tooltips. Off: the whole addon rests. Guide me still uses its quest chains."),
   addon("score", "TacoTip", "TacoTip", "Gear score on tooltips", "Point at a player to see gear score, item level and talents."),
   addon("lfg", "LFGForever", "LFG Forever", "Group finder", "Find a dungeon or raid group from the game's own Group Finder window. Off: Find a group puts a line in your chat box instead."),
-  routes, overlay, extras,
+  routes, overlay, list, extras,
   switch("addonbuttons", "all of them", "Other addons' minimap buttons", "The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip. Off: you open them from Legwork's own window.",
     function() return ns.Screen.HasButtons() end),
   switch("floating", "Legwork", "Orc icon on my screen", "A second orc icon that you can drag anywhere. The one by the minimap stays."),
@@ -160,7 +164,7 @@ function Ch.Preset(id)
   -- The switch behind it all: a new addon Legwork comes with starts the way the player likes it.
   if not Set.On("calm") then Set.Toggle("calm", true) end
   for _, r in ipairs(Ch.LIST) do
-    if r.key and not r.chore and r.has() and can(r) and (r.get() and true or false) ~= p.want(r) then r.set(p.want(r)) end
+    if r.key and not r.chore and not r.own and r.has() and can(r) and (r.get() and true or false) ~= p.want(r) then r.set(p.want(r)) end
   end
   UI.Refresh(); Ch.Refresh()
   return true
@@ -170,7 +174,7 @@ function Ch.Matches()
   for _, p in ipairs(Ch.PRESETS) do
     local same = true
     for _, r in ipairs(Ch.LIST) do
-      if r.key and not r.chore and r.has() and can(r) and (r.get() and true or false) ~= p.want(r) then same = false end
+      if r.key and not r.chore and not r.own and r.has() and can(r) and (r.get() and true or false) ~= p.want(r) then same = false end
     end
     if same then return p.id end
   end

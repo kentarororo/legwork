@@ -17,6 +17,9 @@
 --   TacoTip      a first-time player starts with gear score, item level and talents on tooltips, and without
 --                its portrait, bars, pop-ups and sounds. Only when TacoTip has no saved settings at all:
 --                a player who has used it before keeps every setting (see X.TacoTip).
+--   Questie      its quest list and Polestar's guide window both start under the minimap, one on top of the other,
+--                and the guide shows the same counts. When they really overlap, the list is closed once, with
+--                Questie's own command (/questie tracker), and Legwork says so. A tick in What's on brings it back.
 --   Legwork      the boot button stays off your screen unless you put it there, and the dungeon overlay map
 --                waits for its key (Dungeon.lua).
 -- Switching calm off undoes what Legwork did, and nothing you did yourself. Never in combat.
@@ -34,6 +37,7 @@ local function did()
   return LegworkDB.calm
 end
 local function loaded(folder) return Set.Uses(folder) and C.AddonState(folder) == "loaded" end
+local function num(v) return type(v) == "number" and not C.Secret(v) end
 local function busy() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
 -- Types an addon's own chat command. True when it has one and it didn't fail.
 local function command(slash, text)
@@ -154,6 +158,39 @@ function X.Buttons()
   return n
 end
 
+-- ---------- Questie's quest list under Polestar's guide ----------
+local function questie()
+  local q = loaded("Questie") and type(_G.Questie) == "table" and _G.Questie.db
+  local p = type(q) == "table" and q.profile
+  return type(p) == "table" and p or nil
+end
+function X.HasQuestList() return questie() ~= nil end
+function X.QuestListOn() local p = questie(); return p ~= nil and p.trackerEnabled ~= false end
+function X.SetQuestList(on)
+  if busy() then print(L .. "not in combat. Try again after the fight."); return false end
+  if X.QuestListOn() ~= on then command("/questie", "tracker") end
+  did().questlist = on and "theirs" or "off"
+  return X.QuestListOn() == on
+end
+-- How much of a lies under b, from 0 to 1.
+local function under(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" or not (a.GetRect and b.GetRect and a:IsVisible() and b:IsVisible()) then return 0 end
+  local ax, ay, aw, ah = a:GetRect(); local bx, by, bw, bh = b:GetRect()
+  if not (num(ax) and num(aw) and num(bx) and num(bw)) or aw <= 0 or ah <= 0 then return 0 end
+  local s, t = a:GetEffectiveScale(), b:GetEffectiveScale()
+  ax, ay, aw, ah, bx, by, bw, bh = ax * s, ay * s, aw * s, ah * s, bx * t, by * t, bw * t, bh * t
+  local w, h = math.min(ax + aw, bx + bw) - math.max(ax, bx), math.min(ay + ah, by + bh) - math.max(ay, by)
+  return w > 0 and h > 0 and w * h / (aw * ah) or 0
+end
+function X.QuestList()
+  if not X.On() or did().questlist or busy() or not loaded("Polestar") or not X.QuestListOn() then return false end
+  if under(_G.Questie_BaseFrame, _G.PolestarGuideFrame) < 0.25 then return false end
+  if not (command("/questie", "tracker") and not X.QuestListOn()) then return false end
+  did().questlist = "legwork"
+  print(L .. "Questie's quest list was under your guide, which shows the same counts, so I closed it. Orc icon, What's on, brings it back.")
+  return true
+end
+
 -- ---------- TacoTip: how a first-time player starts ----------
 -- The one place Legwork sets another addon's settings up front. It runs as Legwork loads, before the game
 -- has loaded TacoTip (addons load by name): a player with saved TacoTip settings has theirs loaded over
@@ -187,6 +224,7 @@ function X.Sync()
   if X.Polestar() then out[#out + 1] = X.On() and "Polestar plays your guide in its Lite Mode" or "Polestar is back in its Full Mode" end
   if X.Pathlab() then out[#out + 1] = Set.On("travelpanel") and "PathLab's services panel is open" or "PathLab's services panel is closed" end
   X.Buttons() -- after Polestar: switching its mode shows its button again
+  if not X.On() and did().questlist == "legwork" then if not X.QuestListOn() then command("/questie", "tracker") end; did().questlist = nil end
   if ns.Window and ns.Window.UpdateFloating then ns.Window.UpdateFloating() end
   return out
 end
