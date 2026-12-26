@@ -161,6 +161,7 @@ function P.Near(t)
   local m, x, y = C.Position()
   if not (m and x) then return false end
   local r = t.r or 0.02
+  if r > 0.25 then r = 0.03 end -- a share of the map; a plan saved with yards here ticked anywhere in the zone
   if m == t.m then
     local dx, dy = x - (t.x or 0), y - (t.y or 0)
     if math.sqrt(dx * dx + dy * dy) <= r then return true end

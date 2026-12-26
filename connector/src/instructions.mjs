@@ -19,7 +19,7 @@ const LOOP = 'Say sinceLastAnswer and adviceOutcome first, in a few words. Go on
 export const RULES = {
   get_character: `${START} ${LOOP} remembered: use it, don't recite it. askedInGame: a goal typed in game that found nothing; call guide with it. updateAvailable or addonInstall: say it once, at the start. When they tell you something lasting about how they play, call remember.`,
   from_here: `${START} ${LOOP} Suggest one thing to do next, using remembered (their goal, how long they play) when there is any. Finished quests come first: handIns.draft_id saves that route with save_plan. For a goal, call guide.`,
-  guide: `${SAVED} List only the first few steps. If the player is in the middle of another plan and this is on the side, pass switch: false. found false: call research_brief with the goal. missing: say what it says and stop. ${TRAVEL}`,
+  guide: `${SAVED} List only the first few steps. It plays at once and their other plans stay in the list; pass switch: false only when the player says it is for later or on the side. found false: call research_brief with the goal. missing: say what it says and stop. ${TRAVEL}`,
   resolve_goal: `${TRAVEL} repNeeded: that NPC won't talk to them yet; say how much reputation is missing first. Save with save_plan and draft_id.`,
   research_brief: `Answer the questions with the tools they name, then a WoW Forever page (not Classic Era). ${BUILD} Pass brief_id and your sources.`,
   save_plan: `${SAVED} ${BUILD}`,

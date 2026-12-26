@@ -270,6 +270,9 @@ test('Rep-gated NPCs, plans from a quest list, and checks on hand-written steps'
     assert.equal(ai.tickByThemselves, 3);
     assert.equal(ai.needsClick.count, 1); assert.equal(ai.needsClick.steps[0].step, 4);
     assert.match(ai.needsClick.fix, /one action per step/);
+    // A distance in yards would tick the step anywhere in the zone: it is a share of the map.
+    await call('save_plan', { goal: 'Yards', steps: [{ text: 'Go to the camp', wp: { m: 1452, x: 0.6, y: 0.3 }, done: { t: 'near', m: 1452, x: 0.6, y: 0.3, r: 10 } }] });
+    assert.equal(readInbox(paths(game)).inbox.plans['Hunter-Realm'].find(x => x.goal === 'Yards').steps[0].done.r, 0.03);
     // Several quests in one sentence become one step each; a name that isn't a quest is left alone.
     const three = [
       { text: 'Accept Deadwood of the North and Speak to Salfa' },

@@ -858,6 +858,8 @@ function cleanTest(t) {
   const out = { t: t.t };
   for (const k of ['id', 'n', 'm', 'map', 'x', 'y', 'r', 'c']) if (typeof t[k] === 'number') out[k] = t[k];
   for (const k of ['name', 'inst']) if (t[k]) out[k] = String(t[k]).slice(0, 60);
+  // r is a share of the map (0.03), not yards or percent: an AI that wrote 10 made a step that ticked itself anywhere in the zone.
+  if (t.t === 'near' && out.r != null && !(out.r > 0 && out.r <= 0.25)) out.r = 0.03;
   if (t.t === 'near' && typeof t.m === 'number') { const f = frameOf(t.m, t.f); if (f) out.f = f; }
   if (t.t === 'visit') out.w = ['merchant', 'trainer'].includes(t.w) ? t.w : 'merchant';
   if (t.t === 'visit' && Number.isInteger(t.npc)) out.npc = t.npc;

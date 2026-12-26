@@ -275,7 +275,7 @@ function A.Watch()
     C_Timer.After(1, step)
     n = n + 1
     look()
-    if n % 2 == 0 then beat() end
+    if n % 2 == 0 then beat(); A.Refresh() end
   end
   C_Timer.After(1, step)
 end
@@ -335,6 +335,8 @@ function A.SawItem(link)
 end
 function A.LastItem() return last.item and GetTime() - last.at < 180 and last.item or nil end
 
+-- The guide an answer made (its id; an answer from before 0.32.6 only says there was one).
+local function mine(r) if type(r.plan) == "string" then return ns.Plan.Find(r.plan) end return ns.Plan.Active() end
 local function render()
   local list, missing = A.List(), false
   frame.log:Clear()
@@ -350,7 +352,10 @@ local function render()
       for line in (text .. "\n"):gmatch("(.-)\n") do
         if line ~= "" then if r.err then frame.log:AddMessage(line, 1, 0.69, 0.38) else frame.log:AddMessage(line, 0.8, 0.88, 1) end end
       end
-      if r.plan and r == newest then frame.log:AddMessage(ns.Showing(ns.Plan.Active()) and "In your guide now, with the arrow." or "Saved on the Guides tab: click it there to play it.", 0.44, 0.82, 0.44) end
+      if r.plan and r == newest then
+        local p = mine(r)
+        if p then frame.log:AddMessage(ns.Showing(p) and "In your guide now, with the arrow." or "Saved on the Guides tab: click it there to play it.", 0.44, 0.82, 0.44) end
+      end
       frame.log:AddMessage(" ")
     end
   end
@@ -364,7 +369,9 @@ function A.Refresh()
   if not A.IsShown() then return end
   local list = A.List()
   local l = list[#list]
-  local key = ("%d %s %s"):format(#list, l and l.id or "", l and l.a and "a" or "")
+  local on; for _, r in ipairs(list) do if r.plan then on = r end end
+  on = on and mine(on)
+  local key = ("%d %s %s %s"):format(#list, l and l.id or "", l and l.a and "a" or "", on and (ns.Showing(on) and "on" or "off") or "") -- the guide's line follows what plays
   if frame.drawn ~= key then frame.drawn = key; render() end
   ns.Window.Light(frame, tabs, "ask")
   frame.who:SetText("Ask anything about your character, your quests or your gear.")

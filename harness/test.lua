@@ -2410,6 +2410,7 @@ do
   check("landed in a town with its own map: ticks by world yards", ns.Plan.Near(thunder) == true)
   MOCK.x = 0.6
   check("1000 yards off: not there", ns.Plan.Near(thunder) == false)
+  check("a distance written in yards or percent doesn't tick anywhere in the zone", ns.Plan.Near({ t = "near", m = 1456, x = 0.2, y = 0.2, r = 10 }) == false and ns.Plan.Near({ t = "near", m = 1456, x = 0.61, y = 0.5, r = 10 }) == true)
   thunder.f = "e"; MOCK.x = 0.5
   check("a Classic point on a map Forever redrew is never compared in yards", ns.Plan.Near(thunder) == false)
   MOCK.x = 0.9; MOCK.subzone = "Thunder Bluff"
@@ -2956,6 +2957,26 @@ do
   check("ask: a full bag still fits in one picture", long and #ns.Send.Packet(long) <= ns.Send.MOST and long:find("why why", 1, true) ~= nil)
   -- Nothing but the chat and the box: no buttons that ask for you (0.32.5).
   ns.Chat.Show(); check("chat: no ready-made questions", ns.Chat.Chips == nil and rawget(ns.Chat.Frame(), "chips") == nil)
+
+  -- 0.32.6: the line under an answer is about the guide that answer made, not the one that plays.
+  local function said() local t = {}; for _, m in ipairs(LINES or {}) do t[#t + 1] = m end return table.concat(t, "\n") end
+  do
+    local old = { id = "old", goal = "Old", created = 100, steps = { { id = "o", text = "Go", done = { t = "manual" } } } }
+    local new = { id = "new", goal = "New", created = 200, switch = false, steps = { { id = "n", text = "Go", done = { t = "manual" } } } }
+    local find, act, showing = ns.Plan.Find, ns.Plan.Active, ns.Showing
+    ns.Plan.Find = function(id) return id == "new" and new or id == "old" and old or nil end
+    ns.Plan.Active = function() return old end
+    local plays = old
+    ns.Showing = function(p) return p == plays end
+    local list = ns.Chat.List(); for i = #list, 1, -1 do list[i] = nil end
+    list[1] = { id = "1", q = "take me there", a = "North.", plan = "new", t = 1 }
+    LINES = {}; ns.Chat.Frame().log.AddMessage = function(_, m) LINES[#LINES + 1] = m end
+    ns.Chat.Frame().drawn = nil; ns.Chat.Refresh()
+    check("chat: a guide that waits is not called playing", said():find("click it there to play it", 1, true) ~= nil and said():find("with the arrow", 1, true) == nil, said())
+    LINES = {}; plays = new; ns.Chat.Refresh()
+    check("chat: and the line changes once it plays", said():find("with the arrow", 1, true) ~= nil, said())
+    ns.Plan.Find, ns.Plan.Active, ns.Showing = find, act, showing
+  end
 
   -- 0.32.1: one window with tabs. Ask is the chat; each tab takes the other's place.
   local function tab(f, name) for _, b in ipairs(FRAMES) do if rawget(b, "_parent") == f and b.id == name and b.line then return b end end end

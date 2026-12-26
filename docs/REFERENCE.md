@@ -281,7 +281,7 @@ In Claude desktop, the **What next**, **Research a bigger goal**, **Replan**, **
 
 **Bigger goals are researched first.** For pre-BiS gear, a reputation, a profession or several goals in one trip, the AI has no ready-made guide, so the connector makes it do the homework. It first asks for a **research brief**: what Legwork already knows about the goal for your character, the questions that kind of goal needs answered, and which tool answers each. When it saves the plan, the connector **reviews it against the game's data** and refuses a plan that wouldn't play: a quest your character can't take, a quest whose earlier quest isn't done or in the plan, an NPC who won't talk to you yet, steps that would all wait for a click, or a plan that doesn't say where its steps came from. The AI gets the fix for each problem and tries again. See [How Legwork keeps the AI honest](HARNESS.md).
 
-Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a side question ("where does X drop?") waits there instead of replacing your plan.
+Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A plan you asked for that's waiting behind the current one starts by itself when that one is done, and a plan you ask for "later" or "on the side" waits there. Any other plan you ask for plays at once; the one you were on stays in the list.
 
 ### Playing a guide in Polestar
 

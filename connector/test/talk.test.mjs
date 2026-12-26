@@ -8,7 +8,7 @@ import zlib from 'zlib';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { adler32, readPicture, readPng, COLS } from '../src/picture.mjs';
-import { clearSignals, createTalk, ensureSignals, freshen, parseMessage, plain, promptFor, ring, SIGNALS, sigDir, up, upNow, UPS } from '../src/talk.mjs';
+import { clearSignals, createTalk, ensureSignals, freshen, parseMessage, plain, promptFor, wantsIt, ring, SIGNALS, sigDir, up, upNow, UPS } from '../src/talk.mjs';
 import { ask, findClaude, insideDesktop } from '../src/claude.mjs';
 import { ANSWERERS, answererOf, codexArgs } from '../src/answerers.mjs';
 import { normalize, paths } from '../src/character.mjs';
@@ -192,6 +192,17 @@ test('a question from a picture is answered and rung in; the player\'s own pictu
   assert.match(t.seen()[1].q, /You: Yes, take/); assert.equal(rung(t.p, 4), true);
   assert.equal(t.talk.freshen(character()).level, 55);
   clearSignals(t.p); assert.equal(rung(t.p, 4), false); assert.equal(ring(t.p, SIGNALS + 1), false);
+});
+test('"take me there" plays: a plan the AI put aside is not left waiting', { timeout: 60000 }, async () => {
+  const wants = ['take me there', 'ok, make me the guide', 'How do I get to Ratchet?', 'show me the way'], not = ['where is the nearest trainer?', 'save me a guide for later', 'is this better?'];
+  for (const q of wants) assert.equal(wantsIt(q), true, q); for (const q of not) assert.equal(wantsIt(q), false, q);
+  let t, n = 0;
+  const save = () => { const i = readInbox(t.p).inbox; i.plans['Hunter-Realm'] = [{ id: `new-${++n}`, goal: 'New', created: NOW, steps: [], switch: false }, ...(i.plans['Hunter-Realm'] || [])]; writeInbox(t.p, i); };
+  t = game({ run: "console.log(JSON.stringify({ result: 'ok' }))" }, { mcp: async () => ({ newRun: () => { if (n < 2) save(); return { url: 'http://127.0.0.1:1/mcp', token: 't', calls: () => 2, end() {} }; } }) });
+  const ask = async (q, i) => { t.talk.take(MESSAGE({ q, id: `${NOW}-${i}`, s: i * 2 - 1 }), 'picture'); await t.talk.idle(); const b = readInbox(t.p).inbox; return [b.chat['Hunter-Realm'].find(a => a.id === `${NOW}-${i}`), b.plans['Hunter-Realm']]; };
+  let [a, plans] = await ask('take me there', 1); assert.equal(a.plan, 'new-1'); assert.equal(plans[0].switch, undefined);
+  [a, plans] = await ask('save the way to the bank for later', 2); assert.equal(a.plan, 'new-2'); assert.equal(plans[0].switch, false);
+  [a] = await ask('hello', 3); assert.equal(a.plan, undefined);
 });
 test('no Claude Code, not signed in, at the limit: said in the game, in plain words', { timeout: 60000 }, async () => {
   const one = async (t, q) => { t.talk.take(MESSAGE({ q }), 'picture'); await t.talk.idle(); return readInbox(t.p).inbox.chat['Hunter-Realm'][0]; };

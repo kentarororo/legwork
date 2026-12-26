@@ -114,11 +114,15 @@ export const SYSTEM = `You are Legwork, the player's assistant inside World of W
 - Write an item you name as [item:ID], for example [item:18816]; the game turns it into a link they can point at. Only with an id you got from a tool or from the message. Don't write the name next to it.
 - Forever is not Classic Era: quests, items, drops and dungeons differ. Take facts from the Legwork tools. Only when they don't cover it, use web search for WoW Forever. Never guess: say what you couldn't find.
 - What you get with the question is the game as it is this second. Don't ask them to save or reload, and don't mention files, tools, snapshots or "press Load my plan": a plan you save shows up by itself in their guide with the arrow.
-- When the answer is a route or several steps (a goal, an attunement, "take me to", "what next"), save it as a plan with guide, or resolve_goal then save_plan, and answer with the first step and that it's in their guide. Keep the plan they are on when this is on the side (switch: false).
+- When the answer is a route or several steps (a goal, an attunement, "take me to", "what next"), save it as a plan with guide, or resolve_goal then save_plan, and answer with the first step and that it's in their guide. It plays at once, and the plan they were on stays in their list. Only when they say it is for later or on the side, save it with switch: false and say it waits on the Guides tab.
 - When it is in another zone than they are, say in a few words how they get there. For something small, weigh the trip: name what is close by too.
 - "This" or "it" is the item they last pointed at, or their target. For "is it better", call compare_items: verdict and size of the gap first.
 - A few tool calls at most: they are waiting. No follow-up question unless you can't answer without it.
 - You plan, they play. Never offer to automate anything.`;
+
+// Asked for the way, not for a plan to keep: "take me there", "make me a guide", "how do I get to Ratchet".
+export const wantsIt = q => /\b(?:take|bring|lead|guide|get|walk|send) (?:me|us)\b|\bshow (?:me|us) (?:the way|how)\b|\b(?:make|give|start|play|load|put)\b.*\b(?:guide|route|plan)\b|\bhow (?:do|can) (?:i|we) (?:get|go)\b/i.test(q)
+  && !/\b(?:later|on the side|afterwards?|don'?t (?:start|switch|play))\b/i.test(q);
 
 export function promptFor(m, sheet, before = []) {
   const bits = [];
@@ -198,12 +202,18 @@ export function createTalk(deps) {
     if (no) return { a: no, err: true, by };
     let sheet = ''; try { sheet = (await deps.callTool('get_character', { character: m.key })).slice(0, 14000); } catch {}
     const before = history(m.key).filter(x => !x.err && x.id !== m.id && x.t > now() - 7200).slice(-4);
-    const plans = () => JSON.stringify(deps.readInbox().plans?.[m.key] || []), was = plans();
+    const plans = () => deps.readInbox().plans?.[m.key] || [], was = new Set(plans().map(x => JSON.stringify(x)));
     const run = (await deps.mcp()).newRun();
     let r;
     try { r = await list[c.id].ask(c.bin, { system: SYSTEM, prompt: promptFor(m, sheet, before), mcp: run, dir: files.dir, env, spawnFn: deps.spawnFn }); } finally { run.end(); }
     if (!r.ok) return { a: r.why === SIGNED_OUT ? signInNeeded(c) : r.error, err: true, by };
-    return { a: plain(r.text), plan: plans() !== was || undefined, tools: run.calls(), by };
+    const plan = plans().find(x => !was.has(JSON.stringify(x)));
+    // They asked to be taken there: a plan the AI put aside all the same plays now.
+    if (plan?.switch === false && wantsIt(m.q)) {
+      const inbox = deps.readInbox(), x = inbox.plans[m.key].find(o => o.id === plan.id);
+      delete x.switch; deps.writeInbox(inbox);
+    }
+    return { a: plain(r.text), plan: plan?.id, tools: run.calls(), by };
   }
   // A question, from a picture or from the save file. The same one can come twice: it is answered once.
   function take(text, via) {
