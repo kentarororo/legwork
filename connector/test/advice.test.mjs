@@ -8,7 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { advise, correct, findAdvice, follow, followHabits, keepRuns, lost, readAdvice, runBefore, saveAdvice, since, standingAdvice, touching } from '../src/advice.mjs';
+import { advise, correct, findAdvice, follow, followHabits, keepRuns, lost, readAdvice, rescore, runBefore, saveAdvice, since, standingAdvice, touching } from '../src/advice.mjs';
 import { analyse, compareRuns, fightingStyle, review, styleFrom } from '../src/combat.mjs';
 import { VERSION } from '../src/version.mjs';
 
@@ -24,13 +24,13 @@ test('Advice: kept, checked against the save, and a lost roll stays a target', (
   advise(book, { kind: 'quest', quest: 77, text: "Do Warlord's Command" }, NOW);
   assert.equal(advise(book, { kind: 'item', item: 18500, text: 'Get the Tarnished Ring' }, NOW).id, ring.id, 'said twice, kept once');
   lost(findAdvice(book, 'tarnished'), NOW);
-  assert.deepEqual(follow(book, char()), []);
+  assert.deepEqual(follow(book, char(), NOW), []);
   assert.match(standingAdvice(book, NOW + 90000)[0], /Get the Tarnished Ring \(6 points\), lost the roll 1 time, 1 day ago/);
   saveAdvice('Hunter-Realm', book, e);
   const next = readAdvice('Hunter-Realm', e); // another chat
-  const bag = follow(next, char({ bags: new Map([[18500, 1]]) }));
+  const bag = follow(next, char({ bags: new Map([[18500, 1]]) }), NOW);
   assert.match(bag[0].says, /they have it \(bags\) and don't wear it yet/);
-  const on = follow(next, char({ bags: new Map(), completed: new Set([77]), raw: { gear: [{ s: 11, id: 18500 }] } })).map(n => n.says);
+  const on = follow(next, char({ bags: new Map(), completed: new Set([77]), raw: { gear: [{ s: 11, id: 18500 }] } }), NOW).map(n => n.says);
   assert.match(on[0], /they wear it now, after 1 lost roll/); assert.match(on[1], /quest done/);
   assert.deepEqual(follow(next, char({ raw: { gear: [{ s: 11, id: 18500 }] } })), [], 'news once');
   assert.deepEqual(standingAdvice(next), []);
@@ -59,6 +59,27 @@ test('Advice: a correction comes back whenever an answer touches it', () => {
   assert.equal(touching(book, 'Pick up "Warlord\'s Command"').length, 1, 'the newer one replaced it');
   assert.equal(touching(book, 'something else').length, 0);
   assert.throws(() => correct(book, { about: '', right: 'x' }), /needs about/);
+});
+
+test('Advice: it ends. Old advice, advice a correction touches, and items they have outgrown stop standing', () => {
+  const DAY = 86400, book = readAdvice('X', env());
+  advise(book, { kind: 'item', item: 5, text: 'Get Helm' }, NOW);
+  advise(book, { kind: 'other', text: 'Farm Scholomance for the Shoulders' }, NOW);
+  assert.equal(standingAdvice(book, NOW).length, 2);
+  const w = correct(book, { about: 'Scholomance', right: 'The shoulders drop in Blackrock Spire' }, NOW + 60);
+  assert.deepEqual(w.closed, ['Farm Scholomance for the Shoulders']);
+  assert.equal(standingAdvice(book, NOW).length, 1);
+  // Weighed again only when something changed, and gone once it is no better.
+  let asked = 0;
+  const worth = points => () => { asked++; return { points, over: 'New Helm' }; };
+  assert.deepEqual(rescore(book, 'gear 1', worth(4), NOW), []);
+  assert.deepEqual(rescore(book, 'gear 1', worth(-3), NOW), []); assert.equal(asked, 1);
+  assert.deepEqual(rescore(book, 'gear 2', () => null, NOW), [], 'no numbers, no verdict');
+  assert.match(rescore(book, 'gear 3', worth(-3), NOW)[0].says, /no longer better than what they wear \(New Helm\)/);
+  assert.deepEqual(standingAdvice(book, NOW), []);
+  advise(book, { kind: 'quest', quest: 9, text: 'Do the quest' }, NOW);
+  follow(book, char(), NOW + 13 * DAY); assert.equal(standingAdvice(book, NOW).length, 1);
+  follow(book, char(), NOW + 15 * DAY); assert.equal(standingAdvice(book, NOW).length, 0);
 });
 
 test('Since the last answer: gear, quests, bosses and gold, once per save', () => {

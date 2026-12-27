@@ -52,6 +52,10 @@ A player who would rather click: `dist/Install-Legwork.exe` (Windows) or `dist/I
 
 If you have the Legwork tools, call `connect_game` first with a new player: it checks the game folder and says what to switch on. `update_legwork` updates in place and says what to restart: from 0.32.2 on only the game. `doctor` checks the whole setup, and `settings` shows and changes how Legwork is set up for the player (its switches, which addons it uses, who does each job in game). The connector's own instructions explain the planning tools.
 
+## Fixing a report
+
+A report names one case; fix the kind of mistake. Find what caused it, count how often it happens across every quest, item or screen in the data, fix the cause, and add a check that covers all of them (`connector/test/accuracy.test.mjs` runs over the bundled data). Never add an exception for the one quest that was reported.
+
 ## Don't
 
 - Don't switch a permission, sandbox or protection off for the player, or on their behalf. Say what to allow and where; they do it.

@@ -70,6 +70,7 @@ function S.Take()
     log = logList,
     bags = C.ScanBags(C.CarriedBags()),
     names = C.BagNames(C.CarriedBags()),
+    keys = C.Keys(),
     bank = old.bank, bankNames = old.bankNames, bankTime = old.bankTime,
     taxi = old.taxi, taxiIds = old.taxiIds,
     addonVersion = C.AddonVersion(),
@@ -84,10 +85,17 @@ function S.Take()
   if ns.Setup then local ok, su = pcall(ns.Setup.Snapshot); if ok then snap.setup = su end end
   -- While the game is loading or tearing down, these can read as empty.
   -- Never let an empty read replace good data.
-  if snap.completed == "" and (old.completed or "") ~= "" then
-    snap.completed = old.completed
+  local partial = (snap.completed == "" and (old.completed or "") ~= "") or (#(snap.gear or {}) == 0 and #(old.gear or {}) > 0)
+  if snap.completed == "" and (old.completed or "") ~= "" then snap.completed = old.completed end
+  if partial then
     if (snap.money or 0) == 0 then snap.money = old.money end
+    if #snap.log == 0 and type(old.log) == "table" and #old.log > 0 then snap.log = old.log end
   end
+  if (tonumber(old.level) or 0) > (tonumber(snap.level) or 0) then snap.level, snap.xp, snap.xpMax = old.level, old.xp, old.xpMax end
+  for _, k in ipairs({ "zone", "hearth", "name", "class", "classId", "race", "raceFile", "raceId", "faction" }) do
+    if (snap[k] or "") == "" then snap[k] = old[k] end
+  end
+  if next(snap.keys) == nil and type(old.keys) == "table" and next(old.keys) ~= nil then snap.keys = old.keys end
   snap.flagged = table.concat(S.Flagged(), ",")
   if next(snap.bags or {}) == nil and old.bags and next(old.bags) ~= nil then snap.bags, snap.names = old.bags, old.names end
   for _, k in ipairs({ "gear", "skills", "talents", "reps" }) do
@@ -97,11 +105,7 @@ function S.Take()
   local was = {}
   for _, q in ipairs(type(old.log) == "table" and old.log or {}) do if type(q) == "table" and q.id then was[q.id] = q end end
   for _, q in ipairs(snap.log) do
-    local o = was[q.id]
-    if o then
-      if #(q.objectives or {}) == 0 and type(o.objectives) == "table" and #o.objectives > 0 then q.objectives = o.objectives end
-      if not q.level and (tonumber(o.level) or 0) > 0 then q.level = o.level end
-    end
+    C.KeepBetter(q, was[q.id])
   end
   -- Bonus lines once read stay: a tooltip can come back without them while the game loads.
   for id, set in pairs(type(old.sets) == "table" and old.sets or {}) do

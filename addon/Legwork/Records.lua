@@ -164,6 +164,7 @@ local function itemIdOf(link)
   return link and tonumber(link:match("item:(%d+)"))
 end
 
+local lastKill = { t = 0 }
 function R.OnLoot()
   if not Set.On("loot") or not GetNumLootItems then return end
   local loot = mine("loot")
@@ -179,7 +180,13 @@ function R.OnLoot()
       if kind == "Creature" and id then
         local r = loot[id] or { kills = 0, items = {}, copper = 0 }
         loot[id] = r
-        if seenOnce(guid) then r.kills = r.kills + 1 end
+        if seenOnce(guid) then
+          r.kills = r.kills + 1
+          -- How fast this player really kills them: the time between two of the same, when they kept at it.
+          local now = time()
+          if lastKill.id == id and now - lastKill.t <= 180 then r.timed, r.secs = (r.timed or 0) + 1, (r.secs or 0) + (now - lastKill.t) end
+          lastKill.id, lastKill.t = id, now
+        end
         if itemId then r.items[itemId] = (r.items[itemId] or 0) + qty
         elseif coin then r.copper = (r.copper or 0) + qty end
       elseif kind == "GameObject" and id and not gathered[guid] then

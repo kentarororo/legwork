@@ -18,6 +18,9 @@ function norm(v) {
   return v;
 }
 const decode = b => norm(D.decode(b));
+// One field of an entity's scalar row, by its number from 1. A row whose first fields are all there is
+// stored as a list, the others as a table by number: both must read the same, or a name lands in the next field.
+const field = (row, f) => (Array.isArray(row) ? row[f - 1] : row?.[f] ?? row?.[String(f)]);
 
 export const FIELDS = {
   Quest: ['name', 'startedBy', 'finishedBy', 'requiredLevel', 'questLevel', 'requiredRaces', 'requiredClasses',
@@ -82,7 +85,7 @@ export class QuestieDB {
     const out = { id };
     const names = FIELDS[entity];
     for (let f = 1; f <= names.length; f++) {
-      let v = row[f] ?? row[String(f)];
+      let v = field(row, f);
       if (v === undefined) { const t = this.raw(`X-${entity}-${id}-${f}`); if (t) v = decode(Buffer.from(t, 'base64')); }
       if (v !== undefined && v !== null) out[names[f - 1]] = v;
     }
@@ -101,7 +104,7 @@ export class QuestieDB {
     const s = this.raw(`X-${entity}-${id}-S`);
     if (!s) return MISSING[entity]?.[id]?.name ?? null;
     const row = decode(Buffer.from(s, 'base64'));
-    return row[1] ?? row['1'] ?? null;
+    return field(row, 1) ?? null;
   }
   // Name index for searching, built on first use (about 50k rows).
   index(entity) {

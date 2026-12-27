@@ -39,7 +39,7 @@ export function advise(book, a, now = Date.now() / 1000) {
   const kind = KINDS.includes(a.kind) ? a.kind : 'other';
   const old = book.items.find(i => i.kind === kind && (i.state === 'open' || i.state === 'offered') && (a.item ? i.item === a.item : a.quest ? i.quest === a.quest : a.habit ? i.habit?.spell === a.habit.spell && i.habit?.measure === a.habit.measure : same(i.text, a.text)));
   if (old) {
-    if (!a.offered) { old.state = 'open'; old.text = one(a.text) || old.text; if (a.why) old.why = one(a.why); }
+    if (!a.offered) { old.state = 'open'; old.again = Math.floor(now); old.text = one(a.text) || old.text; if (a.why) old.why = one(a.why); }
     return old;
   }
   const it = { id: `a${++book.n}`, t: Math.floor(now), kind, state: a.offered ? 'offered' : 'open', text: one(a.text), why: a.why ? one(a.why) : undefined, item: a.item, quest: a.quest, habit: a.habit, tries: 0 };
@@ -60,8 +60,29 @@ export function correct(book, { about, right }, now = Date.now() / 1000) {
   if (about.length < 3 || !right) throw new Error('A correction needs about (what it is about, e.g. an item or quest name) and right (what is true).');
   book.items = book.items.filter(i => !(i.kind === 'wrong' && same(i.about, about)));
   const it = { id: `a${++book.n}`, t: Math.floor(now), kind: 'wrong', about, text: right };
+  // Advice that rested on the mistake goes with it, or the next chat would carry on from it.
+  it.closed = book.items.filter(i => (i.state === 'open' || i.state === 'offered') && `${i.text} ${i.why || ''}`.toLowerCase().includes(about.toLowerCase()))
+    .map(i => { i.state = 'dropped'; i.at = Math.floor(now); i.because = 'corrected'; return i.text; });
   book.items.push(it);
   return it;
+}
+// Advice nobody came back to in two weeks no longer stands: the character has moved on.
+const STANDS = 14 * DAY;
+function expire(book, now) {
+  for (const i of book.items) if (i.state === 'open' && now - Math.max(i.t, i.again || 0, i.lastTry || 0, i.got || 0) > STANDS) { i.state = 'dropped'; i.at = Math.floor(now); i.because = 'old'; }
+}
+// Open item advice is weighed again whenever what they wear, their build or Legwork's own scoring changed since:
+// better(id) answers { points, over } or null when it can't tell. sign: what the answer depends on, in one string.
+export function rescore(book, sign, better, now = Date.now() / 1000) {
+  const news = [];
+  for (const it of book.items) {
+    if (!it.item || it.state !== 'open' || it.sign === sign) continue;
+    const r = better(it.item); it.sign = sign;
+    if (!r || r.points > 0) continue;
+    it.state = 'dropped'; it.at = Math.floor(now); it.because = 'outgrown';
+    news.push({ it, says: `${it.text}: no longer better than what they wear${r.over ? ` (${r.over})` : ''}. Take it back if it comes up.` });
+  }
+  return news;
 }
 export const corrections = book => book.items.filter(i => i.kind === 'wrong');
 // The corrections an answer touches.
@@ -75,6 +96,7 @@ const wearing = ch => new Map(list(ch.raw?.gear).filter(g => g && g.id).map(g =>
 // Checks every open line against the save. Returns the lines whose outcome is news: [{ it, says }].
 export function follow(book, ch, now = Date.now() / 1000) {
   const on = wearing(ch), news = [];
+  expire(book, now);
   for (const it of book.items) {
     if (it.kind === 'wrong' || it.state === 'done' || it.state === 'dropped') continue;
     const suggested = it.state === 'offered';

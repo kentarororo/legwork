@@ -20,18 +20,19 @@ import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extra
 import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
-import { fetchUpdate, markBad, markGood, copyDir, newerHere } from './src/selfupdate.mjs';
+import { fetchUpdate, homeDir, markBad, markGood, copyDir, newerHere } from './src/selfupdate.mjs';
 import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
 import { doubled } from './src/setup.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
 import { installCompanions, loadManifest, companionNote, missingNote, kitState } from './src/companions.mjs';
 import { fightingStyle, findCombatLog, review as combatReview, styleFrom } from './src/combat.mjs';
-import { advise, adviceFile, correct, findAdvice, follow, followHabits, keepRuns, KINDS as ADVICE_KINDS, lost, readAdvice, runBefore, saveAdvice, since, standingAdvice, corrections, touching } from './src/advice.mjs';
+import { advise, adviceFile, correct, findAdvice, follow, followHabits, keepRuns, KINDS as ADVICE_KINDS, lost, readAdvice, rescore, runBefore, saveAdvice, since, standingAdvice, corrections, touching } from './src/advice.mjs';
 import { VERSION } from './src/version.mjs';
 import { checkAccess, askText, allowTools, appOf, savedFolder, saveFolder, greeted, markGreeted, NO_SCREEN } from './src/access.mjs';
 import { addonStatus, polestarStatus, loadAuctionator, Prices, loadPolestarItems } from './src/addons.mjs';
 import { EVEN, Gear, hitText, ROLES, SLOT_NAMES, groupOf } from './src/gear.mjs';
 import { Gold, paceFrom, money } from './src/gold.mjs';
+import { awayText, hasKey, KEYS, neededLater, toKeep } from './src/ahead.mjs';
 import { standingName } from './src/planner.mjs';
 import { createGuideWatch } from './src/guidewatch.mjs';
 import { nearestFlightPoint } from './src/travel.mjs';
@@ -141,6 +142,7 @@ function loop(ch) {
   const names = { item: id => nameOf(s, ch.raw?.names, id) || `item ${id}`, quest: id => s.planner.qname(id), slot: n => SLOT_NAMES[n] || `slot ${n}` };
   let diff = null, news = [];
   try { diff = since(book, ch, names); news = follow(book, ch); } catch {}
+  try { news.push(...weighAgain(s, ch, book)); } catch {}
   saveAdvice(ch.key, book);
   const open = standingAdvice(book), wrong = corrections(book);
   return {
@@ -149,6 +151,25 @@ function loop(ch) {
     adviceStillOpen: open.length ? open : undefined,
     gotWrongBefore: wrong.length ? wrong.slice(-6).map(w => `${w.about}: ${w.text}`) : undefined,
   };
+}
+function weighAgain(s, ch, book) {
+  if (!book.items.some(i => i.item && i.state === 'open')) return [];
+  const worn = listOf(ch.raw?.gear).map(g => Number(g?.id) || 0).sort((a, b) => a - b).join('.');
+  const sign = [VERSION, ch.level, ch.role || '', ch.style || '', JSON.stringify(ch.raw?.talents || ''), worn].join('|');
+  let g;
+  return rescore(book, sign, id => {
+    const x = (g ??= gearFor(s, ch)).compare(ch, [id], {}).rows[0];
+    return !x || x.unknown || x.cantUse || typeof x.points !== 'number' ? null : { points: x.points, over: x.replaces };
+  });
+}
+function keysText(ch) {
+  const { db } = ctx(), known = KEYS.map(id => [db.name('Item', id), hasKey(ch, id)]);
+  if (known.every(([, h]) => h == null)) return 'not known yet: saved from the next loading screen on';
+  return known.filter(([, h]) => h).map(([n]) => n).join(', ') || 'none of the dungeon keys';
+}
+// Things they own that a quest will still take: said before anyone sells, disenchants or deletes them.
+function keepList(s, ch) {
+  try { return [...toKeep(s.planner, ch).values()].slice(0, 12).map(x => `${x.n > 1 ? `${x.n} ` : ''}${x.name}: for "${x.quest}" (${awayText(x.away)})`); } catch { return []; }
 }
 // What an answer was checked against, and how old each part is: said with every answer, so the AI can say it too.
 const CHECKED = {
@@ -391,6 +412,7 @@ server.registerTool('get_character', {
     gear: gearOf(ctx(), ch),
     bags: pack.list.length ? pack.list : 'empty, or not saved yet', bagsMore: pack.more ? `${pack.more} more kinds: call get_character with detail "bags"` : undefined,
     bankKnown: ch.bankTime ? `bank seen ${ago(ch.bankTime)}` : 'bank not seen yet (open it once in game)',
+    keys: keysText(ch), keepForQuests: keepList(ctx(), ch),
     otherCharacters: ch.others.filter(k => k !== ch.key),
     flightPoints: ch.taxi.length ? ch.taxi.length : 'not recorded yet (open a flight map once in game)',
     addonVersion: ch.addonVersion || 'unknown (older than 0.3.0)',
@@ -555,8 +577,19 @@ server.registerTool('resolve_goal', {
   const ch = loadCharacter(game, character);
   const r = resolve(goal, kind, ch);
   appendLog(ctx().p, { e: 'resolve', goal: String(goal).slice(0, 120), kind, steps: r.steps.length, gaps: (r.dataGaps || []).slice(0, 10), travel: r.steps.filter(x => x.kind === 'travel').length });
-  return summary(r, ch, keepDraft(r, ch, { goal, kind }));
+  return { ...summary(r, ch, keepDraft(r, ch, { goal, kind })), ...afford(r, ch) };
 }));
+// What the missing items cost to buy, against the gold they have. Only with the player's own auction prices.
+function afford(r, ch) {
+  const missing = (r.materials || []).filter(m => m.missing);
+  if (!missing.length) return {};
+  let pr; try { pr = pricesFor(ctx(), ch); } catch { return {}; }
+  if (!pr.ok) return {};
+  const rows = missing.map(m => ({ ...m, price: pr.get(m.id)?.price })).filter(m => m.price);
+  if (!rows.length) return {};
+  const total = rows.reduce((t, m) => t + m.price * m.missing, 0), have = ch.money || 0;
+  return { canBuy: { items: rows.map(m => `${m.missing} ${m.name}: about ${money(m.price * m.missing)}`), total: money(total), verdict: total <= have ? `They have ${money(have)}: enough.` : `They have ${money(have)}: ${money(total - have)} short.`, prices: pr.freshness().text } };
+}
 
 server.registerTool('remember', {
   title: 'Remember something about how the player plays',
@@ -640,6 +673,7 @@ server.registerTool('gear_upgrades', {
     character: `${ch.key}, level ${ch.level}`, role: r.role, weightsFrom: r.weightsFrom, hit: r.hit, gearKnown: r.gearKnown,
     askHowTheyFight: ch.classFile === 'HUNTER' && !ch.role && !ch.style && !(role && role !== 'auto') ? 'No fights in the combat log yet, so this rates them as a hunter who shoots. If they fight in melee, call again with role "meleehunter" (settings keeps it).' : undefined,
     ...loop(ch),
+    keepForQuests: keepList(s, ch),
     alreadyYours: r.alreadyYours, alreadyYoursNote: r.alreadyYours ? 'Better by these weights and already in their bags or bank: tell the player about these first. The weights are rough, so say "try it on", not "this is better".' : undefined,
     whereToRun: r.whereToRun, bestForTokens: r.bestForTokens,
     upgrades: r.upgrades.map(({ src, ...u }) => u),
@@ -721,7 +755,7 @@ server.registerTool('advice', {
       runs: book.runs.slice(-8).map(r => `${ago(r.start)}: ${r.name}, ${r.minutes} min, ${r.dps} DPS`), file: adviceFile(),
     });
   }
-  if (action === 'wrong') return done({ kept: correct(book, { about: about || '', right: text || '' }).text });
+  if (action === 'wrong') { const w = correct(book, { about: about || '', right: text || '' }); return done({ kept: w.text, takenBack: w.closed.length ? w.closed : undefined }); }
   if (action === 'told') {
     if (!text) throw new Error('told needs text: the advice in one line.');
     const id = item != null ? itemId(s, ch, item) : undefined;
@@ -765,14 +799,15 @@ server.registerTool('gold_plan', {
   }
   const gold = new Gold(s.planner, pr);
   const want = k => focus === 'all' || focus === k;
-  const sell = want('sell') ? gold.sell(ch) : undefined;
+  const keeps = keepList(s, ch);
+  const sell = want('sell') ? gold.sell(ch, 12, toKeep(s.planner, ch)) : undefined;
   const gather = want('gather') ? gold.gather(ch, paceFrom(ch.journal)).slice(0, 6) : undefined;
   const farm = want('farm') ? gold.farm(ch, ch.loot) : undefined;
   const craft = want('craft') ? gold.craft(ch, ch.recipes) : undefined;
   const rows = [];
   if (sell?.length) rows.push({ a: 'Sell', b: `${sell.length} items in your bags`, c: short(`${money(sell.reduce((t, x) => t + x.total, 0))} at auction: ${sell.slice(0, 3).map(x => x.name).join(', ')}`) });
   for (const g of gather || []) rows.push({ a: 'Gather', b: `${g.node} (${g.zone})`, c: short(`${g.perHourText}, ${g.item} ${g.each} each, ${g.pace}`) });
-  for (const f of (farm || []).slice(0, 4)) rows.push({ a: 'Farm', b: f.mob, c: short(`${f.perKill} a kill, about ${f.perHour}/h${f.where ? ', ' + f.where : ''}`) });
+  for (const f of (farm || []).slice(0, 4)) rows.push({ a: 'Farm', b: f.mob, c: short(`${f.perHour ? `about ${f.perHour}/h, ${f.sample}` : `${f.perKill} a kill, ${f.sample}`}${f.where ? ', ' + f.where : ''}`) });
   for (const c of (craft?.profits || []).slice(0, 4)) rows.push({ a: 'Craft', b: c.recipe, c: short(`${c.profit} profit each (${c.profession})`) });
   for (const c of (craft?.skillUps || []).slice(0, 3)) rows.push({ a: 'Skill up', b: c.recipe, c: short(`${c.costPerPoint} a point (${c.profession}, ${c.colour})`) });
   putReport(s, ch.key, 'gold', { title: 'Gold', sub: fresh.text + (fresh.stale ? ' Prices are old: do a full scan.' : ''), rows });
@@ -791,7 +826,7 @@ server.registerTool('gold_plan', {
   appendLog(s.p, { e: 'gold', focus, priceAge: fresh.ageDays });
   return {
     character: `${ch.key}, level ${ch.level}`, prices: fresh.text, pricesStale: fresh.stale ? 'Prices are more than 3 days old: open the auction house, Full Scan in Auctionator, then press Load my plan.' : undefined,
-    sell, gather: gather?.map(({ center, zoneId, itemId, ...g }) => g), farm,
+    sell, keepForQuests: want('sell') && keeps.length ? keeps : undefined, gather: gather?.map(({ center, zoneId, itemId, ...g }) => g), farm,
     farmNote: farm && !farm.length ? 'Nothing recorded yet: Legwork records what each mob drops as you loot. Farm a little, press Load my plan, and ask again.' : undefined,
     craft, craftNote: craft && !Object.keys(ch.recipes).length ? 'Open each profession window once in game, then press Load my plan, so Legwork knows your recipes.' : undefined,
     draft_id: draft,
@@ -807,12 +842,14 @@ server.registerTool('dungeon_brief', {
   const ch = loadCharacter(s.game, character);
   const r = resolve(dungeon, 'dungeon', ch);
   const rows = [];
+  for (const d of r.lockedDoors || []) if (d.have !== true && !d.onlySome) rows.push({ a: 'Locked', b: d.key, c: short(d.say) });
   if (r.levelFit) rows.push({ a: 'Level', b: r.levels || '', c: short(r.levelFit) });
   (r.bossOrder || []).forEach((b, i) => {
     const loot = (r.lootForYou || []).filter(l => l.boss === b).slice(0, 2).map(l => l.name).join(', ');
     const wing = r.wings && Object.keys(r.wings).find(w => r.wings[w].includes(b));
     rows.push({ a: `Boss ${i + 1}`, b, c: short([wing && `${wing} side`, loot && `for you: ${loot}`].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase())) });
   });
+  for (const x of (r.neededLater || []).slice(0, 4)) rows.push({ a: 'Keep', b: `${x.need} ${x.item}`, c: short(`for "${x.quest}" (${x.when}), from ${x.from.join(', ')}`) });
   for (const q of (r.quests || []).filter(q => q.status !== 'done').slice(0, 8)) rows.push({ a: 'Quest', b: q.name, c: q.lockedUntil ? `from level ${q.lockedUntil}` : ({ ready: 'ready to hand in', in_log: 'in your log', todo: 'pick up first' }[q.status] || '') });
   putReport(s, ch.key, 'dungeon', { title: r.dungeon || dungeon, sub: r.bossOrderSource ? `Boss order from ${r.bossOrderSource}` : '', rows, tips: (r.tips || []).slice(0, 3) });
   appendLog(s.p, { e: 'dungeon', d: r.dungeon, steps: r.steps.length, bosses: (r.bossOrder || []).length });
@@ -940,6 +977,19 @@ function fitFor(s, list, charKey) {
   f.filled = filled; f.setup = setup;
   return f;
 }
+// Unfinished plans that had to make room, in Legwork's own folder (30 per character).
+const asideFile = () => path.join(homeDir(), 'set-aside.json');
+function readAside() { try { const v = JSON.parse(fs.readFileSync(asideFile(), 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function setAside(key, plans, drop = []) {
+  const all = readAside(), was = Array.isArray(all[key]) ? all[key] : [];
+  const out = [...plans, ...was.filter(p => !plans.some(x => x.id === p.id))].filter(p => !drop.includes(p.id)).slice(0, 30);
+  if (plans.length || out.length !== was.length) {
+    all[key] = out;
+    fs.mkdirSync(path.dirname(asideFile()), { recursive: true });
+    fs.writeFileSync(asideFile() + '.tmp', JSON.stringify(all), 'utf8'); fs.renameSync(asideFile() + '.tmp', asideFile());
+  }
+  return out;
+}
 // Every plan reaches the game through here, whoever built it, so every plan gets the fit check.
 function storePlan(s, charKey, plan) {
   const fit = fitFor(s, plan.steps || [], charKey);
@@ -947,16 +997,23 @@ function storePlan(s, charKey, plan) {
   const r = readInbox(s.p);
   const inbox = r.inbox;
   const mine = plansOf(inbox, charKey).filter(p => p.id !== plan.id);
-  // Room for eight. The oldest goes, never the one being played, and never without saying so.
-  const active = readLegworkDB(s.game)?.db?.active?.[charKey];
-  const out = [];
+  // Room for eight. Finished ones go first, then the oldest, never the one being played. One with steps left is
+  // set aside whole, not lost, and the player hears about it.
+  const lw = readLegworkDB(s.game)?.db || {}, active = lw.active?.[charKey];
+  const finished = p => !!p && lw.progress?.[charKey]?.[p.id]?.finished === (p.created || 0);
+  const gone = [], aside = [];
   while (mine.length > 7) {
-    let i = mine.length - 1; while (i > 0 && mine[i].id === active) i--;
-    out.push(...mine.splice(i, 1));
+    let i = mine.findLastIndex(p => finished(p) && p.id !== active);
+    if (i < 0) i = mine.findLastIndex(p => p.id !== active);
+    const [p] = mine.splice(i, 1);
+    (finished(p) ? gone : aside).push(p);
   }
   inbox.plans[charKey] = [plan, ...mine];
+  const kept = setAside(charKey, aside, [plan.id]);
+  inbox.aside = { ...(inbox.aside && !Array.isArray(inbox.aside) ? inbox.aside : {}), [charKey]: kept.map(p => p.id) }; // the game keeps their ticks
   const w = writeInbox(s.p, inbox);
-  const full = out.length ? `Legwork keeps eight plans per character, so ${out.map(p => `"${p.goal}"`).join(' and ')} made room for this one. Tell the player.` : '';
+  const quoted = l => l.map(p => `"${p.goal}"`).join(' and ');
+  const full = [gone.length && `${quoted(gone)} was finished and left the list.`, aside.length && `Legwork shows eight plans per character, so ${quoted(aside)} made room for this one. It is set aside with its ticks, not lost: archive_plan with bring_back puts it in the list again. Tell the player.`].filter(Boolean).join(' ');
   return { restoredNote: [inboxNote(r), full].filter(Boolean).join(' ') || undefined, created: w.created, fit: fit.out, setup: fit.setup };
 }
 const StepSchema = z.object({
@@ -1636,22 +1693,34 @@ server.registerTool('list_plans', {
       return { id: p.id, goal: p.goal, steps: (p.steps || []).length, ticked: pr ? Object.keys(pr.manual || {}).length + Object.keys(pr.skipped || {}).length : 0, saved: ago(p.created), active: lw.active?.[k] === p.id || undefined, canReplan: !!p.src?.goal };
     });
   }
+  const away = Object.fromEntries(Object.entries(readAside()).filter(([, l]) => l?.length).map(([k, l]) => [k, l.map(p => ({ id: p.id, goal: p.goal, steps: (p.steps || []).length, saved: ago(p.created) }))]));
+  if (Object.keys(away).length) out.setAside = away;
   if (restored) out.note = 'Plans were missing from the game folder and have been restored from the backup.';
   return out;
 }));
 
 server.registerTool('archive_plan', {
-  title: 'Remove a plan',
-  description: 'Removes a saved plan from the game (takes effect when the player presses Load my plan).',
-  inputSchema: { plan_id: z.string(), character: z.string().optional() },
-}, wrap(({ plan_id, character }) => {
+  title: 'Remove a plan, or bring one back',
+  description: 'Removes a saved plan from the game (takes effect when the player presses Load my plan). bring_back: true puts a plan that was set aside to make room (list_plans, setAside) back in the list.',
+  inputSchema: { plan_id: z.string(), bring_back: z.boolean().optional(), character: z.string().optional() },
+}, wrap(({ plan_id, bring_back, character }) => {
   const s = ctx(); const { inbox } = readInbox(s.p);
   if (Array.isArray(inbox.plans)) inbox.plans = {};
+  if (bring_back) {
+    for (const [k, l] of Object.entries(readAside())) {
+      const p = (l || []).find(x => x.id === plan_id && (!character || k.toLowerCase().startsWith(character.toLowerCase())));
+      if (p) return `"${p.goal}" is back in the list. Press Load my plan in game. ${storePlan(s, k, p).restoredNote || ''}`.trim();
+    }
+    throw new Error(`No plan "${plan_id}" is set aside.`);
+  }
   let removed = 0;
   for (const k of Object.keys(inbox.plans || {})) {
     if (character && !k.toLowerCase().startsWith(character.toLowerCase())) continue;
     const before = Array.isArray(inbox.plans[k]) ? inbox.plans[k] : Object.values(inbox.plans[k]);
     inbox.plans[k] = before.filter(p => p.id !== plan_id); removed += before.length - inbox.plans[k].length;
+  }
+  for (const k of Object.keys(readAside())) if (!character || k.toLowerCase().startsWith(character.toLowerCase())) {
+    const n = readAside()[k].length, left = setAside(k, [], [plan_id]).length; removed += n - left;
   }
   if (!removed) throw new Error(`No plan "${plan_id}".`);
   writeInbox(s.p, inbox);

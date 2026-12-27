@@ -1,6 +1,8 @@
 // Gold: what to sell, what to gather or farm, and which crafts pay, priced with the player's own
 // Auctionator scans. Pace (nodes or kills an hour) comes from the player's own play log once it
 // has enough, else a stated estimate.
+import { BOSSES } from './bosses.mjs';
+
 const list = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
 export const money = c => {
   c = Math.round(c || 0);
@@ -23,6 +25,10 @@ const NODE_SKILL = new Map(Object.entries(NODES).flatMap(([prof, l]) => l.map(([
 // Skill colours: orange always gives a point; yellow usually; green rarely.
 const CHANCE = { optimal: 1, medium: 0.7, easy: 0.25, trivial: 0 };
 
+const FEW = 20, ROUGH = 60, GUESS = 60, RESPAWN = 330; // kills, kills, kills an hour, seconds
+let bosses;
+const bossNames = () => (bosses ??= new Set(Object.values(BOSSES).flatMap(d => d.bosses || []).map(n => String(n).toLowerCase())));
+
 export class Gold {
   constructor(planner, prices) { this.p = planner; this.db = planner.db; this.pr = prices; }
 
@@ -42,10 +48,11 @@ export class Gold {
     return null;
   }
 
-  // Items in the bags worth more at the auction house than at a vendor.
-  sell(ch, limit = 12) {
+  // Items in the bags worth more at the auction house than at a vendor. keep: what a quest will still take (id -> { n }).
+  sell(ch, limit = 12, keep = new Map()) {
     const out = [];
-    for (const [id, n] of ch.bags) {
+    for (const [id, all] of ch.bags) {
+      const n = all - (keep.get(id)?.n || 0); if (n <= 0) continue;
       const a = this.price(id); if (!a) continue;
       const v = this.pr.vendorPrice(id) || 0;
       if (a.price < Math.max(v * 1.3, 50)) continue;
@@ -110,27 +117,40 @@ export class Gold {
   }
 
   // Mobs the player has looted, ranked by what a kill is worth at today's prices (from the play log).
+  // One lucky drop in five kills is not a farm: until FEW kills there is no gold per hour at all, and up to ROUGH
+  // the drop chances lean on Questie's. The pace is the player's own when it was timed, and never more than what
+  // respawns. A boss is no farm.
   farm(ch, loot) {
     const out = [];
     for (const [npcId, r] of Object.entries(loot || {})) {
       if (!r.kills || r.kills < 5) continue;
+      const npc = this.db.npc(+npcId);
+      if (npc?.rank === 3 || (npc && bossNames().has(String(npc.name).toLowerCase()))) continue;
       let worth = r.copper || 0;
-      const items = [];
+      const items = [], lean = Math.max(0, ROUGH - r.kills);
       for (const [id, n] of Object.entries(r.items || {})) {
         const v = this.value(+id); if (!v) continue;
-        worth += v.each * n;
-        items.push({ name: this.db.name('Item', +id) || `item ${id}`, perKill: +(n / r.kills).toFixed(2), each: money(v.each), where: v.where });
+        const known = this.p.x?.drops?.rate(+id, +npcId);
+        // Questie doesn't know the chance: a drop seen once or twice counts as rarer than it looked.
+        const per = known != null ? (n + (known / 100) * lean) / (r.kills + lean) : n <= 2 ? n / (r.kills + lean) : n / r.kills;
+        worth += v.each * per * r.kills;
+        items.push({ name: this.db.name('Item', +id) || `item ${id}`, perKill: +per.toFixed(3), seen: n, each: money(v.each), where: v.where });
       }
       const perKill = worth / r.kills;
-      const npc = this.db.npc(+npcId);
       const loc = this.p.where('npc', +npcId);
+      const timed = r.timed >= 10 && r.secs > 0 ? (r.timed / r.secs) * 3600 : null;
+      const respawn = loc?.spawns && !loc.instance ? loc.spawns * (3600 / RESPAWN) : Infinity;
+      const hourly = Math.max(1, Math.round(Math.min(timed ?? GUESS, respawn)));
+      const few = r.kills < FEW;
       const lvl = npc?.maxLevel || npc?.minLevel || 0;
       if (lvl && lvl < ch.level - 12) continue; // too low to be worth the time any more
       out.push({ mob: npc?.name || r.name || `NPC ${npcId}`, npcId: +npcId, kills: r.kills, perKill: money(perKill), perKillCopper: Math.round(perKill),
-        perHour: money(perKill * 90), perHourCopper: Math.round(perKill * 90), where: loc ? this.p.placeText(loc).trim() : undefined,
+        perHour: few ? undefined : money(perKill * hourly), perHourCopper: few ? 0 : Math.round(perKill * hourly),
+        pace: few ? undefined : `${hourly} kills an hour, ${hourly < (timed ?? GUESS) ? `all that respawn (${loc.spawns} of them)` : timed ? 'timed from your own kills' : 'a guess: not timed yet'}`,
+        sample: few ? `only ${r.kills} kills: too few to say what it pays an hour` : `from ${r.kills} kills${r.kills < ROUGH ? ', so rough' : ''}`, where: loc ? this.p.placeText(loc).trim() : undefined,
         topLoot: items.sort((a, b) => b.perKill - a.perKill).slice(0, 3) });
     }
-    out.sort((a, b) => b.perKillCopper - a.perKillCopper);
+    out.sort((a, b) => b.perHourCopper - a.perHourCopper || b.perKillCopper - a.perKillCopper);
     return out.slice(0, 8);
   }
 

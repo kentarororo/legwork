@@ -67,6 +67,28 @@ do
   GetXPExhaustion, UnitCharacterPoints = nil, nil
 end
 
+-- 1b. No field goes backwards on a poor read (#7): each one is broken in turn, as it is while the game closes.
+do
+  local quest = { id = 9017, title = "Parting Words", complete = true }
+  local ns = boot(char({ log = { quest }, objectives = { [9017] = { { text = "Boots: 1/1", finished = true } } }, bags = { { 13704, 1 }, { 6948, 1 } } }), nil, nil)
+  local first = ns.Snapshot.Take()
+  local function q(snap) return snap.log[1] or {} end
+  check("save: quest level, state and the key are there", q(first).level == 60 and q(first).complete == true and first.keys[13704] == 1)
+  local getInfo, ready = C_QuestLog.GetInfo, C_QuestLog.ReadyForTurnIn
+  C_QuestLog.GetInfo = function(i) local v = getInfo(i); if v then v.level = 1 end; return v end
+  C_QuestLog.ReadyForTurnIn = function() return false end
+  check("save: a quest doesn't fall to level 1", q(ns.Snapshot.Take()).level == 60)
+  check("save: ready to hand in stays while nothing says it is open", q(ns.Snapshot.Take()).complete == true)
+  MOCK.objectives = { [9017] = { { text = "Boots: 0/1", finished = false } } }
+  check("save: it goes when an objective is open again", q(ns.Snapshot.Take()).complete == false)
+  C_QuestLog.GetInfo, C_QuestLog.ReadyForTurnIn = getInfo, ready
+  MOCK.objectives = {}
+  MOCK.bags, MOCK.completed, MOCK.log, MOCK.level, MOCK.zone = {}, {}, {}, 1, ""
+  local last = ns.Snapshot.Take()
+  check("save: closing the game loses no log, level, zone or key", #last.log == 1 and last.level == 54 and last.zone == "Azshara" and last.keys[13704] == 1,
+    ("%d %s %s"):format(#last.log, tostring(last.level), tostring(last.zone)))
+end
+
 -- 2. A new plan becomes active after Sync even when another plan was active (bug fixed in 0.3.0).
 do
   local inbox = { plans = { [KEY] = {
@@ -311,10 +333,11 @@ do
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   ns.fire("LOOT_OPENED")
   ns.fire("LOOT_OPENED") -- the same corpse again
-  MOCK.loot = { { item = 2589, src = { mob2, 1 } } }
+  MOCK.loot, MOCK.now = { { item = 2589, src = { mob2, 1 } } }, time() + 40
   ns.fire("LOOT_OPENED")
   local r = LegworkDB.loot[KEY][3127]
   check("two kills", r and r.kills == 2, r and r.kills)
+  check("and how long from one to the next", r.timed == 1 and r.secs >= 40 and r.secs < 60, r.secs)
   check("items counted", r.items[2589] == 5, r.items[2589])
   check("coin counted", r.copper == 74, r.copper)
   MOCK.loot = { { item = 2770, src = { "GameObject-0-1-2-3-1731-0009", 2 } } }

@@ -32,6 +32,8 @@ function P.Prune()
   if type(list) ~= "table" then return 0 end
   local keep, n = {}, 0
   for _, p in ipairs(list) do if p.id then keep[p.id] = true end end
+  -- Set aside to make room, not removed: their ticks wait for them.
+  for _, id in ipairs(type(inbox.aside) == "table" and type(inbox.aside[key]) == "table" and inbox.aside[key] or {}) do keep[id] = true end
   local pr = db().progress[key] or {}
   for id in pairs(pr) do if not keep[id] then pr[id] = nil; n = n + 1 end end
   return n

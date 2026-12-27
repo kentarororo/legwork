@@ -74,14 +74,26 @@ end
 
 -- While the game is loading or closing (a /reload and a logout both save the snapshot then) the log still
 -- lists your quests, but their objectives and levels read as empty. What was last read stands in (#5).
+-- One rule for every field: a poorer reading never replaces a better one. A quest's level doesn't fall, and
+-- "ready to hand in" only goes when an objective says it is open again.
 local lastRead = {}
-local function filled(q)
-  local was = lastRead[q.id]
-  if was then
-    if #q.objectives == 0 and #was.objectives > 0 then q.objectives = was.objectives end
-    q.level = q.level or was.level
+function C.KeepBetter(q, was)
+  if type(was) ~= "table" then return q end
+  local unread = #(q.objectives or {}) == 0
+  if unread and type(was.objectives) == "table" and #was.objectives > 0 then q.objectives = was.objectives end
+  local old = tonumber(was.level) or 0
+  if old > (tonumber(q.level) or 0) then q.level = old end
+  if (q.title or "") == "" then q.title = was.title end
+  if was.complete and not q.complete then
+    local open = false
+    for _, o in ipairs(q.objectives or {}) do if not o.done then open = true end end
+    if not open then q.complete = true end
   end
-  lastRead[q.id] = { level = q.level, objectives = q.objectives }
+  return q
+end
+local function filled(q)
+  C.KeepBetter(q, lastRead[q.id])
+  lastRead[q.id] = { level = q.level, objectives = q.objectives, title = q.title, complete = q.complete }
   return q
 end
 
@@ -257,6 +269,19 @@ function C.UnspentTalents()
       if ok and plainNum(n) then return n end
     end
   end
+end
+
+-- The keys they carry: { [itemID] = count }. The key ring where the game has one, and the known dungeon keys
+-- by count, which finds them on the ring, in the bags or worn.
+local DOOR_KEYS = { 13704, 12344, 18249, 12382, 7146, 11000, 6893, 16309 }
+function C.Keys()
+  local ok, out = pcall(C.ScanBags, { KEYRING_CONTAINER or -2 })
+  if not ok then out = {} end
+  for _, id in ipairs(DOOR_KEYS) do
+    local got, n = pcall(C.BagCount, id)
+    if got and (tonumber(n) or 0) > 0 then out[id] = n end
+  end
+  return out
 end
 
 function C.CarriedBags()

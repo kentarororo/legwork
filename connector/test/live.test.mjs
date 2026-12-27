@@ -801,11 +801,35 @@ test('0.29.0: remembered between chats, eight plans with a word about the ninth,
     assert.deepEqual((await c.call('forget', { text: 'weekday' })).forgot, ['Plays an hour on weekday evenings']);
     let last;
     for (let i = 1; i <= 9; i++) last = await c.call('save_plan', { goal: `Plan ${i}`, steps: [{ text: `Go ${i}`, done: { t: 'zone', name: 'Azshara' } }] });
-    assert.match(last.note, /keeps eight plans per character, so "Plan 1" made room/);
+    assert.match(last.note, /eight plans per character, so "Plan 1" made room.*set aside with its ticks, not lost/);
+    const away = (await c.call('list_plans')).setAside;
+    const back = Object.values(away)[0]; assert.deepEqual(back.map(p => p.goal), ['Plan 1']);
+    assert.match(String(await c.call('archive_plan', { plan_id: back[0].id, bring_back: true })), /"Plan 1" is back in the list.*"Plan 2" made room/);
+    assert.deepEqual(Object.values((await c.call('list_plans')).setAside)[0].map(p => p.goal), ['Plan 2']);
     const t = await c.call('doctor', { test: 'live' });
     assert.ok(t.sent); assert.equal(t.needsRestart, undefined); assert.match(t.tellThePlayer, /Load my plan/);
     const slot = fs.readFileSync(path.join(game, 'Interface', 'AddOns', 'Legwork_Live3', 'Live.lua'), 'utf8');
     assert.match(slot, /Plan 9/); assert.match(slot, /test/);
     assert.match((await c.call('doctor')).plansWithoutLoadingScreen, /not tried/);
   } finally { await c.client.close(); }
+});
+
+test('0.34.0: keys, what a quest will take, and what is missing reach the AI (#7)', { skip, timeout: 120000 }, async () => {
+  const game = sandbox(`
+    ["keys"] = { [12382] = 1 }, ["gear"] = { { ["s"] = 3, ["id"] = 16679, ["n"] = "Beaststalker's Mantle" } },`);
+  const f = path.join(game, 'WTF', 'Account', 'TEST', 'SavedVariables', 'Legwork.lua');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('["level"] = 54', '["level"] = 60').replace('["completed"] = ""', '["completed"] = "8947,8948"')
+    .replace('["log"] = {}', '["log"] = { { ["id"] = 8949, ["title"] = "Falrin\'s Vendetta", ["objectives"] = {} } }').replace('["bags"] = {}', '["bags"] = { [20520] = 1 }'));
+  const { client, call } = await connect(game);
+  try {
+    const me = await call('get_character');
+    assert.equal(me.keys, 'Key to the City');
+    assert.ok(me.keepForQuests.some(k => /^4 Dark Rune: for "The Instigator's Enchantment" \(the next quest\)/.test(k)), String(me.keepForQuests));
+    const scholo = await call('dungeon_brief', { dungeon: 'Scholomance' });
+    assert.equal(scholo.lockedDoors[0].have, false);
+    assert.ok(scholo.neededLater.some(x => x.item === 'Dark Rune'));
+    assert.equal((await call('dungeon_brief', { dungeon: 'Stratholme undead' })).lockedDoors[0].have, true);
+    const goal = await call('resolve_goal', { goal: "The Instigator's Enchantment" });
+    assert.equal(goal.materials.find(m => m.name === 'Dark Rune').missing, 3);
+  } finally { await client.close(); }
 });

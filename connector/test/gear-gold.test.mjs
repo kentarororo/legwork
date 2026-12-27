@@ -94,6 +94,26 @@ test('Gold: sell list and craft profit use the prices', () => {
   assert.equal(money(12345), '1g 23s'); assert.equal(money(345), '3s 45c');
 });
 
+test('Farming: few kills give no gold per hour, a lucky drop is weighed with the known chance, bosses are no farm', () => {
+  const names = { 1: { name: 'Ghoul', maxLevel: 58 }, 2: { name: 'Baroness Anastari', maxLevel: 60, rank: 1 }, 3: { name: 'Big One', maxLevel: 60, rank: 3 } };
+  const p = { db: { npc: id => names[id], name: (e, id) => (e === 'Item' ? `Item ${id}` : names[id]?.name) }, x: { drops: { rate: (i, n) => (i === 7 && n === 1 ? 5 : null) } }, placeText: () => '', where: () => ({ spawns: 4 }) };
+  const pr = { get: id => (id === 7 ? { price: 200000, ageDays: 0 } : null), vendorPrice: () => 0 };
+  const g = new Gold(p, pr), of = r => g.farm({ level: 60 }, { 1: r })[0];
+  const lucky = of({ kills: 5, items: { 7: 2 }, copper: 0 }); // looked like 40%
+  assert.equal(lucky.perHour, undefined); assert.match(lucky.sample, /only 5 kills: too few/);
+  assert.ok(lucky.perKillCopper < 200000 * 0.09, `${lucky.perKillCopper}`);
+  const some = of({ kills: 30, items: { 7: 2 }, timed: 25, secs: 25 * 60 });
+  assert.match(some.pace, /^44 kills an hour, all that respawn \(4 of them\)/); // 60 timed, but only four spawns
+  assert.match(some.sample, /from 30 kills, so rough/);
+  p.where = () => ({ spawns: 40 });
+  assert.match(of({ kills: 30, items: { 7: 2 }, timed: 25, secs: 25 * 120 }).pace, /^30 kills an hour, timed from your own kills/);
+  assert.match(of({ kills: 90, items: { 7: 4 } }).pace, /a guess/);
+  assert.deepEqual(g.farm({ level: 60 }, { 2: { kills: 30, items: { 7: 3 } }, 3: { kills: 30, items: { 7: 3 } } }), []);
+  // What a quest will take is not for sale.
+  assert.equal(g.sell({ bags: new Map([[7, 5]]) }, 12, new Map([[7, { n: 4 }]]))[0].count, 1);
+  assert.deepEqual(g.sell({ bags: new Map([[7, 4]]) }, 12, new Map([[7, { n: 4 }]])), []);
+});
+
 test('Gathering pace from the play log', () => {
   const rows = []; let t = 1000;
   for (let i = 0; i < 40; i++) { rows.push({ e: 'gather', m: 1447, t }); t += 60; }
