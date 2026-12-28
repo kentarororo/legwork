@@ -934,7 +934,7 @@ function cleanStep(s, i) {
   if (s.kind) out.kind = String(s.kind).slice(0, 12);
   if (s.inst) out.inst = String(s.inst).slice(0, 60); // the dungeon this step is in: the game offers Find a group
   if (s.mode) out.mode = String(s.mode).slice(0, 12);
-  if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 4).map(n => n.slice(0, 60));
+  if (Array.isArray(s.tg) && s.tg.length) out.tg = s.tg.filter(n => typeof n === 'string' && n).slice(0, 8).map(n => n.slice(0, 60));
   if (typeof s.q === 'number') out.q = s.q;
   if (Array.isArray(s.pre) && s.pre.length) out.pre = s.pre.filter(n => typeof n === 'number').slice(0, 10);
   const at = spotOf(s.wp) || (out.done.t === 'near' ? spotOf(out.done) : null);
@@ -1438,7 +1438,7 @@ function buildFromList(s, ch, items) {
     if ((act === 'do' || act === 'all') && st !== 'ready') {
       const o = pl.objectives;
       // Every objective's mobs to target and places for the arrow, not just the first one's.
-      const tg = [...new Set(o.flatMap(x => x.tg || []))].slice(0, 4);
+      const tg = [...new Set(o.flatMap(x => x.tg || []))].slice(0, 8);
       const pts = o.filter(x => x.pts?.length).length > 1 ? s.planner.mixPlaces(o.map(x => x.pts || [])) : undefined;
       if (o.length) one('do', { text: o[0].text + (o.length > 1 ? ` (+${o.length - 1} more)` : '') + (o[0].place ? ` ${o[0].place}` : ''),
         why: o.length > 1 ? `For "${q.name}": ${o.map(x => x.text).join('; ')}.` : `For "${q.name}".`, done: { t: 'quest_ready', id: q.id },

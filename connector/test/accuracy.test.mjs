@@ -175,3 +175,35 @@ exam('looking ahead: what later quests take is known before it is sold or walked
   const step = p.resolveQuest(8950, ch).steps.find(s => /Dark Rune/.test(s.text));
   assert.match(step.text, /4 Dark Rune \(Scholomance\) and 8 Large Brilliant Shard/);
 });
+
+// "What happened to the ping on my targets?" (28 Dec): the addon marks, targets and points at whoever a step
+// names, so every quest there is has to name them, not just the one somebody noticed.
+exam('every quest in the game names who to look for, and where', () => {
+  const p = planner(), nameless = [], one = [], lost = [];
+  const list = v => v == null ? [] : Array.isArray(v) ? v : Object.values(v);
+  const at = (o, k) => o == null ? undefined : Array.isArray(o) ? o[k - 1] : o[k];
+  let quests = 0, places = 0, shared = 0;
+  const dropped = [], droppers = p.droppers.bind(p);
+  p.droppers = sources => { const who = droppers(sources); dropped.push(new Set(who.map(x => x.name))); return who; };
+  for (const id of db.ids('Quest')) {
+    const q = db.quest(id);
+    if (!q?.name) continue;
+    quests++;
+    dropped.length = 0;
+    const steps = p.stepsForQuest(q, someone()).steps;
+    for (const s of steps) if (/\bundefined\b|\bnpc \d+|\b(?:kill|talk to|find) \d+(?=\s*(?:$|[,.;(]|at |in ))/i.test(`${s.text} ${s.why || ''}`)) nameless.push(`${id} ${s.text}`);
+    const go = steps.find(s => s.kind === 'do');
+    // Somewhere to walk to: a step of its own, with the place.
+    if (list(at(q.triggerEnd, 2)).some(x => list(x).some(c => at(c, 1) >= 0))) {
+      places++;
+      if (!go?.wp) lost.push(`${id} ${q.name}`);
+    }
+    // One item that several creatures of one place drop: all of them count, not only the first.
+    for (const names of dropped) if (names.size > 1) {
+      shared++;
+      if (!steps.some(s => [...names].slice(0, 2).every(n => s.tg?.includes(n)) || s.tg?.length === 8)) one.push(`${id} ${q.name}: ${[...names].join(', ')}`);
+    }
+  }
+  assert.ok(quests > 6000 && places > 100 && shared > 400, `${quests} quests, ${places} places, ${shared} shared drops`);
+  assert.deepEqual({ nameless, lost, one }, { nameless: [], lost: [], one: [] });
+});

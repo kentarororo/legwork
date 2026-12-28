@@ -102,7 +102,14 @@ function UI.Refresh()
     end
   end
   if ns.Card then ns.Card.Refresh(plan, done, total, first) end
+  UI.Point()
   if ns.Window and ns.Window.IsShown() then ns.Window.Refresh() end
+end
+
+-- Who and where your quests need now: the marks, the ping, the target button and the areas on your maps.
+function UI.Point()
+  if not (ns.Focus and ns.Target and ns.Areas) then return end
+  pcall(ns.Focus.Refresh); pcall(ns.Target.Refresh); pcall(ns.Areas.Refresh)
 end
 
 -- A notice in chat. (Not the raid warning frame: in a group that belongs to the leader and boss mods.)

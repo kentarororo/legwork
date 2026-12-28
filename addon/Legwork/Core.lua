@@ -375,6 +375,11 @@ f:SetScript("OnEvent", function(self, event, ...)
     if ns.Sets then ns.Sets.Remember() end
     if ns.Arrow then ns.Arrow.Build() end
     if ns.Card then ns.Card.Build() end
+    if ns.Focus then
+      pcall(ns.Focus.Refresh); pcall(ns.Target.Login); pcall(ns.Areas.Login)
+      for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UPDATE_BINDINGS" }) do pcall(self.RegisterEvent, self, e) end
+      C_Timer.After(20, function() pcall(ns.Target.Hint) end)
+    end
     local new, load = ns.NewAddons()
     if new then print(("|cffffd14dLegwork:|r %s installed for you. Quit and start the game once so %s."):format(new, load)) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
@@ -413,6 +418,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- The calm screen (Screen.lua): after the kit has built its buttons and panels, before the overlaps are said.
     C_Timer.After(15, function() if ns.Screen then pcall(ns.Screen.QuestList) end end)
     C_Timer.After(5, function() if ns.Screen then pcall(ns.Screen.Login) end
+      UI.Point() -- Polestar's mode is settled now: it decides whose button and marks show
       loginDone = true
       if ns.Choose then pcall(ns.Choose.First) end end) -- the first start: what do you want on?
     -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
@@ -438,6 +444,12 @@ f:SetScript("OnEvent", function(self, event, ...)
     -- The first dungeon: Dungeon Maps' overlay map, once (after Dungeon Maps has found where you are).
     C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
     C_Timer.After(8, function() if ns.Choose and loginDone then pcall(ns.Choose.First) end end) -- it waited for you to leave a dungeon
+  elseif event == "NAME_PLATE_UNIT_ADDED" then
+    pcall(ns.Target.PlateAdded, (...))
+  elseif event == "NAME_PLATE_UNIT_REMOVED" then
+    pcall(ns.Target.PlateRemoved, (...))
+  elseif event == "UPDATE_BINDINGS" then
+    pcall(ns.Target.Keys)
   elseif event == "LOOT_OPENED" then
     R.OnLoot()
     if ns.Helpers then ns.Helpers.On(event) end
@@ -475,6 +487,8 @@ f:SetScript("OnEvent", function(self, event, ...)
   elseif event == "HEARTHSTONE_BOUND" then
     S.TakeHearth(); S.TakeSoon()
   else
+    if event == "PLAYER_REGEN_DISABLED" and ns.Target then pcall(ns.Target.FightStarts) end
+    if event == "PLAYER_REGEN_ENABLED" and ns.Target then pcall(ns.Target.Refresh) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Screen and ns.Screen.waiting then pcall(ns.Screen.Login) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Choose and loginDone then pcall(ns.Choose.First) end
     if event == "QUEST_TURNED_IN" and ns.Send then ns.Send.OnQuestTurnedIn((...)) end

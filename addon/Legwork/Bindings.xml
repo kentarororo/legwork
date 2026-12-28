@@ -1,4 +1,5 @@
 <Bindings>
+  <Binding name="CLICK LegworkTargetButton:LeftButton" header="LEGWORK" category="ADDONS" />
   <Binding name="LEGWORK_WINDOW" header="LEGWORK" category="ADDONS">LegworkWindow_Toggle()</Binding>
   <Binding name="LEGWORK_ASK" header="LEGWORK" category="ADDONS">LegworkChat_Toggle()</Binding>
 </Bindings>

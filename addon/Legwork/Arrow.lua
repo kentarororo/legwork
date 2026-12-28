@@ -43,6 +43,12 @@ local function basisOf(m)
   return b
 end
 
+-- A map's size in yards: across, down.
+function A.Size(m)
+  local b = basisOf(m)
+  return b and b.w or 1000, b and b.h or 1000
+end
+
 -- From (m, x, y) to place p: yards east, yards south. nil, "other" when p is on another continent.
 function A.Vector(m, x, y, p)
   if p.m == m then

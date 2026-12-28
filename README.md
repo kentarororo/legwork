@@ -34,6 +34,14 @@ It takes the AI whose app is open on the same computer; the button at the top of
 
 One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and hand in.
 
+**It shows you who to look for,** for every quest in your log, whichever guide you follow or none:
+
+- a golden arrow and your count over every mob you still need, and a ping when one comes into view;
+- one key that targets the nearest mob or quest giver and puts a skull or star on it. The button shows the key;
+- soft circles on the world map and minimap where they are.
+
+Each has its own tick behind the orc icon.
+
 ![The Legwork window: your guide, What next, Hand in, Guide me and a button for every addon](docs/img/home.jpg)
 
 **What next?**, **Hand in** and **Guide me** need no AI: they build guides from the game's data alone, as long as your AI app is open in the background. Type "Onyxia attunement" or "Scholomance key" and press Enter.
@@ -100,7 +108,7 @@ Don't want one? Untick it, or tell your AI. Prices for gold plans come from [Auc
 
 ## What it never does
 
-- **It never plays for you.** It doesn't move your character, cast or pick targets, and it never deletes items.
+- **It never plays for you.** It doesn't move your character or cast, it targets something only when you press its button or key, and it never deletes items.
 - **It does no chores unasked.** Selling grey items, repairing, and taking or handing in your guide's quests stay off until you switch them on.
 - **It sends nothing by itself.** From the internet it fetches only its own files from this repository. When your AI app calls a Legwork tool, the answer goes to that app's AI provider (Anthropic, if you use Claude): your character's name, realm, level, class, gold, quests, bags and reputations, plus whatever else that tool needs. A question you type in the game goes to the AI that answers it the same way (Anthropic, OpenAI or Google), through your own account.
 - **It never needs control of your screen,** and it never changes a permission for you.

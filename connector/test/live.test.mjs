@@ -510,7 +510,7 @@ test('0.15.1: issue #3 fixes in plan_from_quests', { skip, timeout: 120000 }, as
   const { client, call } = await connect(game);
   try {
     const r = await call('plan_from_quests', { goal: 'Issue 3', items: [
-      { quest: 5096, action: 'objective', n: 1 },
+      { quest: 5096, action: 'objective', n: 2 },
       { quest: 5058, action: 'handin' },
       { text: 'RXP 54: Fly to Felwood' },
       { text: 'RXP 64: Hearth to Winterspring' },
@@ -521,7 +521,7 @@ test('0.15.1: issue #3 fixes in plan_from_quests', { skip, timeout: 120000 }, as
       { text: 'Search the bone piles', wp: { m: 2482, x: 0.432, y: 0.752 } },
     ], brief_id: (await call('research_brief', { goal: 'level 53 to 54 in Felwood' })).brief_id, sources: [{ url: 'https://example.com/guide', what: 'the route being followed' }] });
     assert.equal(r.saved, 'Issue 3', JSON.stringify(r.review));
-    assert.ok(r.warnings.some(w => /objective\(s\) in Questie's data, not 1/.test(w)), 'a missing objective is a warning, not an error');
+    assert.ok(r.warnings.some(w => /objective\(s\) in Questie's data, not 2/.test(w)), 'a missing objective is a warning, not an error');
     assert.ok(!r.warnings.some(w => /no earlier step picks it up/.test(w)), 'no hand-in warning for Mrs. Dalson\'s Diary');
     const plan = readInbox(paths(game)).inbox.plans['Hunter-Realm'][0];
     const by = re => plan.steps.find(s => re.test(s.text));

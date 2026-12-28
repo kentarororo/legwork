@@ -62,6 +62,9 @@ Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLa
 | Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles on Legwork's Home open them. No such line when OneForAll gathers minimap buttons into its own bar. |
 | Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The three buttons on top never touch it. |
 | Orc icon on my screen | Only the one by the minimap. |
+| Arrow over the mobs I need, and a ping | No markers over your quests' mobs, and no ping. |
+| Target button and key | No button, and its key is free again. |
+| Areas on my maps | No circles on the world map and minimap. |
 | Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The three buttons on top never touch these. |
 
 Every addon Legwork comes with keeps its line. If one isn't in the game yet, the line says why: on its way, restart the game, or download failed.
@@ -404,6 +407,21 @@ Small chores that the big quality-of-life addons made popular, written from scra
 | Tell me when loot is on my gear list | One line when an item from your Gear upgrades list drops or comes up for a roll. Legwork never rolls for you. | On |
 
 Hold **Shift** while you open a vendor or talk to a quest giver to skip the helper that once. None of them moves your character, casts, picks a target or deletes anything.
+
+### Finding your quest's mobs, people and places
+
+On by default, for **every quest in your log**: with a Legwork guide, with one of Polestar's own, or with none. While a Legwork guide plays, its step comes first (gold) and your other quests' mobs get a blue arrow.
+
+| Part | What it does |
+| --- | --- |
+| Arrow over mobs | A marker and your count (3/10) over every mob a quest still needs, when its nameplate shows. It goes once you have enough. It needs the game's enemy nameplates; if yours are off, one chat line says so, once. |
+| Ping | A sound and one chat line when somebody you need comes into view, or a quest giver is near. The same one again after three minutes at the earliest. Never in a fight or a dungeon. |
+| Target button and key | Targets the first one in range and puts the game's skull (mob) or star (person) on it. Right-click also pings it for your group. Its key is the first free one of Ctrl+T, Alt+T, Ctrl+G and Alt+G, or the one you pick in **Options > Keybindings > AddOns > Legwork**. The button shows only when somebody you need is near; drag it where you like. In a party it leaves the tank's mark alone, and in a raid you don't lead it marks nothing. |
+| Areas | Circles on the world map and minimap where they are. Point at one on the world map to see what it is for. |
+
+Who and where comes from QuestieDB, read live, so a quest you picked up a second ago counts. An addon can't target by itself: the game does it, when you press. The button can't change during a fight (a rule of the game), so it follows right after.
+
+Polestar's Full Mode has its own target button and spawn markers, and Questie its own nameplate icons. Where one of those is on, Legwork's stays away, so nothing shows twice. In Polestar's Lite Mode, which is how Legwork starts it, those are off and Legwork's show.
 
 ### Settings
 

@@ -83,7 +83,7 @@ local list = { key = "questlist", who = "Questie", label = "Quest list", help = 
   has = function() return ns.Screen.HasQuestList() end, get = function() return ns.Screen.QuestListOn() end, set = function(on) return ns.Screen.SetQuestList(on) end,
   own = true } -- yours to tick: the two buttons leave it
 
--- few: ticked in "My guide and helpers", which is how Legwork starts.
+-- few: ticked in "My guide and helpers", which is how Legwork starts. find: part of the guide, so in both.
 Ch.LIST = {
   { head = "ON MY SCREEN" },
   guide,
@@ -94,6 +94,10 @@ Ch.LIST = {
   switch("addonbuttons", "all of them", "Other addons' minimap buttons", "The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip. Off: you open them from Legwork's own window.",
     function() return ns.Screen.HasButtons() end),
   switch("floating", "Legwork", "Orc icon on my screen", "A second orc icon that you can drag anywhere. The one by the minimap stays."),
+  { head = "FIND MY QUEST'S MOBS AND PEOPLE" },
+  switch("marks", "Legwork", "Arrow over the mobs I need, and a ping", "A golden arrow and the count over every mob your quests still need, for every quest in your log, and one sound and chat line when one comes into view. The ping alone is in Legwork's Settings."),
+  switch("target", "Legwork", "Target button and key", "One press targets the nearest one and puts a skull or star on it. The button shows its key, and only when there is somebody to target."),
+  switch("areas", "Legwork", "Areas on my maps", "Where they are, as soft circles on the world map and minimap."),
   { head = "DO IT FOR ME" },
   switch("selljunk", "Legwork", "Sell my grey items", "At a vendor, Legwork sells the grey items in your bags. Only grey ones. Hold Shift to skip it once."),
   switch("repair", "Legwork", "Repair my gear", "At a vendor who repairs, with your own gold. Hold Shift to skip it once."),
@@ -102,10 +106,11 @@ Ch.LIST = {
 guide.few = true
 for _, r in ipairs(Ch.LIST) do
   if r.key == "ofa" or r.key == "score" or r.key == "lfg" or r.key == "travelpanel" then r.few = true end
+  if r.key == "marks" or r.key == "target" or r.key == "areas" then r.few, r.find = true, true end
   if r.key == "selljunk" or r.key == "repair" or r.key == "autoquest" then r.chore = true end
 end
 Ch.PRESETS = {
-  { id = "guide", label = "Just my guide", want = function(r) return r == guide end },
+  { id = "guide", label = "Just my guide", want = function(r) return r == guide or r.find == true end },
   { id = "few",   label = "My guide and helpers", want = function(r) return r.few == true end },
 }
 

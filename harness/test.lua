@@ -11,7 +11,7 @@ end
 -- A fresh game for each scenario.
 local function boot(state, inbox, saved)
   MOCK = state
-  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow", "LegworkChoose", "LegworkChat" }) do _G[k] = nil end
+  for _, k in ipairs({ "LegworkDB", "Legwork_Inbox", "LegworkBar", "LegworkPanel", "LegworkWindow", "LegworkMinimapButton", "LegworkCard", "LegworkArrow", "LegworkChoose", "LegworkChat", "LegworkTargetButton" }) do _G[k] = nil end
   dofile(here .. "/mock.lua"); dofile(here .. "/frames.lua"); dofile(here .. "/polestar.lua")
   LegworkDB = saved
   Legwork_Inbox = inbox
@@ -186,7 +186,7 @@ end
 do
   local ns = boot(char(), nil, nil)
   ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
-  check("no tracker card while Polestar is used", _G.LegworkBar == nil and _G.LegworkPanel == nil and ns.Target == nil
+  check("no tracker card while Polestar is used", _G.LegworkBar == nil and _G.LegworkPanel == nil and not _G.LegworkTargetButton:IsShown()
     and not LegworkCard:IsShown() and not LegworkArrow:IsShown())
   SlashCmdList.LEGWORK("")
   check("/lw opens the Legwork window", LegworkWindow:IsShown())
@@ -395,7 +395,7 @@ do
   check("no play log when off", not (LegworkDB.journal and LegworkDB.journal[KEY] and #LegworkDB.journal[KEY] > 0))
   local keys = {}
   for _, e in ipairs(ns.Settings.LIST) do keys[e.key] = true end
-  check("no card, arrow, target or heads-up settings", not (keys.card or keys.arrow or keys.target or keys.headsup))
+  check("no card, arrow or heads-up settings", not (keys.card or keys.arrow or keys.headsup))
 end
 
 -- 22. The Legwork window: the minimap button opens it, a click plays a plan in Polestar, asks are saved and synced.
@@ -595,18 +595,28 @@ do
     C_AddOns.IsAddOnLoaded, C_AddOns.GetAddOnMetadata = oldLoaded2, oldMeta2
   end
   ns.Window.Show("settings")
-  check("Settings opens on the calm screen, then the quiet helpers", rows[2].b:GetText():find("YOUR SCREEN", 1, true) ~= nil and rows[3].b:GetText() == "Calm screen" and rows[3].c:GetText():find("On", 1, true) ~= nil
+  check("Settings opens on the calm screen, then finding things and the quiet helpers", rows[2].b:GetText():find("YOUR SCREEN", 1, true) ~= nil and rows[3].b:GetText() == "Calm screen" and rows[3].c:GetText():find("On", 1, true) ~= nil
     and rows[4].b:GetText() == "Polestar's extras" and rows[4].c:GetText():find("Off", 1, true) ~= nil
-    and rows[7].b:GetText():find("QUIET HELPERS", 1, true) ~= nil and rows[8].b:GetText() == "Sell grey items at vendors" and rows[8].c:GetText():find("Off", 1, true) ~= nil, rows[2].b:GetText())
+    and rows[7].b:GetText():find("FINDING THINGS", 1, true) ~= nil and rows[8].b:GetText() == "Mark the mobs my quests need" and rows[8].c:GetText():find("On", 1, true) ~= nil, rows[2].b:GetText())
+  do
+    LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1)
+    local head, sell
+    for i, r in ipairs(rows) do
+      if (r.b:GetText() or ""):find("QUIET HELPERS", 1, true) then head = i end
+      if r.b:GetText() == "Sell grey items at vendors" then sell = i end
+    end
+    check("the quiet helpers come after it, and start off", head ~= nil and sell == head + 1 and rows[sell].c:GetText():find("Off", 1, true) ~= nil, tostring(head) .. " " .. tostring(sell))
+    LegworkWindow._scripts.OnMouseWheel(LegworkWindow, 1)
+  end
   local logRow
-  for _ = 1, 4 do
+  for _ = 1, 8 do
     for _, r in ipairs(rows) do if r.b:GetText() == "Keep a play log for feedback" then logRow = r end end
     if logRow then break end
     LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1)
   end
   logRow._scripts.OnClick(logRow)
   check("settings row toggles", LegworkDB.settings.journal == false)
-  for _ = 1, 4 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, 1) end
+  for _ = 1, 8 do LegworkWindow._scripts.OnMouseWheel(LegworkWindow, 1) end
   rows[1]._scripts.OnClick(rows[1])
   check("role cycles", LegworkDB.settings.roles[KEY] == "tank", LegworkDB.settings.roles[KEY])
   SlashCmdList.LEGWORK("menu")
@@ -2490,9 +2500,9 @@ do
 
   local ns = play()
   check("what's on: opens by itself at the first start", ns.Choose.IsShown() and LegworkDB.choose.shown == nil and LegworkDB.choose.opened == 1)
-  check("what's on: starts as My guide and helpers", ns.Choose.Matches() == "few" and ns.Choose.Frame().presets.few.on:IsShown() and ticks(ns) == "guide ofa score lfg travelpanel", ticks(ns))
+  check("what's on: starts as My guide and helpers", ns.Choose.Matches() == "few" and ns.Choose.Frame().presets.few.on:IsShown() and ticks(ns) == "guide ofa score lfg travelpanel marks target areas", ticks(ns))
   local n = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then n = n + 1 end end
-  check("what's on: twelve lines, no more", n == 12, n)
+  check("what's on: fifteen lines, no more", n == 15, n)
   local slash = {}
   for _, l in ipairs(ns.Choose.LIST) do for _, t in ipairs({ l.head or "", l.label or "", l.help or "" }) do if t:find("/%a") or t:find("[Tt]ype") then slash[#slash + 1] = t end end end
   check("what's on: nothing to type anywhere in it", #slash == 0, table.concat(slash, " | "))
@@ -2520,7 +2530,7 @@ do
   check("next login: nothing asked, no list", #asked == 0 and not ns.Choose.IsShown() and PathlabOptions.panel == true, table.concat(asked, ", "))
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
   LegworkChat.on._scripts.OnClick(LegworkChat.on)
-  check("next login: the orc icon, then What's on, shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating selljunk repair autoquest", ticks(ns))
+  check("next login: the orc icon, then What's on, shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating marks target areas selljunk repair autoquest", ticks(ns))
 
   -- A whole addon: off for this character, with one loading screen from Done.
   click(ns, "score")
@@ -2537,9 +2547,9 @@ do
   -- The three buttons.
   ns = play()
   preset(ns, "guide")
-  check("Just my guide: only the guide", ticks(ns) == "guide" and on.OneForAll == false and on.LFGForever == false and on.TacoTip == false and on.Pathlab == false and on.Polestar == true and ns.Choose.Matches() == "guide", ticks(ns))
+  check("Just my guide: the guide and what it points at", ticks(ns) == "guide marks target areas" and on.OneForAll == false and on.LFGForever == false and on.TacoTip == false and on.Pathlab == false and on.Polestar == true and ns.Choose.Matches() == "guide", ticks(ns))
   preset(ns, "few")
-  check("My guide and helpers: back to how it starts", ticks(ns) == "guide ofa score lfg travelpanel" and ns.Settings.On("calm") and ns.Screen.PolestarLite() and PathlabOptions.panel == true and on.Pathlab == true, ticks(ns))
+  check("My guide and helpers: back to how it starts", ticks(ns) == "guide ofa score lfg travelpanel marks target areas" and ns.Settings.On("calm") and ns.Screen.PolestarLite() and PathlabOptions.panel == true and on.Pathlab == true, ticks(ns))
   click(ns, "selljunk"); preset(ns, "guide")
   check("the three buttons leave the chores alone", ns.Settings.On("selljunk"))
 
@@ -2617,7 +2627,7 @@ do
   local function says(ns, key) return row(ns, key).c:GetText() end
   ns = play({ inbox = { plans = {}, legwork = { app = "Claude" } }, addons = { LFGForever = "missing", TacoTip = "missing", DungeonNav = "missing", Pathlab = "missing" } })
   local shown = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then shown = shown + 1 end end
-  check("an addon you don't have keeps its line, unticked", shown == 12 and ticks(ns) == "guide ofa" and says(ns, "score"):find("open Claude") and says(ns, "dungeonmap"):find("Dungeon Maps") and says(ns, "travelpanel"):find("open Claude"), ticks(ns) .. " " .. shown)
+  check("an addon you don't have keeps its line, unticked", shown == 15 and ticks(ns) == "guide ofa marks target areas" and says(ns, "score"):find("open Claude") and says(ns, "dungeonmap"):find("Dungeon Maps") and says(ns, "travelpanel"):find("open Claude"), ticks(ns) .. " " .. shown)
   check("and doesn't count against the three buttons", ns.Choose.Matches() == "few")
   preset(ns, "few")
   check("the buttons never install anything", LegworkDB.kitWant == nil or next(LegworkDB.kitWant) == nil)
@@ -3080,6 +3090,205 @@ do
   ns = start({ lastSync = 100, choose = { shown = 1 }, chars = { [KEY] = { time = 29940 } } })
   check("window: saved a minute ago, not weeks", ns.Window.SavedAt() == 29940, tostring(ns.Window.SavedAt()))
   PlaySoundFile, StopSound, Screenshot = nil, nil, nil
+end
+
+-- 0.35.0: finding things. Who and where from QuestieDB's public functions, the marks, the ping, the button, the areas.
+do
+  -- A stand-in with the shape of QuestieDB's data (names and numbers made up). Every map is 10000 yards.
+  local Q = {
+    [900] = { startedBy = { { 50 } }, finishedBy = { { 51 } }, zoneOrSort = 7,
+      objectives = { { { 60, "Boar slain" } }, nil, { { 700 } } } },
+    [901] = { startedBy = { { 50 } }, finishedBy = { { 51 } }, objectives = { nil, nil, nil, nil, { { { 61, 62 }, 61, "Cubs tested", 5 } } } },
+    [902] = { startedBy = { { 50 } }, finishedBy = { nil, { 80 } }, triggerEnd = { "Find the cave", { [7] = { { 20, 20 } } } } },
+    [903] = { startedBy = { { 50 } }, finishedBy = { { 51 } }, objectives = { { { 63 } } } },
+    [904] = { startedBy = { { 50 } }, finishedBy = { { 51 } }, objectives = { nil, nil, { { 701 } } }, zoneOrSort = 7 },
+  }
+  local many = {}
+  for i = 1, 60 do many[i] = 1000 + i end
+  local I = { [700] = { name = "Boar Snout", npcDrops = { 60, 64 } }, [701] = { name = "Linen", npcDrops = many } }
+  local N = {
+    [50] = { name = "Giver", spawns = { [7] = { { 10, 10 } } } }, [51] = { name = "Ender", spawns = { [7] = { { 11, 10 } } } },
+    [60] = { name = "Old Boar", spawns = { [7] = { { 30, 30 }, { 30.2, 30 }, { 40, 40 } } } },
+    [61] = { name = "Grey Cub", spawns = { [7] = { { 50, 50 } } } }, [62] = { name = "Brown Cub", spawns = { [7] = { { 51, 50 } } } },
+    [63] = { name = "[DNT] Credit Marker", spawns = { [7] = { { 1, 1 } } } }, [64] = { name = "Young Boar", spawns = { [7] = { { 31, 30 } }, [9] = { { 5, 5 } } } },
+  }
+  for i = 1, 60 do N[1000 + i] = { name = "Thug " .. i, spawns = { [i == 3 and 7 or 9] = { { 60, 60 }, { -1, -1 } } } } end
+  local O = { [80] = { name = "Notice Board", spawns = { [7] = { { 12, 12 } } } } }
+  local function part(t) return { Get = function(id, f) return t[id] and t[id][f] end } end
+  local asked
+  local function questie(v, who) asked = { v, who }; return { Quest = part(Q), Npc = part(N), Item = part(I), Object = part(O),
+    Support = { Get = function() return { private = { areaIdToUiMapId = "return { [7] = 1412, [9] = 1, }", areaIdToUiMapIdOverride = "return { [9] = 1413 }" } } end } } end
+  local PLATES, SOUNDS, OVER = {}, 0, {}
+  local function start(state, saved, steps, noDB)
+    _G.GetLibQuestieDB = not noDB and questie or nil
+    PLATES, SOUNDS, OVER = {}, 0, {}
+    C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u] end, GetNamePlates = function() local o = {}; for _, p in pairs(PLATES) do o[#o + 1] = p end return o end }
+    UnitGUID = function(u) return MOCK.guids and MOCK.guids[u] end
+    PlaySound, SOUNDKIT = function() SOUNDS = SOUNDS + 1 end, { MAP_PING = 3175 }
+    GetBindingAction = function(k) return (MOCK.taken or {})[k] or "" end
+    SetOverrideBindingClick = function(_, _, k) OVER[k] = true end
+    ClearOverrideBindings = function() OVER = {} end
+    PRINTED = {}
+    PolestarDB = { settings = { ui = { mode = "lite" } } }
+    local st = char({ map = 1412, x = 0.30, y = 0.30, gt = 1000 })
+    for k, v in pairs(state or {}) do st[k] = v end
+    local ns = boot(st, steps and { ver = 1, plans = { [KEY] = { plan("find", 5, steps) } } } or nil, saved)
+    CVARS = CVARS or {}
+    local canvas = CreateFrame("Frame"); canvas.GetFrameLevel = function() return 1 end
+    WorldMapFrame = { GetMapID = function() return MOCK.shownMap or 1412 end, GetCanvas = function() return canvas end }
+    Minimap.GetWidth = function() return 140 end
+    C_Minimap = { GetViewRadius = function() return 200 end }
+    ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    local big = ns.Areas.Big()
+    big.GetWidth, big.GetHeight = function() return 1000 end, function() return 1000 end
+    big.GetLeft, big.GetTop, big.GetEffectiveScale = function() return 0 end, function() return 1000 end, function() return 1 end
+    UIParent.GetEffectiveScale = function() return 1 end
+    return ns
+  end
+  local function names(ns) local o = {}; for _, w in ipairs(ns.Focus.list) do o[#o + 1] = w.name end table.sort(o); return table.concat(o, ", ") end
+  local function plate(ns, unit, id, name)
+    MOCK.guids = MOCK.guids or {}; MOCK.units = MOCK.units or {}
+    MOCK.guids[unit] = id and ("Creature-0-1-1-1-%d-00001"):format(id); MOCK.units[unit] = name
+    PLATES[unit] = CreateFrame("Frame"); PLATES[unit].namePlateUnitToken = unit
+    ns.fire("NAME_PLATE_UNIT_ADDED", unit)
+  end
+  local log = { { id = 900, title = "Boars" }, { id = 901, title = "Cubs" } }
+  local objs = { [900] = { { text = "Boar slain: 3/10", numFulfilled = 3, numRequired = 10 }, { text = "Boar Snout: 5/5", numFulfilled = 5, numRequired = 5, finished = true } },
+    [901] = { { text = "Cubs tested: 0/4", numFulfilled = 0, numRequired = 4 } } }
+
+  -- No guide at all: every quest in the log.
+  local ns = start({ log = log, objectives = objs })
+  check("find: asks QuestieDB for the version it was written for", asked and asked[1] == 7 and asked[2] == "Legwork")
+  check("find: every quest in the log, without what is finished", names(ns) == "Brown Cub, Grey Cub, Old Boar", names(ns))
+  check("find: an objective you talk to is no kill", ns.Focus.byId[61].kind == "talk" and ns.Focus.byId[60].kind == "kill")
+  check("find: the count comes along", ns.Focus.byId[60].have == 3 and ns.Focus.byId[60].need == 10, tostring(ns.Focus.byId[60].have))
+  plate(ns, "nameplate1", 60, "Old Boar")
+  check("marks: over a mob a quest needs, with the count", ns.Target.Marked("nameplate1") ~= nil and ns.Target.Marked("nameplate1").count:GetText() == "3/10")
+  check("ping: one sound and one line", SOUNDS == 1 and PRINTED[#PRINTED]:find("Old Boar is in view", 1, true) ~= nil, tostring(PRINTED[#PRINTED]))
+  check("ping: says the key", PRINTED[#PRINTED]:find("CTRL-T targets it", 1, true) ~= nil, tostring(PRINTED[#PRINTED]))
+  plate(ns, "nameplate2", 60, "Old Boar")
+  check("ping: once, not for every boar", SOUNDS == 1 and ns.Target.Marked("nameplate2") ~= nil)
+  plate(ns, "nameplate3", 99, "Old Boar")
+  check("marks: a namesake with another number is somebody else", ns.Target.Marked("nameplate3") == nil)
+  ns.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+  check("marks: gone with the nameplate", ns.Target.Marked("nameplate1") == nil)
+  MOCK.gt = 1500; plate(ns, "nameplate1", 60, "Old Boar")
+  check("ping: again after a while", SOUNDS == 2)
+  objs[900][1] = { text = "Boar slain: 10/10", numFulfilled = 10, numRequired = 10, finished = true }
+  ns.UI.Refresh()
+  check("marks: off once it's done", ns.Target.Marked("nameplate1") == nil and ns.Focus.byId[60] == nil)
+  objs[900][1] = { text = "Boar slain: 3/10", numFulfilled = 3, numRequired = 10 }
+  ns.UI.Refresh()
+
+  -- The button.
+  local b = LegworkTargetButton
+  local m = b:GetAttribute("macrotext1")
+  check("button: shows, with the mob near you", b:IsShown() and m:find("/targetexact [noexists][dead] Old Boar", 1, true) ~= nil and not m:find("Cub", 1, true), m)
+  check("button: a skull, only on something alive you can fight", m:find("/tm [nocombat,exists,harm,nodead] !8", 1, true) ~= nil, m)
+  check("button: right-click pings too", b:GetAttribute("macrotext2"):find("/ping [@target,exists]", 1, true) ~= nil and not m:find("/ping", 1, true))
+  check("button: the first free key, said on it", OVER["CTRL-T"] and b.key:GetText() == "C-T", tostring(b.key:GetText()))
+  MOCK.taken = { ["CTRL-T"] = "TOGGLESOMETHING" }; ns.fire("UPDATE_BINDINGS")
+  check("button: a key you use yourself is left alone", not OVER["CTRL-T"] and OVER["ALT-T"] and b.key:GetText() == "A-T")
+  MOCK.bindings = { ["CLICK LegworkTargetButton:LeftButton"] = "F" }; ns.fire("UPDATE_BINDINGS")
+  check("button: your own key wins", next(OVER) == nil and b.key:GetText() == "F")
+  MOCK.combat = true; MOCK.x = 0.505; MOCK.y = 0.50
+  ns.UI.Refresh()
+  check("button: never changed in a fight", b:GetAttribute("macrotext1") == m)
+  MOCK.combat = nil; ns.fire("PLAYER_REGEN_ENABLED")
+  m = b:GetAttribute("macrotext1")
+  check("button: right after it, for where you are now", m:find("Grey Cub", 1, true) ~= nil and not m:find("Old Boar", 1, true), m)
+  check("button: a star for somebody to talk to", m:find("/tm [nocombat,exists,noharm,nodead] !1", 1, true) ~= nil and not m:find("!8", 1, true), m)
+  MOCK.x, MOCK.y = 0.9, 0.9; ns.Target.Update()
+  check("button: away when nobody is near", not b:IsShown())
+  local long = {}
+  for i = 1, 20 do long[i] = { name = "Somebody With A Rather Long Name " .. i, kind = "kill" } end
+  check("button: never longer than the game takes", #ns.Target.Macro(long, true) <= 255 and #ns.Target.Macro({ { name = "Bad\n/run x", kind = "kill" }, { name = "Fine", kind = "kill" } }) > 0 and not ns.Target.Macro({ { name = "Bad\n/run x", kind = "kill" } }))
+  IsInRaid = function() return true end
+  check("button: no marks in a raid you don't lead", not ns.Target.Macro({ { name = "Fine", kind = "kill" } }):find("/tm", 1, true))
+  IsInRaid = nil; IsInGroup = function() return true end
+  check("button: in a party the tank's mark stays", ns.Target.Macro({ { name = "Fine", kind = "kill" } }):find("~8", 1, true) ~= nil)
+  IsInGroup = nil
+
+  -- The areas.
+  local boars
+  for _, a in ipairs(ns.Focus.areas) do if a.n == 2 then boars = a end end
+  check("areas: neighbours are one", boars ~= nil and math.abs(boars.x - 0.301) < 1e-6 and #ns.Focus.areas == 4, #ns.Focus.areas)
+  check("areas: on the world map", ns.Areas.DrawMap() == 4, ns.Areas.DrawMap())
+  GetCursorPosition = function() return 301, 700 end
+  check("areas: pointing at one says what it is", (ns.Areas.Point() or ""):find("Boars", 1, true) ~= nil, tostring(ns.Areas.Point()))
+  GetCursorPosition = function() return 900, 100 end
+  check("areas: and nothing elsewhere", ns.Areas.Point() == nil and not ns.Areas.Big().label:IsShown())
+  MOCK.shownMap = 1411
+  check("areas: not on another zone's map", ns.Areas.DrawMap() == 0)
+  MOCK.shownMap = nil
+  MOCK.x, MOCK.y = 0.30, 0.305
+  check("areas: on the minimap, what is in view", ns.Areas.DrawMinimap() == 1, ns.Areas.DrawMinimap())
+  MOCK.instance = "Deadmines"
+  check("areas: not in a dungeon", ns.Areas.DrawMinimap() == 0)
+  MOCK.instance = nil
+  for _, k in ipairs({ "areas", "marks", "target", "ping" }) do ns.Settings.Toggle(k, false) end
+  SOUNDS = 0; plate(ns, "nameplate7", 60, "Old Boar")
+  check("each switch turns its part off", ns.Areas.DrawMap() == 0 and ns.Areas.DrawMinimap() == 0 and ns.Target.Marked("nameplate7") == nil and SOUNDS == 0 and not b:IsShown() and next(OVER) == nil)
+  for _, k in ipairs({ "areas", "marks", "target", "ping" }) do if k ~= "ping" then check("What's on lists " .. k, ns.Choose.Find(k) ~= nil and ns.Choose.Find(k).get() == false) end end
+
+  -- Ready: who takes it back. An object has a place and no name to target.
+  ns = start({ log = { { id = 900, title = "Boars", complete = true }, { id = 902, title = "Cave", complete = true } }, x = 0.112, y = 0.10 })
+  check("find: a finished quest wants its hand-in", names(ns) == "Ender", names(ns))
+  check("find: also when that is a board", #ns.Focus.areas == 2, #ns.Focus.areas)
+  check("ping: a person by being near", SOUNDS == 1 and table.concat(PRINTED, "\n"):find("Ender is right here", 1, true) ~= nil)
+  -- Places, stand-ins and common loot.
+  ns = start({ log = { { id = 902, title = "Cave" }, { id = 903, title = "Credit" }, { id = 904, title = "Linen" } },
+    objectives = { [904] = { { text = "Linen: 0/9", numFulfilled = 0, numRequired = 9 } } } })
+  check("find: a place to go to is an area; the game's stand-ins are nobody", ns.Focus.byId[63] == nil and #ns.Focus.areas == 2, #ns.Focus.areas)
+  check("find: loot everybody drops counts in the quest's own zone", names(ns) == "Thug 3", names(ns))
+
+  -- A Legwork guide: the step first, the other quests' mobs in blue and without a ping.
+  local steps = { { id = "a", text = "Cubs", kind = "do", tg = { "Grey Cub" }, done = { t = "quest_ready", id = 901 } }, { id = "b", text = "x", done = { t = "manual" } } }
+  ns = start({ log = log, objectives = objs, polestar = false, addons = { Legwork_Inbox = "loaded" } }, { settings = { unlinked = { Polestar = true } } }, steps)
+  check("step: known", ns.Focus.step ~= nil and ns.Focus.step.id == "a", tostring(ns.Focus.step))
+  check("step: its own first", ns.Focus.byId[61].first == true and ns.Focus.byId[60].first ~= true)
+  check("step: the maps show the step", #ns.Focus.areas == 2, #ns.Focus.areas)
+  plate(ns, "nameplate1", 60, "Old Boar")
+  check("step: another quest's mob is marked, no ping", ns.Target.Marked("nameplate1") ~= nil and SOUNDS == 0)
+  plate(ns, "nameplate2", 61, "Grey Cub")
+  check("step: its own pings", SOUNDS == 1)
+  m = LegworkTargetButton:GetAttribute("macrotext1")
+  check("step: first on the button", m:find("Cub", 1, true) < m:find("Old Boar", 1, true), m)
+  -- The same guide in Polestar, which is how most play it; then another guide there: every quest again.
+  ns = start({ log = log, objectives = objs }, nil, steps)
+  check("step: known when Polestar plays the guide", ns.Focus.step ~= nil and ns.Focus.step.id == "a" and ns.Focus.byId[61].first == true, tostring(ns.Focus.step))
+  local sent = ns.Polestar.Showing
+  ns.Polestar.Showing = function() return false end; ns.UI.Refresh()
+  check("step: with another guide open there, every quest in the log", ns.Focus.step == nil and #ns.Focus.areas == 4, #ns.Focus.areas)
+  ns.Polestar.Showing = sent
+  -- Not picked up yet: the giver.
+  ns = start({ polestar = false, addons = { Legwork_Inbox = "loaded" } }, { settings = { unlinked = { Polestar = true } } }, { { id = "a", text = "Get it", kind = "start", done = { t = "quest_accepted", id = 903 } } })
+  check("step: a quest you don't have wants its giver", names(ns) == "Giver", names(ns))
+  -- Without QuestieDB: the names and places in the step.
+  ns = start({ polestar = false, addons = { Legwork_Inbox = "loaded" } }, { settings = { unlinked = { Polestar = true } } },
+    { { id = "a", text = "Farm", kind = "farm", tg = { "Sand Crab" }, wp = { m = 1412, x = 0.31, y = 0.3, title = "Crabs" }, done = { t = "manual" } } }, true)
+  plate(ns, "nameplate1", nil, "Sand Crab")
+  check("no QuestieDB: the step's own names and places", names(ns) == "Sand Crab" and #ns.Focus.areas == 1 and ns.Target.Marked("nameplate1") ~= nil, names(ns))
+
+  -- Polestar's Full Mode has these itself; Lite Mode, which is how Legwork starts, has not.
+  ns = start({ log = log, objectives = objs })
+  check("Polestar Lite: Legwork's button, marks and areas", ns.Target.ButtonOn() and ns.Target.MarksOn() and ns.Areas.On())
+  ns.Screen.PolestarLite = function() return false end
+  PolestarDB.settings = {}
+  check("Polestar Full: its button and areas, Legwork's marks", not ns.Target.ButtonOn() and ns.Target.MarksOn() and not ns.Areas.On())
+  PolestarDB.settings = { qol = { targetButton = false, nameplateIcons = true }, mobMarkers = { enabled = false } }
+  check("Polestar Full, its own switched off: Legwork's again", ns.Target.ButtonOn() and not ns.Target.MarksOn() and ns.Areas.On())
+  PolestarDB = nil
+
+  -- Values the game keeps secret: no error, no mark.
+  ns = start({ log = log, objectives = objs })
+  UnitGUID = function() error("secret") end; UnitName = function() error("secret") end
+  check("secret values: nobody", ns.Focus.Who("nameplate1") == nil)
+  -- Enemy nameplates off: said once.
+  dofile(here .. "/mock.lua")
+  CVARS.nameplateShowEnemies = "0"; MOCK.bindings = { NAMEPLATES = "V" }; LegworkDB.ui.toldPlates = nil
+  check("nameplates off: one line with the key", ns.Target.Hint() and PRINTED[#PRINTED]:find("press V", 1, true) ~= nil and not ns.Target.Hint(), PRINTED[#PRINTED])
+  C_NamePlate, UnitGUID, PlaySound, SOUNDKIT, GetBindingAction, SetOverrideBindingClick, ClearOverrideBindings, GetLibQuestieDB, WorldMapFrame, C_Minimap, GetCursorPosition = nil
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

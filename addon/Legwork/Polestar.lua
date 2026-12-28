@@ -306,6 +306,17 @@ local shown      -- the guide in Polestar's active tab
 local at = {}    -- guide id -> { i = the step it shows (its place in B.sent), ids = that list }, this session
 B.over = {}      -- guide id -> true: Polestar was told that nothing is left
 local soon = false
+-- Does Polestar show this plan? false: another guide is on. Otherwise true (or nil when it hasn't said yet)
+-- and the plan's step it is on, when that is known.
+function B.Showing(plan)
+  if not shown then return nil end
+  local gid = plan and plan.id and B.GuideId(plan)
+  if shown ~= gid then return false end
+  local on = at[gid]
+  local id = on and on.ids and on.ids[on.i]
+  for _, s in ipairs(id and plan.steps or {}) do if type(s) == "table" and s.id == id and not s._done then return true, s end end
+  return true
+end
 -- Polestar allows no changes from inside its own messages, so whatever follows happens a moment later.
 local function later()
   if soon then return end
@@ -384,6 +395,7 @@ function B.Hook()
         shown = guideId
         local plan = B.PlanOf(guideId)
         if plan and P.Active() and P.Active().id ~= plan.id then P.SetActive(plan.id) end
+        later() -- the marks and areas follow the guide you look at
       end)
       pcall(ps.On, "STEP_CHANGED", function(index)
         if shown and B.Seen(shown, index) then later() end

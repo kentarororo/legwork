@@ -10,6 +10,8 @@
 const RACE_BIT = { 95: 2 ** 32, 96: 2 ** 33 };
 const raceBit = id => RACE_BIT[id] ?? (id ? 2 ** (id - 1) : 0);
 const hasBit = (mask, bit) => bit > 0 && Math.floor(mask / bit) % 2 === 1;
+// Stand-ins of the game's own ("PvP Mine Credit Marker", "Pat's Firework Guy"): nobody you can meet.
+const MARKER = /\b(credit|trigger|marker|dnt|test|firework guy|invisible|bunny)\b|\[/i;
 const RANK = { 1: 'elite', 2: 'rare elite', 3: 'boss', 4: 'rare' };
 const STANDING = [[42000, 'Exalted'], [21000, 'Revered'], [9000, 'Honored'], [3000, 'Friendly'], [0, 'Neutral'], [-3000, 'Unfriendly'], [-6000, 'Hostile'], [-Infinity, 'Hated']];
 export const standingName = v => STANDING.find(([min]) => v >= min)[1];
@@ -339,13 +341,13 @@ export class Planner {
   }
   // Every spawn spot of these mobs on the waypoint's map, grouped into camps, nearest first is the addon's job.
   // Returns { sp: [{x,y}] (other camps, not the waypoint itself), camps, rare, patrol }.
-  spotsFor(npcIds, wp) {
+  spotsFor(npcIds, wp, entity = 'npc') {
     if (!wp || !npcIds.length) return null;
-    const cells = new Map(); let rare = false, patrol = false;
+    const cells = new Map(); let rares = 0, seen = 0, patrol = false;
     for (const id of npcIds) {
-      const n = this.db.npc(id);
+      const n = entity === 'object' ? this.db.object(id) : this.db.npc(id);
       if (!n) continue;
-      if (n.rank === 4 || n.rank === 2) rare = true;
+      seen++; if (entity === 'npc' && (n.rank === 4 || n.rank === 2)) rares++;
       const add = (zid, pts) => {
         if (this.z.uiMap(Number(zid)) !== wp.m) return;
         for (const p of list(pts)) {
@@ -365,7 +367,56 @@ export class Planner {
     }
     const camps = [...cells.values()].map(c => ({ x: +(c.x / c.n).toFixed(4), y: +(c.y / c.n).toFixed(4), n: c.n })).sort((a, b) => b.n - a.n);
     const sp = camps.filter(c => Math.hypot(c.x - wp.x, c.y - wp.y) > 0.02).slice(0, 9).map(({ x, y }) => ({ x, y }));
-    return { sp: sp.length ? sp : undefined, camps: camps.length, rare, patrol };
+    return { sp: sp.length ? sp : undefined, camps: Math.min(camps.length, sp.length + 1), rare: seen > 0 && rares === seen, patrol };
+  }
+  // One creature of a quest's objectives. Questie lists it as [id, line] or, when any one of several counts,
+  // as [[ids], one of them, line, icon]. The icon says what you do there: most are killed, some are talked to,
+  // freed or caught. Returns { id, ids, name, names, line, verb, loc }: loc is the one closest to the quest.
+  creature(o, k) {
+    const row = Array.isArray(o) ? o : [o];
+    const ids = (k === 5 ? list(row[0]) : [row[0]]).map(Number).filter(Boolean);
+    const line = (k === 5 ? row[2] : row[1]) || null, icon = Number(k === 5 ? row[3] : row[2]) || 0;
+    const near = this.cx?.near;
+    const spots = ids.map(id => ({ id, l: this.where('npc', id) })).filter(x => x.l?.name);
+    const far = x => (x.l.zone == null ? 2 : near && !near.zones.has(Number(x.l.zone)) && !near.maps.has(this.z.uiMap(x.l.zone)) ? 1 : 0);
+    spots.sort((a, b) => far(a) - far(b));
+    const real = spots.filter(x => !MARKER.test(x.l.name));
+    const names = [...new Set(real.map(x => x.l.name))];
+    const best = real[0] || spots[0];
+    const name = names.length ? (names.length > 3 ? `${names.slice(0, 3).join(', ')} or another of ${names.length}` : names.join(' or ')) : null;
+    return { id: best?.id ?? ids[0], ids, name, names, line, verb: icon === 5 ? 'talk to' : icon === 3 || icon === 4 || icon === 17 ? 'find' : 'kill', loc: best?.l || null };
+  }
+  // What to do there, in words. A line of the quest log ("Flame of Uzel charged") is quoted as it stands.
+  doing(line, name, many) {
+    const what = name && !MARKER.test(name) ? name : null;
+    if (line && line !== name) return ['finish', `"${line}"${what ? ` at ${what}` : ''}`];
+    return [null, `${many > 1 ? `${many} ` : ''}${what || line || 'what the quest names'}`];
+  }
+  // Everyone who drops it around the first source: same dungeon, or same map. They all count.
+  droppers(sources) {
+    const s = sources[0];
+    if (s?.kind !== 'drop') return [];
+    const map = x => (x.instance ? `i${x.instance}` : `m${this.z.uiMap(x.zone)}`);
+    return sources.filter(x => x.kind === 'drop' && x.name && (x === s || (x.zone != null && map(x) === map(s))) && (x === s || (s.rank !== 'boss' && x.rank !== 'boss')) && (x === s || !(x.rate != null && s.rate != null && x.rate < s.rate / 10)));
+  }
+  // A place the quest wants you to walk to ("Scout through the Fargodeep Mine").
+  exploring(q) {
+    const text = at(q.triggerEnd, 1), spots = at(q.triggerEnd, 2);
+    if (typeof text !== 'string' || !text) return null;
+    const pts = Object.entries(spots && !Array.isArray(spots) ? spots : {}).flatMap(([z, l]) => list(l).filter(Array.isArray).map(p => ({ zone: Number(z), x: p[0], y: p[1] })));
+    const p = pts.find(x => x.x >= 0 && this.z.uiMap(x.zone)) || pts[0];
+    const d = p && this.z.dungeon(p.zone);
+    const ent = d?.entrances?.[0];
+    const loc = !p ? null : d ? { name: d.name, zone: p.zone, zoneName: this.z.name(p.zone), instance: d.name, ...(ent ? { entrance: { zone: ent.zone, zoneName: this.z.name(ent.zone), x: ent.x, y: ent.y } } : {}) }
+      : { name: text, zone: p.zone, zoneName: this.z.name(p.zone), ...(p.x >= 0 ? { x: p.x, y: p.y } : {}) };
+    return { text: text.replace(/\.$/, ''), loc };
+  }
+  extras(q) {
+    return list(q.extraObjectives).filter(x => typeof at(x, 3) === 'string').map(x => {
+      const [kind, id] = list(list(at(x, 5))[0]);
+      const loc = id ? this.where(kind === 'object' ? 'object' : 'npc', Number(id)) : this.exploring({ triggerEnd: [at(x, 3), at(x, 1)] })?.loc || null;
+      return { text: at(x, 3).replace(/\.$/, ''), loc, names: kind === 'monster' && loc?.name ? [loc.name] : undefined };
+    });
   }
   // Every place for one objective, for the addon's arrow: the waypoint plus the other camps, each tagged
   // with the objective's name so the arrow drops them once that objective is done.
@@ -393,7 +444,7 @@ export class Planner {
     const src = [];
     for (const n of list(it.npcDrops).slice(0, 40)) {
       const l = this.where('npc', n);
-      if (!l) continue;
+      if (!l?.name) continue;
       const rate = this.x.drops?.rate(itemId, n);
       src.push({ kind: 'drop', ...l, id: n, rate: rate != null ? +rate.toFixed(1) : undefined });
     }
@@ -405,6 +456,8 @@ export class Planner {
     const near = this.cx.near;
     const kindScore = s => (s.kind === 'drop' && s.rank === 'boss' ? (prefer ? 0 : 3) : s.kind === 'vendor' ? 1 : 2);
     const nearScore = s => {
+      // Another quest's one-time reward comes after whoever drops it, also when they are in the next zone.
+      if (near && s.kind === 'quest_reward') return 2.5e5;
       if (!near || s.zone == null) return 0;
       if (near.zones.has(Number(s.zone)) || (s.entrance && near.zones.has(Number(s.entrance.zone)))) return 0;
       const m = this.z.uiMap(s.instance ? s.entrance?.zone : s.zone);
@@ -526,8 +579,8 @@ export class Planner {
     if (st === 'todo') {
       if (sItem.length) {
         startItem = Number(sItem[0]);
-        const src = this.itemSources(startItem, 1); const s = src.sources[0];
-        steps.push({ ...base, kind: 'start', via: 'item', id: `q${q.id}-start`, ...this.at(s), tg: s?.kind === 'drop' && s.name ? [s.name] : undefined, text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}. Right-click it to start the quest.` : `Questie doesn't say where it drops${dz ? `; the quest belongs to ${dz.name}, so it most likely drops from the mobs in there` : ''}. Right-click it to start the quest.`, ...(!s && dz ? { inst: dz.name, zone: this.z.name(dz.entrances[0]?.zone) } : {}), done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name) || (!s && dz?.entrances[0] ? this.wp({ zone: dz.entrances[0].zone, x: dz.entrances[0].x, y: dz.entrances[0].y, name: dz.name }) : undefined), group: s?.instance || (!s && dz) ? true : group, lvl: q.requiredLevel || undefined, pre: this.preOf(q) });
+        const src = this.itemSources(startItem, 60); const s = src.sources[0], from = [...new Set(this.droppers(src.sources).map(x => x.name))];
+        steps.push({ ...base, kind: 'start', via: 'item', id: `q${q.id}-start`, ...this.at(s), tg: from.length ? from.slice(0, 8) : undefined, text: `Get ${src.name} to start "${q.name}"`, why: s ? `It ${this.sourceText(s)}${from.length > 1 ? `, also from ${from.slice(1, 4).join(', ')}` : ''}. Right-click it to start the quest.` : `Questie doesn't say where it drops${dz ? `; the quest belongs to ${dz.name}, so it most likely drops from the mobs in there` : ''}. Right-click it to start the quest.`, ...(!s && dz ? { inst: dz.name, zone: this.z.name(dz.entrances[0]?.zone) } : {}), done: { t: 'quest_accepted', id: q.id }, wp: this.wp(s, src.name) || (!s && dz?.entrances[0] ? this.wp({ zone: dz.entrances[0].zone, x: dz.entrances[0].x, y: dz.entrances[0].y, name: dz.name }) : undefined), group: s?.instance || (!s && dz) ? true : group, lvl: q.requiredLevel || undefined, pre: this.preOf(q) });
       } else {
         const giver = sNpc.length ? this.where('npc', sNpc[0]) : sObj.length ? this.where('object', sObj[0]) : null;
         if (!giver) this.cx.gaps.push(`"${q.name}" has no quest giver in Questie's data`);
@@ -543,39 +596,55 @@ export class Planner {
           const oid = Array.isArray(o) ? o[0] : o; const label = Array.isArray(o) ? o[1] : null;
           if (!oid) continue;
           if (k === 1 || k === 5) {
-            mobIds.push(oid); const l = this.where('npc', oid); if (l?.name) tg.push(l.name);
-            const many = countOf(q, l?.name, ch); brief.push(['kill', `${many > 1 ? `${many} ` : ''}${label || l?.name || 'npc ' + oid}`, l]);
-            parts.push(`kill ${many > 1 ? `${many} ` : ''}${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || l?.rank) needsGroup = true;
-            const w = this.wp(l); placeLists.push(this.placesFor(label || l?.name, w, this.spotsFor([oid], w)));
+            const c = this.creature(o, k), l = c.loc;
+            mobIds.push(...c.ids); tg.push(c.names);
+            const many = countOf(q, c.names[0], ch); const [verb, what] = this.doing(c.line, c.name, many);
+            brief.push([verb || c.verb, what, l]);
+            parts.push(`${verb || c.verb} ${what}${l?.rank ? ` (${l.rank})` : ''}${this.placeText(l)}`); firstLoc ??= l; if (l?.instance || (l?.rank && c.verb === 'kill')) needsGroup = true;
+            const w = this.wp(l, c.line || c.name); placeLists.push(this.placesFor(c.line || c.name, w, this.spotsFor(c.ids, w)));
           }
-          else if (k === 2) { const l = this.where('object', oid); brief.push(['use', label || l?.name || 'the object', l]); parts.push(`use ${label || l?.name}${this.placeText(l)}`); firstLoc ??= l; placeLists.push(this.placesFor(label || l?.name, this.wp(l))); }
+          else if (k === 2) { const l = this.where('object', oid); const [verb, what] = this.doing(label, l?.name); brief.push([verb || 'use', what, l]); parts.push(`${verb || 'use'} ${what}${this.placeText(l)}`); firstLoc ??= l; const w = this.wp(l, label || l?.name); placeLists.push(this.placesFor(label || l?.name, w, this.spotsFor([oid], w, 'object'))); }
           else if (k === 3) {
             // The item that starts the quest is often also what you hand in: you already have it.
             if (Number(oid) === startItem) continue;
             const have = (ch.bags.get(oid) || 0) + (ch.bank.get(oid) || 0);
-            const src = this.itemSources(oid, 1); const s = src.sources[0];
+            const src = this.itemSources(oid, 60); const s = src.sources[0], from = this.droppers(src.sources);
+            const also = [...new Set(from.map(x => x.name))].filter(n => n !== s?.name);
             const many = countOf(q, src.name, ch); brief.push(['get', `${many > 1 ? `${many} ` : ''}${src.name}`, src.sources[0]]);
-            parts.push(`get ${many > 1 ? `${many} ` : ''}${src.name}${have ? ` (you have ${have})` : ''}${s ? `, ${this.sourceText(s)}` : ''}`);
+            parts.push(`get ${many > 1 ? `${many} ` : ''}${src.name}${have ? ` (you have ${have})` : ''}${s ? `, ${this.sourceText(s)}` : ''}${also.length ? `, also from ${also.slice(0, 3).join(', ')}` : ''}`);
             firstLoc ??= s; if (s?.instance || s?.rank === 'boss') needsGroup = true;
-            if (s?.kind === 'drop' && s.name) { tg.push(s.name); if (s.id) mobIds.push(s.id); }
-            const w = this.wp(s); placeLists.push(this.placesFor(src.name, w, s?.kind === 'drop' && s.id ? this.spotsFor([s.id], w) : null));
+            const dropIds = from.map(x => x.id).filter(Boolean);
+            tg.push([...new Set(from.map(x => x.name))]); mobIds.push(...dropIds);
+            const w = this.wp(s); placeLists.push(this.placesFor(src.name, w, dropIds.length ? this.spotsFor(dropIds, w) : s?.kind === 'object' ? this.spotsFor([s.id], w, 'object') : null));
           }
         }
       }
-      if (parts.length) {
-        const wp = this.wp(firstLoc);
-        const spots = this.spotsFor([...new Set(mobIds)], wp);
-        let where = '';
-        if (spots && spots.camps > 1) where = ` The arrow walks you through ${spots.camps} spots where they spawn, nearest first.`;
-        if (spots?.rare) where += ' It\'s a rare spawn: it may not be up, so check each spot and move on.';
-        else if (spots?.patrol) where += ' It patrols, so it may be between spots.';
-        steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: parts.length > 1 ? cap(briefText(brief, loc => this.placeText(loc))) : cap(parts[0]), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.' + where, done: { t: 'quest_ready', id: q.id }, wp, sp: spots?.sp, group: needsGroup || group, tg: tg.length ? [...new Set(tg)].slice(0, 4) : undefined, pts: placeLists.filter(l => l.length).length > 1 ? this.mixPlaces(placeLists) : undefined });
-      }
+    }
+    // A place to walk to, on its own or next to the rest.
+    const walk = st !== 'done' && st !== 'ready' ? this.exploring(q) : null;
+    if (walk) {
+      brief.push(['', walk.text, walk.loc]); parts.push(`${walk.text}${this.placeText(walk.loc)}`); firstLoc ??= walk.loc;
+      if (walk.loc?.instance) needsGroup = true;
+      placeLists.push(this.placesFor(walk.text, this.wp(walk.loc, walk.text)));
+    }
+    // What Questie says to do besides ("Use the cannon"): in the reason of the step, or of the hand-in when the
+    // quest log asks for nothing else (such a quest counts as ready the moment you take it).
+    const extra = st !== 'done' && st !== 'ready' ? this.extras(q) : [];
+    if (parts.length) {
+      const known = placeLists.flat()[0];
+      const wp = this.wp(firstLoc) || (known && { m: known.m, x: known.x, y: known.y, title: known.nm });
+      const spots = this.spotsFor([...new Set(mobIds)], wp);
+      const names = [...new Set(this.mixPlaces(tg, 12))].slice(0, 8);
+      let where = extra.length ? ` Also: ${extra.map(x => x.text).join('; ')}.` : '';
+      if (spots && spots.camps > 1) where += ` The arrow walks you through the ${spots.camps} busiest spots where they are, nearest first.`;
+      if (spots?.rare) where += ' It\'s a rare spawn: it may not be up, so check each spot and move on.';
+      else if (spots?.patrol) where += ' It patrols, so it may be between spots.';
+      steps.push({ ...base, kind: 'do', id: `q${q.id}-do`, ...this.at(firstLoc), text: parts.length > 1 ? cap(briefText(brief, loc => this.placeText(loc))) : cap(parts[0]), why: `For "${q.name}": ` + parts.map(cap).join('; ') + '.' + where, done: { t: 'quest_ready', id: q.id }, wp, sp: spots?.sp, group: needsGroup || group, tg: names.length ? names : undefined, pts: placeLists.filter(l => l.length).length > 1 ? this.mixPlaces(placeLists) : undefined });
     }
     // 3. Hand in
     const ender = fNpc.length ? this.where('npc', this.enderOf(q, fNpc)) : fObj.length ? this.where('object', fObj[0]) : null;
     if (!ender) this.cx.gaps.push(`"${q.name}" has no quest ender in Questie's data`);
-    steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined, tg: fNpc.length && ender?.name ? [ender.name] : undefined });
+    steps.push({ ...base, kind: 'end', id: `q${q.id}-end`, why: !parts.length && extra.length ? `First: ${extra.map(x => x.text + this.placeText(x.loc)).join('; ')}.` : undefined, npc: ender?.name, ...this.at(ender), text: `Hand in "${q.name}" to ${ender?.name || 'the quest ender'}${this.placeText(ender)}`, done: { t: 'quest_done', id: q.id }, wp: this.wp(ender, ender?.name), group: ender?.instance ? true : undefined, tg: fNpc.length && ender?.name ? [ender.name] : undefined });
     for (const s of steps) s.leg = legName(s);
     return { steps, status: st, blocked };
   }
@@ -603,23 +672,27 @@ export class Planner {
         const oid = Array.isArray(o) ? o[0] : o; const label = Array.isArray(o) ? o[1] : null;
         if (!oid) continue;
         if (k === 1 || k === 5) {
-          const l = this.where('npc', oid); const wp = this.wp(l);
-          const sp = this.spotsFor([oid], wp);
-          const nm = label || l?.name;
-          const many = countOf(q, l?.name, this.cx?.ch);
-          objectives.push({ text: `Kill ${many > 1 ? `${many} ` : ''}${label || l?.name || 'npc ' + oid}${l?.rank ? ` (${l.rank})` : ''}`, place: this.placeText(l).trim(), wp, sp: sp?.sp, tg: l?.name ? [l.name] : undefined, nm, pts: this.placesFor(nm, wp, sp), ob: nm ? { k: 'kill', id: oid, name: nm } : undefined });
+          const c = this.creature(o, k), l = c.loc; const wp = this.wp(l, c.line || c.name);
+          const sp = this.spotsFor(c.ids, wp);
+          const nm = c.line || c.name;
+          const [verb, what] = this.doing(c.line, c.name, countOf(q, c.names[0], this.cx?.ch));
+          objectives.push({ text: cap(`${verb || c.verb} ${what}${l?.rank ? ` (${l.rank})` : ''}`), place: this.placeText(l).trim(), wp, sp: sp?.sp, tg: c.names.length ? c.names : undefined, nm, pts: this.placesFor(nm, wp, sp), ob: nm ? { k: 'kill', id: c.id, name: nm } : undefined });
         } else if (k === 2) {
-          const l = this.where('object', oid); const wp = this.wp(l);
-          const nm = label || l?.name;
-          objectives.push({ text: `Use ${label || l?.name || 'object ' + oid}`, place: this.placeText(l).trim(), wp, nm, pts: this.placesFor(nm, wp), ob: nm ? { k: 'object', id: oid, name: nm } : undefined });
+          const l = this.where('object', oid); const nm = label || l?.name; const wp = this.wp(l, nm);
+          const sp = this.spotsFor([oid], wp, 'object');
+          const [verb, what] = this.doing(label, l?.name);
+          objectives.push({ text: cap(`${verb || 'use'} ${what}`), place: this.placeText(l).trim(), wp, sp: sp?.sp, nm, pts: this.placesFor(nm, wp, sp), ob: nm ? { k: 'object', id: oid, name: nm } : undefined });
         } else {
-          const src = this.itemSources(oid, 1); const s0 = src.sources[0]; const wp = this.wp(s0);
-          const sp = s0?.kind === 'drop' && s0.id ? this.spotsFor([s0.id], wp) : null;
+          const src = this.itemSources(oid, 60); const s0 = src.sources[0]; const wp = this.wp(s0);
+          const from = this.droppers(src.sources), ids = from.map(x => x.id).filter(Boolean);
+          const sp = ids.length ? this.spotsFor(ids, wp) : s0?.kind === 'object' ? this.spotsFor([s0.id], wp, 'object') : null;
           const many = countOf(q, src.name, this.cx?.ch);
-          objectives.push({ text: `Get ${many > 1 ? `${many} ` : ''}${src.name}`, place: s0 ? this.sourceText(s0) : '', wp, sp: sp?.sp, tg: s0?.kind === 'drop' && s0.name ? [s0.name] : undefined, nm: src.name, pts: this.placesFor(src.name, wp, sp), ob: src.name ? { k: 'item', id: oid, name: src.name } : undefined });
+          objectives.push({ text: `Get ${many > 1 ? `${many} ` : ''}${src.name}`, place: s0 ? this.sourceText(s0) : '', wp, sp: sp?.sp, tg: from.length ? [...new Set(from.map(x => x.name))].slice(0, 8) : undefined, nm: src.name, pts: this.placesFor(src.name, wp, sp), ob: src.name ? { k: 'item', id: oid, name: src.name } : undefined });
         }
       }
     }
+    const walk = this.exploring(q);
+    if (walk) { const wp = this.wp(walk.loc, walk.text); objectives.push({ text: walk.text, place: this.placeText(walk.loc).trim(), wp, nm: walk.text, pts: this.placesFor(walk.text, wp) }); }
     // A quest that starts from an item in your bags (no NPC or object to go to).
     const sItem = list(at(sb, 3));
     const itemGiver = !sNpc.length && !sObj.length && sItem.length ? { name: this.db.name('Item', sItem[0]) || `item ${sItem[0]}`, item: sItem[0] } : null;
