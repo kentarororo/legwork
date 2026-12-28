@@ -74,19 +74,30 @@ function moveTo(version) {
     return r;
   }));
 }
-function ctx() {
-  if (state) return state;
-  const game = findGameDir(cfgPath);
-  const p = paths(game);
+// QuestieDB can be replaced while the app is open (by Legwork's own update, or CurseForge): its file's stamp tells.
+const stampOf = f => { try { const t = fs.statSync(f); return `${t.mtimeMs}:${t.size}`; } catch { return null; } };
+function loadData(p) {
   const db = new QuestieDB(p.toc);
   const zones = new Zones(p.questieDb);
   const extras = { drops: loadDropRates(p.questieDb), fixes: loadFactionFixes(p.questieDb), rxpFlights: loadRxpFlightTimes(path.dirname(p.questieDb)) };
-  // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
-  try { ensureInboxAddon(p); } catch {}
-  state = { game, p, db, zones, extras, planner: new Planner(db, zones, extras), drafts: new Map(), briefs: new Map(), n: 0, addonsDir: p.addons };
   // Boss lists of the newer dungeons, from the player's own OneForAll (also when it is set to Not used:
   // that switches its windows off, and reading a list shows nothing).
   extras.bossList = name => { try { return bossListFrom(loadOneForAll(p.addons), name); } catch { return null; } };
+  return { db, zones, extras, planner: new Planner(db, zones, extras) };
+}
+function ctx() {
+  if (state) {
+    const now = stampOf(state.p.toc);
+    // Halfway through an update it can be gone or unreadable: the data in hand does until the next question.
+    if (now && now !== state.stamp) try { Object.assign(state, loadData(state.p), { stamp: now }); } catch {}
+    return state;
+  }
+  const game = findGameDir(cfgPath);
+  const p = paths(game);
+  const stamp = stampOf(p.toc);
+  // The inbox addon is made by the connector, not shipped in the zip, so an addon update can't wipe plans.
+  try { ensureInboxAddon(p); } catch {}
+  state = { game, p, stamp, ...loadData(p), drafts: new Map(), briefs: new Map(), n: 0, addonsDir: p.addons };
   return state;
 }
 // Daily check for a newer Legwork; when there is one, the game hears about it through the inbox.
@@ -188,7 +199,8 @@ function checkedAgainst(name) {
 }
 // Polestar's item stats, read once from the player's own install (null when it isn't installed).
 function pole(s) {
-  if (s.pole === undefined) { try { s.pole = loadPolestarItems(s.addonsDir); } catch { s.pole = null; } }
+  const at = stampOf(path.join(s.addonsDir, 'Polestar_ItemDB', 'Polestar_ItemDB.toc')); // updated or put back since: read it again
+  if (s.pole === undefined || at !== s.poleAt) { s.poleAt = at; try { s.pole = loadPolestarItems(s.addonsDir); } catch { s.pole = null; } }
   return s.pole;
 }
 // Gear knows the item stats the game looked up for us (LegworkDB.items) plus Polestar's.

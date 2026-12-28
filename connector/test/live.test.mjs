@@ -834,3 +834,21 @@ test('0.34.0: keys, what a quest will take, and what is missing reach the AI (#7
     assert.equal(goal.materials.find(m => m.name === 'Dark Rune').missing, 3);
   } finally { await client.close(); }
 });
+
+test('0.36.0: an addon updated while the AI app is open is read again, with no restart of the app', { skip, timeout: 120000 }, async () => {
+  const game = sandbox();
+  const { client, call } = await connect(game);
+  try {
+    const goal = async () => (await call('resolve_goal', { goal: 'Blackmaw Hold' })).draft_id;
+    const draft = await goal();
+    const link = path.join(game, 'Interface', 'AddOns', 'QuestieDB'), from = fs.realpathSync(link);
+    fs.rmSync(link); // as in the middle of an update
+    assert.match((await call('find', { query: 'Blackmaw Magic', type: 'quest' }).then(JSON.stringify)), /Blackmaw Magic/, 'the data in hand does meanwhile');
+    fs.cpSync(from, link, { recursive: true });
+    const toc = path.join(link, 'QuestieDB_Forever.toc');
+    fs.writeFileSync(toc, fs.readFileSync(toc, 'utf8').replace(/^## Version:.*$/m, '## Version: 99.1.0'));
+    assert.match((await call('doctor')).questieData, /QuestieDB 99\.1\.0/);
+    assert.ok((await call('save_plan', { draft_id: draft, goal: 'Blackmaw Hold prep' })).steps > 5, 'a plan made before the update is still there');
+    assert.ok(await goal());
+  } finally { await client.close(); }
+});
