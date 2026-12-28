@@ -24,7 +24,7 @@ const at = (t, i) => (t == null ? undefined : Array.isArray(t) ? t[i - 1] : t[i]
 const list = v => (Array.isArray(v) ? v.filter(x => x != null) : v == null ? [] : typeof v === 'object' ? Object.values(v).filter(x => x != null) : [v]);
 import { addTravel, toWorld as worldOf } from './travel.mjs';
 import { bossesFor } from './bosses.mjs';
-import { WINGS, WING_QUESTS, wingsOf } from './zones.mjs';
+import { WINGS, WING_QUESTS, BOSS_ALSO, wingsOf } from './zones.mjs';
 import { awayText, countOf, held, itemsOf, locksFor, neededLater } from './ahead.mjs';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -969,7 +969,7 @@ export class Planner {
     const other = new Map();
     let elsewhere = () => false;
     if (wingBosses) {
-      const lc = x => String(x).toLowerCase();
+      const lc = x => { const n = String(x).toLowerCase(); return BOSS_ALSO[n] || n; };
       const allB = new Set([...(bossesFor(d.name)?.bosses || []), ...Object.values(WINGS[d.name]).flat()].map(lc));
       const inW = new Set(wingBosses.map(lc));
       const notHere = new Set(Object.entries(WING_QUESTS[d.name] || {}).filter(([w]) => w !== d.wing).flatMap(([, n]) => n));

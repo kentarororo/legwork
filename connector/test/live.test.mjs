@@ -68,7 +68,8 @@ test('Blackmaw Hold prep at level 54, saved, replanned and restored', { skip, ti
     assert.ok(r.steps.some(s => s.leg === 'Come back at level 55'));
     assert.equal(r.steps.filter(s => /Pick up "Blackmaw Pouches"/.test(s.text)).length, 1, 'repeat collapsed');
     assert.equal(r.steps.filter(s => /Feathered Charm Necklace/.test(s.text)).length, 1, 'item-start listed once');
-    assert.ok(r.steps.some(s => /^Optional: look out for "Feeding Time!"/.test(s.text)));
+    // Older Questie data doesn't say who gives this one; from 1.1.18 on it does.
+    assert.ok(r.steps.some(s => /^Optional: look out for "Feeding Time!"|^At Flesh-Eating Lasher.*"Feeding Time!"/.test(s.text)));
     assert.ok(r.steps.some(s => s.travel === 'Fly to Valormok, Azshara'));
     const saved = await call('save_plan', { draft_id: r.draft_id, goal: 'Blackmaw Hold prep' });
     assert.equal(saved.steps, r.steps.length);

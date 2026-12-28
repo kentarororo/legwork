@@ -1,0 +1,47 @@
+# Keeps the addons Legwork comes with at their authors' newest releases. Four times a day it asks for new ones,
+# tests Legwork with them, and only then puts them on main, where every player's Legwork finds them within hours.
+# CurseForge needs the repository secret CURSEFORGE_API_KEY; without it only the authors who release on GitHub
+# (Polestar) are checked. A failed test leaves main as it is, and GitHub mails the owner.
+name: addons
+on:
+  schedule: [{ cron: '17 */6 * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: addons
+jobs:
+  refresh:
+    if: github.repository == 'kentarororo/legwork'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: connector
+      - name: Ask for new releases
+        id: refresh
+        run: node scripts/refresh-companions.mjs
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Test Legwork with what came in
+        if: steps.refresh.outputs.updated
+        run: |
+          sudo apt-get install -y lua5.1
+          node scripts/unpack-kit.mjs "$RUNNER_TEMP/kit"
+          export LEGWORK_TEST_WOW="$RUNNER_TEMP/kit" LEGWORK_TEST_OFA="$RUNNER_TEMP/kit/Interface/AddOns/OneForAll"
+          export LEGWORK_TEST_POLESTAR="$RUNNER_TEMP/kit/Interface/AddOns/Polestar_ItemDB"
+          cd connector && npm test && npm run test:lua
+      - name: Put them on main
+        if: steps.refresh.outputs.updated
+        env: { UPDATED: '${{ steps.refresh.outputs.updated }}' }
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A dist/companions connector/companions.json THIRD_PARTY.md
+          git commit -m "Newer addons: $UPDATED"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Say when one could not be read
+        if: steps.refresh.outputs.failed != '0'
+        run: exit 1

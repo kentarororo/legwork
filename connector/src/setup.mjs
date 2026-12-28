@@ -15,7 +15,7 @@ import os from 'os';
 import path from 'path';
 import { findForeverDir, paths, cleanSetting, notUsed } from './character.mjs';
 import { checkAccess, folderSteps, allowTools, NO_SCREEN } from './access.mjs';
-import { installCompanions, loadManifest } from './companions.mjs';
+import { installCompanions, freshList } from './companions.mjs';
 import { ensureInboxAddon, installAddon } from './inbox.mjs';
 import { ensureSlots } from './live.mjs';
 import { extensionFolders } from './handover.mjs';
@@ -281,14 +281,14 @@ export async function runSetup(argv, appDir) {
   // The addons Legwork comes with that the player doesn't have yet: the three it needs (QuestieDB,
   // OneForAll, Polestar) and its partners (Dungeon Maps, LFG Forever, PathLab, TacoTip).
   if (r.game) {
-    const manifest = loadManifest(appDir);
-    if (Object.keys(manifest).length) process.stdout.write('Addons Legwork comes with: checking (about 250 MB on a first install)...\n');
+    const manifest = await freshList(appDir, { force: true });
+    if (Object.keys(manifest).length) process.stdout.write('Addons Legwork comes with: checking (about 285 MB on a first install)...\n');
     const got = await installCompanions(paths(r.game).addons, { manifest, localDir: path.join(appDir, 'companions'), skip: notUsed(r.game) });
     for (const [k, x] of Object.entries(got)) {
       const name = manifest[k].name || k;
-      process.stdout.write(x.installed ? `  ${name} ${x.installed}: installed into the game's AddOns folder.\n`
+      process.stdout.write(x.installed ? (x.from ? `  ${name}: updated from ${x.from} to ${x.installed}.\n` : `  ${name} ${x.installed}: installed into the game's AddOns folder.\n`)
         : x.blocked ? `  ${name}: the folder with that name is made for another version of WoW, so it was left alone. If you delete it, Legwork installs the right one.\n`
-        : x.present ? `  ${name}: already installed (${x.present}), left as it is.\n`
+        : x.present ? `  ${name}: already installed (${x.present}).\n`
         : x.notUsed ? `  ${name}: skipped (you set it to Not used in Legwork's Settings).\n`
         : x.off ? `  ${name}: skipped (switched off).\n`
         : `  ${name}: couldn't install it (${x.error}). Get it from ${manifest[k].page || 'CurseForge'}.\n`);

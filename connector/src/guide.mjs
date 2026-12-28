@@ -46,10 +46,20 @@ const syn = s => norm(s).split(' ').map(w => SYNONYMS[w] || w).join(' ');
 const sideOf = ch => (ch.faction === 'Horde' ? 'H' : ch.faction === 'Alliance' ? 'A' : null);
 const wpOf = m => (m && m.mapID && m.x != null ? { m: Number(m.mapID), x: +(m.x / 100).toFixed(4), y: +(m.y / 100).toFixed(4) } : undefined);
 
+// Class weapons a player asks for by name that no quest hands out: they are put together from what the
+// quests give, so Questie can't connect the name to the quests. Quest and item numbers are the game's own.
+// OneForAll's own guide wins where it has one (6.8.1 had Rhok'delar, 6.19 dropped it).
+const CLASS_WEAPONS = [
+  { cls: 'HUNTER', names: ["Rhok'delar", "Rhok'delar, Longbow of the Ancient Keepers", "Lok'delar"], item: 18713, quests: [7632, 7633, 7634, 7635, 7636], level: 60 },
+  { cls: 'PRIEST', names: ['Benediction', 'Anathema'], item: 18608, quests: [7621, 7622], level: 60,
+    parts: [[18646, 'Get the Eye of Divinity from the Cache of the Firelord in Molten Core', true], [18665, 'Get the Eye of Shadow: Lord Kazzak, or the demons of Darkwhisper Gorge in Winterspring'], [18659, 'Have the Splinter of Nordrassil']],
+    last: 'Use the Splinter of Nordrassil to make Benediction' },
+];
+
 // Every guide OneForAll has that this character could follow, as candidates with names to match.
 function candidates(ofa, ch, db) {
   const out = [];
-  const d = ofa.data;
+  const d = ofa?.data || {};
   for (const [dungeon, keys] of Object.entries(d.DUNGEON_KEYS || {})) {
     for (const k of keys || []) {
       const names = [dungeon, k.name, ...(ALIASES[norm(dungeon)] || [])];
@@ -66,6 +76,10 @@ function candidates(ofa, ch, db) {
     const reward = db.name('Item', Number(c.n)) || `item ${c.n}`;
     const qs = ids(c.q);
     out.push({ kind: 'special', title: reward, names: [reward, ...qs.map(q => db.name('Quest', q)).filter(Boolean)], quests: qs, item: Number(c.n), level: c.lv, at: c.at });
+  }
+  for (const w of CLASS_WEAPONS) {
+    if (w.cls !== cls || out.some(c => c.names.some(n => norm(n) === norm(w.names[0])))) continue;
+    out.push({ kind: 'weapon', title: `${w.names[0]} (${cls.charAt(0)}${cls.slice(1).toLowerCase()} quest)`, names: w.names, quests: w.quests, level: w.level, item: w.item, parts: w.parts, last: w.last });
   }
   return out;
 }
@@ -101,7 +115,7 @@ function pickBranch(list, d, ch, fits) {
 }
 
 // A "Reach level N" step, for a guide or step the character is too low for.
-const levelStep = n => ({ text: `Reach level ${n}`, done: { t: 'level', n }, why: `OneForAll: needs level ${n}.` });
+const levelStep = (n, from) => ({ text: `Reach level ${n}`, done: { t: 'level', n }, why: `${from}: needs level ${n}.` });
 
 // The list for plan_from_quests, from a OneForAll guide. Quests for the other faction or class are left
 // out. OneForAll's notes stay on the steps, and level requirements become "Reach level N" steps.
@@ -109,7 +123,7 @@ function itemsFor(c, ch, planner, d = {}) {
   const items = [];
   const lvl = Number(ch.level) || 0;
   let gate = lvl || Infinity; // level unknown: no level steps
-  const needs = n => { n = Number(n) || 0; if (n > gate) { items.push(levelStep(n)); gate = n; } };
+  const needs = n => { n = Number(n) || 0; if (n > gate) { items.push(levelStep(n, c.kind === 'weapon' ? 'Questie' : 'OneForAll')); gate = n; } };
   const fits = id => { const q = planner.quest(id); return q && planner.raceOk(q, ch) && planner.classOk(q, ch); };
   if (c.kind === 'key') {
     for (const st of c.key.steps || []) {
@@ -128,20 +142,22 @@ function itemsFor(c, ch, planner, d = {}) {
     if (c.key.item) items.push({ text: `Have ${c.key.name}`, done: { t: 'item', id: Number(c.key.item) }, why: c.key.summary });
   } else {
     needs(c.level);
+    const part = ([id, text]) => items.push({ text, done: { t: 'item', id } });
+    (c.parts || []).filter(p => p[2]).forEach(part);
     const list = c.branches ? pickBranch(c.quests, d, ch, fits) : c.quests;
     for (const id of list) if (fits(id)) {
       const where = c.at?.[id] ? String(c.at[id]).split('|') : null; // an object to click, not an NPC: OneForAll knows where
       if (where && !planner.quest(id)) { items.push({ text: `Click ${where[0]}`, wp: { m: Number(where[1]), x: Number(where[2]) / 100, y: Number(where[3]) / 100 } }); continue; }
       items.push({ quest: id, action: 'all' });
     }
-    if (c.item) items.push({ text: `Have ${c.title}`, done: { t: 'item', id: c.item } });
+    (c.parts || []).filter(p => !p[2]).forEach(part);
+    if (c.item) items.push({ text: c.last || `Have ${c.kind === 'weapon' ? c.names[0] : c.title}`, done: { t: 'item', id: c.item } });
   }
   return items;
 }
 
 // Best OneForAll guide for a goal, or a quest chain OneForAll lists the lead-ins for. null when it has nothing.
 export function findGuide(goal, { ofa, db, planner, ch }) {
-  if (!ofa) return null;
   planner.use?.(ch);
   let best = null, bestScore = 0;
   for (const c of candidates(ofa, ch, db)) {
@@ -149,10 +165,11 @@ export function findGuide(goal, { ofa, db, planner, ch }) {
     if (s > bestScore) { best = c; bestScore = s; }
   }
   if (best) {
-    const items = itemsFor(best, ch, planner, ofa.data);
-    if (items.length) return { source: `OneForAll ${ofa.version}`, kind: best.kind, title: best.title.slice(0, 48), items, summary: best.key?.summary };
+    const items = itemsFor(best, ch, planner, ofa?.data);
+    if (items.length) return { source: best.kind === 'weapon' ? `Questie ${db.version}` : `OneForAll ${ofa.version}`, kind: best.kind, title: best.title.slice(0, 48), items, summary: best.key?.summary };
   }
   // A quest OneForAll lists lead-ins for: the lead-ins in its order, then the quest.
+  if (!ofa) return null;
   const chains = ofa.data.QUEST_PREREQ_CHAINS || {};
   const hit = db.search('Quest', String(goal), 8).find(r => chains[r.id] && score(goal, r.name) >= 2);
   if (hit) {
@@ -165,7 +182,6 @@ export function findGuide(goal, { ofa, db, planner, ch }) {
 
 // What OneForAll can guide, for the agent and for "what can you guide me to?".
 export function guideList(ofa, ch, db) {
-  if (!ofa) return [];
   return candidates(ofa, ch, db).map(c => c.title);
 }
 

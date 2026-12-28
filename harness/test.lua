@@ -567,6 +567,26 @@ do
     local oldLoaded = C_AddOns.IsAddOnLoaded
     C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" then return true end return oldLoaded(n) end
     check("once the game has loaded it the line is gone", ns.NewAddons() == nil)
+    -- 0.36.0: every addon Legwork updated while the game runs the older one is named, with the restart.
+    do
+      local metaWas, runs = C_AddOns.GetAddOnMetadata, "2.9.7"
+      C_AddOns.IsAddOnLoaded = function(n) if ns.Kit.NAMES[n] then return true end return oldLoaded(n) end
+      C_AddOns.GetAddOnMetadata = function(n, f) if ns.Kit.NAMES[n] and f == "Version" then return runs end return metaWas(n, f) end
+      for folder, name in pairs(ns.Kit.NAMES) do
+        Legwork_Inbox.legwork = { installed = { { folder = folder, name = name, version = "2.9.8" } } }
+        check("updated in the folder, older in the game: " .. name, ns.UpdatedLine() == "Legwork updated " .. name .. " to 2.9.8. Quit and start the game once so it loads.", tostring(ns.UpdatedLine()))
+      end
+      Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps", version = "2.9.8" }, { folder = "Polestar", name = "Polestar", version = "2.10" } } }
+      check("two are one line", ns.UpdatedLine() == "Legwork updated Dungeon Maps to 2.9.8 and Polestar to 2.10. Quit and start the game once so they load.", tostring(ns.UpdatedLine()))
+      ns.Window.Show("home")
+      check("and the tile says Restart", dn.state:GetText():find("Restart", 1, true) ~= nil and dn.tipLines[2][1]:find("updated it to 2.9.8", 1, true) ~= nil, dn.tipLines[2][1])
+      runs = "2.10"
+      check("once the game runs the newer one there is no line", ns.UpdatedLine() == nil and ns.Stale("Polestar") == nil)
+      runs = "@project-version@"
+      check("a copy without a real version isn't called old", ns.UpdatedLine() == nil)
+      C_AddOns.GetAddOnMetadata = metaWas
+      C_AddOns.IsAddOnLoaded = function(n) if n == "DungeonNav" then return true end return oldLoaded(n) end
+    end
     local opened
     SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = "/dnav", function() opened = true end
     ns.Window.Show("home")

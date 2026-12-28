@@ -82,7 +82,7 @@ irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
 
 </details>
 
-The addons are about 250 MB the first time, a few minutes on a slow line. After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](docs/GUIDE.md).
+The addons are about 285 MB the first time, a few minutes on a slow line. After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](docs/GUIDE.md).
 
 ### Your first login
 
@@ -92,7 +92,7 @@ Tick what you like and press **Done**. Then click the orc by your minimap, **My 
 
 ## The addons it brings
 
-Legwork builds on addons players already trust. Each one is its author's own release, unchanged, and a copy you installed yourself is never touched.
+Legwork builds on addons players already trust. Each one is its author's own release, unchanged, and Legwork keeps them up to date: when an author brings out a newer one, it goes in by itself and the game tells you to restart once.
 
 | Addon | By | What it does for you |
 | --- | --- | --- |

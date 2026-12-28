@@ -99,8 +99,8 @@ export const WINGS = {
     cathedral: ['High Inquisitor Fairbanks', 'Scarlet Commander Mograine', 'High Inquisitor Whitemane'], cath: ['High Inquisitor Fairbanks', 'Scarlet Commander Mograine', 'High Inquisitor Whitemane'],
   },
   'Blackrock Spire': {
-    lbrs: ['Highlord Omokk', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
-    lower: ['Highlord Omokk', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
+    lbrs: ['Highlord Omokk', 'Mor Grayhoof', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
+    lower: ['Highlord Omokk', 'Mor Grayhoof', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl', 'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak'],
     ubrs: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
     upper: ['Pyroguard Emberseer', 'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak'],
   },
@@ -115,6 +115,8 @@ export const WINGS = {
     north: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'], dmn: ["Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer", 'King Gordok'],
   },
 };
+// Creatures that are one of those bosses under another name: the disguise they fight in first, or one of a pair.
+export const BOSS_ALSO = { 'grand crusader dathrohan': 'balnazzar', jarien: 'jarien and sothos', sothos: 'jarien and sothos' };
 const WING_CANON = { gy: 'graveyard', lib: 'library', armoury: 'armory', arms: 'armory', cath: 'cathedral', lbrs: 'lower', ubrs: 'upper', dme: 'east', dmw: 'west', dmn: 'north', live: 'living', alive: 'living', scarlet: 'living', ud: 'undead', dead: 'undead', baron: 'undead', service: 'undead' };
 for (const [short, full] of Object.entries(WING_CANON)) if (WINGS.Stratholme[full]) WINGS.Stratholme[short] = WINGS.Stratholme[full];
 // The wings of a dungeon under their full names only: { living: [...], undead: [...] }, or null.

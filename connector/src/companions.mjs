@@ -7,8 +7,10 @@
 // player doesn't have it. A zip over GitHub's 100 MB file limit is kept as byte ranges of the same
 // file (<file>.part1, .part2, ...): joined in order they are the author's zip again, and the
 // SHA-256 is checked on the whole. Rules:
-//   - A copy the player (or CurseForge) installed is never touched.
-//   - A copy Legwork installed is updated when Legwork carries a newer one.
+//   - An older copy is brought up to the author's newer release, whoever installed it: the player, CurseForge
+//     or Legwork. The player's own old copy is set aside for two weeks (Interface/Legwork-old-addons), not deleted.
+//     Left alone: a folder that is a link or a git checkout (someone works on it), and one without a version number.
+//   - The list of releases is read from GitHub every few hours, so an author's new release arrives without a new Legwork.
 //   - One that is missing, or a copy of Legwork's own with files gone, is put in again, whatever happened to
 //     it: every addon Legwork comes with is there unless the player switched it off in Legwork (Not used).
 //   - Half a copy left by an app closed in the middle (older versions could) is moved aside, not deleted.
@@ -18,19 +20,21 @@
 //     to an older one.
 //   - What was downloaded is kept until it is in place: a try that fails later doesn't start again from zero.
 //   - Two AI apps never do this work at the same time: the second waits, then finds it done.
-//   - Off with the in-game switch "Install partner addons for me", or LEGWORK_NO_COMPANIONS=1.
+//   - Off with the in-game switch "Install and update the addons Legwork comes with", or LEGWORK_NO_COMPANIONS=1.
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { REPO_RAW, homeDir, unzip, pull } from './selfupdate.mjs';
-import { newer } from './version.mjs';
+import { newer, VERSION } from './version.mjs';
 
 const MARK = '.legwork-installed';
 
 // The list that came with this build ({} when the build carries none).
 export function loadManifest(dir) {
+  try { return checked(JSON.parse(fs.readFileSync(path.join(dir, 'companions.json'), 'utf8'))); } catch { return {}; }
+}
+function checked(m) {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(dir, 'companions.json'), 'utf8'));
     const out = {};
     for (const [key, c] of Object.entries(m || {})) {
       const parts = c?.parts == null || (Number.isInteger(c.parts) && c.parts >= 1 && c.parts <= 8);
@@ -40,6 +44,38 @@ export function loadManifest(dir) {
     }
     return out;
   } catch { return {}; }
+}
+
+// The same list as it is on GitHub now. A new release of an addon goes in there (scripts/refresh-companions.mjs)
+// without a new Legwork. Kept in Legwork's folder, so it is asked for every few hours and works offline.
+export const LIST_URL = `${REPO_RAW}/main/connector/companions.json`;
+const LIST_AGE = 3 * 3600e3;
+const listFile = env => path.join(homeDir(env), 'companions-list.json');
+function savedList(env) { try { return JSON.parse(fs.readFileSync(listFile(env), 'utf8')); } catch { return {}; } }
+// This build's addons, each in the newest release known. Never one this build doesn't know, never an older
+// one, and none that asks for a newer Legwork than this ("needs").
+export function currentList(dir, env = process.env) {
+  const mine = loadManifest(dir), out = {}, now = checked(savedList(env).list || {});
+  for (const [k, c] of Object.entries(mine)) {
+    const n = now[k];
+    const take = n && n.folder === c.folder && newer(n.version, c.version) && !(n.needs && newer(n.needs, VERSION));
+    out[k] = take ? { ...c, parts: undefined, folders: undefined, ...n, required: c.required } : c;
+  }
+  return out;
+}
+export async function freshList(dir, { env = process.env, fetchFn = globalThis.fetch, url = LIST_URL, now = Date.now(), force = false } = {}) {
+  const age = now - (savedList(env).at || 0);
+  if (!env.LEGWORK_NO_UPDATE_CHECK && !env.LEGWORK_NO_COMPANIONS && (force || age < 0 || age > LIST_AGE)) {
+    try {
+      const r = await pull(url, { fetchFn, headers: { 'User-Agent': 'legwork-companions' } });
+      const list = r.ok ? JSON.parse(r.buf.toString('utf8')) : null;
+      if (list && Object.keys(checked(list)).length) {
+        const f = listFile(env), t = `${f}.tmp-${process.pid}`;
+        fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(t, JSON.stringify({ at: now, list })); fs.renameSync(t, f);
+      }
+    } catch {} // offline: the last list, or this build's, does
+  }
+  return currentList(dir, env);
 }
 
 function tocVersion(dir, folder, toc) {
@@ -103,11 +139,14 @@ function move(a, b) {
 // Puts one finished folder in place. It is copied under a name the game ignores and then renamed, so an app
 // that is closed halfway never leaves half an addon behind. An older copy of Legwork's own steps aside first:
 // if the game holds it open, nothing is lost and the next try finds it whole.
-function place(from, addonsDir, folder, note) {
+// The player's own copy steps aside to keep (a folder outside AddOns) and stays there.
+function place(from, addonsDir, folder, note, keep) {
   const to = path.join(addonsDir, folder);
-  const fresh = path.join(addonsDir, `.legwork-new-${folder}-${process.pid}`), old = path.join(addonsDir, `.legwork-old-${folder}-${process.pid}`);
+  const fresh = path.join(addonsDir, `.legwork-new-${folder}-${process.pid}`), gone = path.join(addonsDir, `.legwork-old-${folder}-${process.pid}`);
+  const old = keep && fs.existsSync(to) && !fs.existsSync(path.join(to, MARK)) ? path.join(keep, folder) : gone;
   try {
     fs.rmSync(fresh, { recursive: true, force: true });
+    if (old !== gone) { fs.mkdirSync(keep, { recursive: true }); fs.rmSync(old, { recursive: true, force: true }); }
     fs.cpSync(from, fresh, { recursive: true, force: true });
     fs.writeFileSync(path.join(fresh, MARK), note);
     const had = fs.existsSync(to);
@@ -118,11 +157,18 @@ function place(from, addonsDir, folder, note) {
       throw e;
     }
   } finally {
-    for (const d of [fresh, old]) try { fs.rmSync(d, { recursive: true, force: true }); } catch {}
+    for (const d of [fresh, gone]) try { fs.rmSync(d, { recursive: true, force: true }); } catch {}
   }
 }
 
-// Installs what's missing. Never throws: returns one result per companion.
+// Someone works on this folder (a link to a checkout, or the checkout itself): not ours to update.
+function worked(dir) {
+  try { return fs.lstatSync(dir).isSymbolicLink() || fs.existsSync(path.join(dir, '.git')); } catch { return false; }
+}
+const KEEP_DAYS = 14;
+export const keepDir = addonsDir => path.join(addonsDir, '..', 'Legwork-old-addons');
+
+// Installs what's missing and updates what's older. Never throws: returns one result per companion.
 //   addonsDir: the game's Interface/AddOns folder
 //   localDir: a folder that already holds some of the zips (the small ones ride in the extension itself)
 //   skip: folders the player set to Not used in Legwork's Settings (never installed or updated)
@@ -166,6 +212,12 @@ async function installAll(addonsDir, { manifest = {}, enabled = true, env = proc
   } catch {}
   const state = readState(home);
   const unused = new Set(skip);
+  // Old copies set aside more than two weeks ago.
+  for (const x of Object.values(state)) for (const [f, at] of Object.entries(x?.aside || {})) {
+    if (Date.now() / 1000 - at < KEEP_DAYS * 86400 || !/^[\w-]{1,48}$/.test(f)) continue;
+    try { fs.rmSync(path.join(keepDir(addonsDir), f), { recursive: true, force: true }); fs.rmdirSync(keepDir(addonsDir)); } catch {}
+    delete x.aside[f]; writeState(home, state);
+  }
   // Left behind by an app that was closed in the middle.
   try { for (const f of fs.readdirSync(addonsDir)) if (TMP.test(f) && Date.now() - fs.statSync(path.join(addonsDir, f)).mtimeMs > 3600e3) fs.rmSync(path.join(addonsDir, f), { recursive: true, force: true }); } catch {}
   for (const [key, c] of inOrder(manifest)) {
@@ -177,7 +229,13 @@ async function installAll(addonsDir, { manifest = {}, enabled = true, env = proc
       if (!asked && !enabled) { settle(key, { off: true, present: have || undefined }); continue; }
       const ours = fs.existsSync(path.join(dest, MARK));
       const bad = have != null && (ours ? broken(addonsDir, c) : have === c.version && filesGone(dest, c.folder, c.toc).length > 0);
-      if (have != null && (newer(have, c.version) || (!bad && !(ours && newer(c.version, have))))) { settle(key, { present: have, ours: ours || undefined, required: c.required || undefined }); continue; }
+      const all = [c.folder, ...(c.folders || [])];
+      const older = have != null && /^v?\d/i.test(have) && have !== '0' && newer(c.version, have);
+      const hands = older && all.some(f => worked(path.join(addonsDir, f)));
+      if (have != null && (newer(have, c.version) || hands || (!bad && !older))) {
+        settle(key, { present: have, ours: ours || undefined, required: c.required || undefined, newest: hands ? c.version : undefined });
+        continue;
+      }
       // A folder of that name without this addon's .toc. Another game version's copy (it has some .toc) is the
       // player's: leave it alone. With none at all the game can't load it.
       const there = fs.existsSync(dest);
@@ -201,33 +259,37 @@ async function installAll(addonsDir, { manifest = {}, enabled = true, env = proc
         buf = Buffer.concat(got);
       } else buf = await get(c.file);
       if (crypto.createHash('sha256').update(buf).digest('hex') !== c.sha256) { forget(); throw new Error(`${c.file} has the wrong checksum`); }
+      let aside;
       const tmp = path.join(home, `companion-${key}.tmp-${process.pid}`);
       try {
         fs.rmSync(tmp, { recursive: true, force: true });
         unzip(buf, tmp);
         const tops = fs.readdirSync(tmp).sort();
-        const want = [c.folder, ...(c.folders || [])].sort();
+        const want = [...all].sort();
         if (tops.length !== want.length || tops.some((t, i) => t !== want[i]) || tocVersion(path.join(tmp, c.folder), c.folder, c.toc) == null) throw new Error(`${c.file} isn't a ${c.folder} addon`);
         const note = JSON.stringify({ by: 'Legwork', version: tocVersion(path.join(tmp, c.folder), c.folder, c.toc), note: `Installed by Legwork: the author's own release, unchanged. To do without it, untick it in Legwork's list or set it to Not used on Legwork's Settings tab; if you only delete this folder, Legwork installs it again.` });
         // Not Legwork's, and not whole: kept next to it under a name the game ignores.
-        if (there && !ours) {
-          let aside = path.join(addonsDir, `${c.folder}.old`);
-          for (let i = 2; fs.existsSync(aside); i++) aside = path.join(addonsDir, `${c.folder}.old${i}`);
-          move(dest, aside);
+        if (there && !ours && !older) {
+          let to = path.join(addonsDir, `${c.folder}.old`);
+          for (let i = 2; fs.existsSync(to); i++) to = path.join(addonsDir, `${c.folder}.old${i}`);
+          move(dest, to);
         }
+        const mine = older ? want.filter(f => fs.existsSync(path.join(addonsDir, f)) && !fs.existsSync(path.join(addonsDir, f, MARK))) : [];
         // The addon's own folder last: once it is there, the rest is too.
         for (const f of [...want.filter(x => x !== c.folder), c.folder]) {
           const to = path.join(addonsDir, f);
-          // Another folder of the release that the player already has (their own copy): left alone.
-          if (f !== c.folder && fs.existsSync(to) && !fs.existsSync(path.join(to, MARK))) continue;
-          place(path.join(tmp, f), addonsDir, f, note);
+          // Another folder of the release that the player already has (their own copy): left alone, unless the
+          // whole addon is being updated (its folders belong to one release).
+          if (!older && f !== c.folder && fs.existsSync(to) && !fs.existsSync(path.join(to, MARK))) continue;
+          place(path.join(tmp, f), addonsDir, f, note, older ? keepDir(addonsDir) : undefined);
         }
+        if (mine.length) aside = Object.fromEntries(mine.map(f => [f, Math.floor(Date.now() / 1000)]));
       } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }
       const version = tocVersion(dest, c.folder, c.toc);
       forget();
-      state[key] = { version, at: Math.floor(Date.now() / 1000) };
+      state[key] = { version, at: Math.floor(Date.now() / 1000), aside: aside || state[key]?.aside };
       writeState(home, state);
-      settle(key, { installed: version, name: c.name, from: have || undefined, repaired: bad || (there && have == null) || undefined, restart: true, required: c.required || undefined });
+      settle(key, { installed: version, name: c.name, from: older ? have : undefined, yours: aside ? true : undefined, repaired: bad || (there && have == null) || undefined, restart: true, required: c.required || undefined });
     } catch (e) {
       settle(key, { error: String(e.message || e).slice(0, 200), required: c.required || undefined, name: c.name, page: c.page });
     }
@@ -246,11 +308,15 @@ export function kitState(manifest, results = {}) {
   return out;
 }
 
-// One line for the AI app and doctor: what was installed just now.
+// One line for the AI app and doctor: what was installed or updated just now.
+const listed = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 export function companionNote(results) {
-  const names = Object.values(results || {}).filter(r => r.installed).map(r => `${r.name} ${r.installed}`);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  return names.length ? `Legwork installed ${list} into the game's AddOns folder. Quit and start the game once so ${names.length > 1 ? 'they load' : 'it loads'}.` : undefined;
+  const all = Object.values(results || {}).filter(r => r.installed);
+  if (!all.length) return undefined;
+  const fresh = all.filter(r => !r.from).map(r => `${r.name} ${r.installed}`), up = all.filter(r => r.from).map(r => `${r.name} from ${r.from} to ${r.installed}`);
+  const said = [fresh.length && `installed ${listed(fresh)} into the game's AddOns folder`, up.length && `updated ${listed(up)}`].filter(Boolean).join(' and ');
+  const kept = all.some(r => r.yours) ? ' The player\'s own older copies are kept for two weeks in Interface/Legwork-old-addons.' : '';
+  return `Legwork ${said}. Quit and start the game once so ${all.length > 1 ? 'they load' : 'it loads'}.${kept}`;
 }
 
 // An addon that couldn't be put in (no network, a full disk): what to tell the player.

@@ -9,7 +9,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzip } from '../src/selfupdate.mjs';
 import { QuestieDB } from '../src/db.mjs';
-import { Zones } from '../src/zones.mjs';
+import { Zones, WINGS, BOSS_ALSO, wingsOf } from '../src/zones.mjs';
+import { bossesFor } from '../src/bosses.mjs';
+import { findGuide } from '../src/guide.mjs';
 import { Planner } from '../src/planner.mjs';
 import { Gear } from '../src/gear.mjs';
 import { loadOneForAll, bossListFrom } from '../src/oneforall.mjs';
@@ -206,4 +208,43 @@ exam('every quest in the game names who to look for, and where', () => {
   }
   assert.ok(quests > 6000 && places > 100 && shared > 400, `${quests} quests, ${places} places, ${shared} shared drops`);
   assert.deepEqual({ nameless, lost, one }, { nameless: [], lost: [], one: [] });
+});
+
+exam('every boss belongs to a side of its dungeon, under every name the creature data has for it', () => {
+  const known = new Set(db.index('Npc').map(([, n]) => String(n).toLowerCase()));
+  const bad = [];
+  for (const [name, wings] of Object.entries(WINGS)) {
+    const inWings = new Set(Object.values(wings).flat());
+    const also = new Set(Object.values(BOSS_ALSO));
+    for (const b of inWings) if (!known.has(b.toLowerCase()) && !also.has(b.toLowerCase())) bad.push(`${name}: no creature "${b}"`);
+    for (const b of bossesFor(name)?.bosses || []) if (!inWings.has(b)) bad.push(`${name}: "${b}" is on no side`);
+  }
+  for (const n of Object.keys(BOSS_ALSO)) if (!known.has(n)) bad.push(`no creature "${n}"`);
+  assert.deepEqual(bad, []);
+});
+
+exam('one side of a dungeon never asks for a kill or a drop from another side', () => {
+  const bad = [];
+  for (const [name, wings] of Object.entries(WINGS)) for (const wing of Object.keys(wingsOf(name))) for (const side of Object.keys(SIDES)) {
+    const own = new Set(wings[wing].map(x => x.toLowerCase()));
+    const others = [...Object.values(wings).flat(), ...Object.keys(BOSS_ALSO)].map(x => x.toLowerCase()).filter(x => !own.has(x) && !own.has(BOSS_ALSO[x]));
+    const plan = planner().dungeonBrief(`${name} ${wing}`, someone(side));
+    if (!plan?.steps?.length) { bad.push(`${name} ${wing}: no plan`); continue; }
+    for (const s of plan.steps) {
+      const t = (s.tg || []).map(x => String(x).toLowerCase());
+      if (t.some(x => others.includes(x)) && !t.some(x => own.has(x) || own.has(BOSS_ALSO[x]))) bad.push(`${name} ${wing} (${side}): ${s.text}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+exam('a class weapon asked for by name has a guide, with or without OneForAll\'s own', () => {
+  for (const [classFile, classId, race, raceId, faction, goal, first] of [['HUNTER', 3, 'Orc', 2, 'Horde', "Rhok'delar", 'Reach level 60'], ['PRIEST', 5, 'Human', 1, 'Alliance', 'Benediction', 'Reach level 60']]) for (const o of [ofa, null]) {
+    const ch = someone(faction, { classFile, class: classFile, classId, race, raceId, level: 54 });
+    const g = findGuide(goal, { ofa: o, db, planner: planner(), ch });
+    assert.ok(g, goal);
+    assert.equal(g.items[0].text, first);
+    assert.ok(g.items.filter(i => i.quest).length >= 2, `${goal}: ${JSON.stringify(g.items)}`);
+    assert.notEqual(findGuide(goal, { ofa: o, db, planner: planner(), ch: someone(faction, { classFile: 'WARRIOR', class: 'WARRIOR', classId: 1 }) })?.kind, 'weapon', 'only for its own class');
+  }
 });

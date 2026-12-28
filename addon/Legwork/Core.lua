@@ -258,6 +258,34 @@ function ns.NewAddons()
   return #names > 1 and (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names] .. " are") or names[1] .. " is", #names > 1 and "they load" or "it loads"
 end
 
+-- Addons Legwork updated in the folder while the game still runs the version it started with. Returns
+-- "Polestar to 0.5.1 and PathLab to 3.4.3" and how many, or nil.
+function ns.UpdatedAddons()
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  if not (lw and type(lw.installed) == "table") then return nil end
+  local names = {}
+  for _, a in pairs(lw.installed) do
+    if type(a) == "table" and ns.Stale(a.folder) then names[#names + 1] = (a.name or a.folder) .. " to " .. a.version end
+  end
+  if #names == 0 then return nil end
+  table.sort(names)
+  return #names > 1 and (table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]) or names[1], #names
+end
+-- The version waiting in the folder for this addon, when the game runs an older one; else nil.
+function ns.Stale(folder)
+  local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
+  for _, a in pairs(folder and lw and type(lw.installed) == "table" and lw.installed or {}) do
+    if type(a) == "table" and a.folder == folder and a.version and Set.Uses(folder) and C.AddonState(folder) == "loaded" then
+      local runs = C.AddonVersion(folder)
+      if runs and runs:find("^v?%d") and newer(a.version, runs) then return a.version end
+    end
+  end
+end
+function ns.UpdatedLine()
+  local what, n = ns.UpdatedAddons()
+  return what and ("Legwork updated %s. Quit and start the game once so %s."):format(what, n > 1 and "they load" or "it loads") or nil
+end
+
 function ns.VersionNotes()
   local mine = C.AddonVersion()
   local lw = _G.Legwork_Inbox and _G.Legwork_Inbox.legwork
@@ -382,6 +410,8 @@ f:SetScript("OnEvent", function(self, event, ...)
     end
     local new, load = ns.NewAddons()
     if new then print(("|cffffd14dLegwork:|r %s installed for you. Quit and start the game once so %s."):format(new, load)) end
+    local upd = ns.UpdatedLine()
+    if upd then print("|cffffd14dLegwork:|r " .. (upd:gsub("^Legwork updated", "updated"))) end
     if not LegworkDB.ui.toldWhere then -- once: where Legwork lives, since its button is easy to miss
       LegworkDB.ui.toldWhere = true
       print("|cffffd14dLegwork:|r click the orc icon by the minimap to pick what's on. After that it opens a small chat: ask anything about your character.")

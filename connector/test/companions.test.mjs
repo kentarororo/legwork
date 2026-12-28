@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
-import { installCompanions, loadManifest, companionNote, missingNote, kitState, broken } from '../src/companions.mjs';
+import { installCompanions, loadManifest, currentList, freshList, keepDir, companionNote, missingNote, kitState, broken } from '../src/companions.mjs';
 const loadManifestFrom = m => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-cman-')); fs.writeFileSync(path.join(d, 'companions.json'), JSON.stringify(m)); return loadManifest(d); };
 import { unzip } from '../src/selfupdate.mjs';
 import { notUsed, askedBack } from '../src/character.mjs';
@@ -42,14 +42,14 @@ test('A companion addon is installed when missing, with its licence, and the pla
   assert.equal(up.Map.installed, '1.3.0'); assert.equal(up.Map.from, '1.2.0');
 });
 
-test('A copy the player installed is never touched, a deleted one goes in again, and the switch turns it off', async () => {
+test('A copy the player installed is never put back to an older one, a deleted one goes in again, and the switch turns it off', async () => {
   const addons = tmp('lw-addons-'); const env = { LEGWORK_HOME: tmp('lw-home-') };
   fs.mkdirSync(path.join(addons, 'MapAddon'));
-  fs.writeFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), '## Version: 1.0.0\n## X-Curse-Project-ID: 1\n');
+  fs.writeFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), '## Version: 1.4.0\n## X-Curse-Project-ID: 1\n');
   const z = addon('1.3.0');
   const mine = await installCompanions(addons, { manifest: entry(z, '1.3.0'), env, fetchFn: async () => { throw new Error('no download expected'); } });
-  assert.equal(mine.Map.present, '1.0.0');
-  assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.0\.0/, 'the player\'s own copy is left alone');
+  assert.equal(mine.Map.present, '1.4.0');
+  assert.match(fs.readFileSync(path.join(addons, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.4\.0/, 'the player\'s own newer copy is left alone');
   // A copy for another version of the game (its .toc has another name) is the player's too.
   const odd = tmp('lw-addons-'); fs.mkdirSync(path.join(odd, 'MapAddon')); fs.writeFileSync(path.join(odd, 'MapAddon', 'MapAddon_Vanilla.toc'), 'mine');
   const left = await installCompanions(odd, { manifest: entry(z, '1.3.0'), env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: async () => { throw new Error('no download expected'); } });
@@ -327,4 +327,95 @@ test('0.29.0: two AI apps at once download once', async () => {
   const lock = path.join(env.LEGWORK_HOME, 'companions.lock'); fs.writeFileSync(lock, '1'); const old = new Date(Date.now() - 60000); fs.utimesSync(lock, old, old);
   const t = Date.now(); await installCompanions(addons, { manifest: entry(zip, '1.0.0'), env, fetchFn: slow });
   assert.ok(Date.now() - t < 3000); assert.ok(!fs.existsSync(lock));
+});
+
+// 28 Dec: "polestar 0.5.1 update is out for awhile now and it hasn't updated". The player's own older copy was never
+// updated and nothing said so; and an author's new release only came with a new Legwork.
+test('0.36.0: every addon Legwork comes with is brought up to date, whoever put the older copy there', async () => {
+  const real = loadManifest(path.join(here, '..'));
+  for (const [key, c] of Object.entries(real)) for (const ours of [true, false]) {
+    const addons = path.join(tmp('lw-game-'), 'AddOns'), env = { LEGWORK_HOME: tmp('lw-home-') };
+    const names = [c.folder, ...(c.folders || [])], toc = f => (f === c.folder && c.toc) || `${f}.toc`;
+    const zip = makeZip(Object.fromEntries(names.map(f => [`${f}/${toc(f)}`, `## Version: ${c.version}\n`])));
+    for (const f of [...names]) {
+      fs.mkdirSync(path.join(addons, f), { recursive: true });
+      fs.writeFileSync(path.join(addons, f, toc(f)), '## Version: 0.0.9\n'); fs.writeFileSync(path.join(addons, f, 'Mine.lua'), '-- old');
+      if (ours) fs.writeFileSync(path.join(addons, f, '.legwork-installed'), '{}');
+    }
+    const manifest = { [key]: { ...c, parts: undefined, sha256: sha(zip), bytes: zip.length } };
+    const r = (await installCompanions(addons, { manifest, env, fetchFn: serve(zip) }))[key];
+    assert.equal(r.installed, c.version, `${key}, ${ours ? 'put there by Legwork' : 'the player\'s own'}`); assert.equal(r.from, '0.0.9');
+    for (const f of names) {
+      assert.match(fs.readFileSync(path.join(addons, f, toc(f)), 'utf8'), new RegExp(c.version.replace(/\./g, '\\.')), f);
+      assert.ok(!fs.existsSync(path.join(addons, f, 'Mine.lua')), 'nothing of the old release is mixed in');
+      assert.equal(fs.existsSync(path.join(keepDir(addons), f, 'Mine.lua')), !ours, 'the player\'s own old copy is kept, Legwork\'s isn\'t');
+    }
+    assert.match(companionNote({ [key]: r }), new RegExp(`updated ${c.name.replace(/[()]/g, '.')} from 0\\.0\\.9 to .*start the game once`));
+    assert.deepEqual(fs.readdirSync(addons).sort(), [...names].sort(), 'nothing is left behind in AddOns');
+    const again = (await installCompanions(addons, { manifest, env, fetchFn: async () => { throw new Error('no download expected'); } }))[key];
+    assert.equal(again.present, c.version);
+    // Two weeks later the kept copy goes.
+    const st = path.join(env.LEGWORK_HOME, 'companions.json'), s = JSON.parse(fs.readFileSync(st, 'utf8'));
+    for (const f of Object.keys(s[key].aside || {})) s[key].aside[f] -= 15 * 86400;
+    fs.writeFileSync(st, JSON.stringify(s));
+    await installCompanions(addons, { manifest, env });
+    assert.ok(!fs.existsSync(keepDir(addons)));
+  }
+});
+
+test('0.36.0: a checkout, a link and a copy without a version are left alone, and a failed update leaves the old copy working', async () => {
+  const z = addon('1.3.0'), manifest = entry(z, '1.3.0'), no = async () => { throw new Error('no download expected'); };
+  const old = v => { const a = path.join(tmp('lw-game-'), 'AddOns'); fs.mkdirSync(path.join(a, 'MapAddon'), { recursive: true }); fs.writeFileSync(path.join(a, 'MapAddon', 'MapAddon.toc'), v); return a; };
+  const git = old('## Version: 1.0.0\n'); fs.mkdirSync(path.join(git, 'MapAddon', '.git'));
+  const r = await installCompanions(git, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: no });
+  assert.equal(r.Map.present, '1.0.0'); assert.equal(r.Map.newest, '1.3.0');
+  const link = path.join(tmp('lw-game-'), 'AddOns'); fs.mkdirSync(link); fs.symlinkSync(path.join(old('## Version: 1.0.0\n'), 'MapAddon'), path.join(link, 'MapAddon'), 'junction');
+  assert.equal((await installCompanions(link, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: no })).Map.newest, '1.3.0');
+  for (const v of ['## Title: Map\n', '## Version: @project-version@\n']) assert.ok((await installCompanions(old(v), { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: no })).Map.present);
+  const a = old('## Version: 1.0.0\n');
+  const bad = await installCompanions(a, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: async () => { throw new Error('offline'); }, waits: [] });
+  assert.match(bad.Map.error, /offline/); assert.match(fs.readFileSync(path.join(a, 'MapAddon', 'MapAddon.toc'), 'utf8'), /1\.0\.0/);
+  const off = await installCompanions(a, { manifest, env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: no, skip: ['MapAddon'] });
+  assert.ok(off.Map.notUsed, 'Not used: left alone');
+});
+
+test('0.36.0: an author\'s new release arrives without a new Legwork', async () => {
+  const dir = tmp('lw-cman-'), env = { LEGWORK_HOME: tmp('lw-home-') };
+  const z1 = addon('1.2.0'), z2 = addon('1.3.0'), mine = entry(z1, '1.2.0');
+  fs.writeFileSync(path.join(dir, 'companions.json'), JSON.stringify(mine));
+  let list = { ...entry(z2, '1.3.0'), New: { ...entry(z2, '1.3.0').Map, folder: 'Unknown' } }, asked = 0;
+  const fetchFn = async () => { asked++; const b = Buffer.from(JSON.stringify(list)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+  const t = Date.now();
+  const m = await freshList(dir, { env, fetchFn, now: t });
+  assert.equal(m.Map.version, '1.3.0'); assert.equal(m.Map.sha256, sha(z2)); assert.deepEqual(Object.keys(m), ['Map'], 'only addons this Legwork knows');
+  await freshList(dir, { env, fetchFn, now: t + 60e3 }); assert.equal(asked, 1, 'asked every few hours, not every time');
+  await freshList(dir, { env, fetchFn, now: t + 4 * 3600e3 }); assert.equal(asked, 2);
+  assert.equal(currentList(dir, env).Map.version, '1.3.0');
+  const say = async l => { list = l; return (await freshList(dir, { env, fetchFn, force: true })).Map.version; };
+  assert.equal(await say({ Map: { ...list.Map, version: '1.1.0' } }), '1.2.0', 'never older than this build\'s');
+  assert.equal(await say({ Map: { ...list.Map, version: '1.4.0', needs: '99.0.0' } }), '1.2.0', 'one that needs a newer Legwork waits for it');
+  assert.equal(await say({ Map: { ...list.Map, version: '1.4.0', folder: 'Other' } }), '1.2.0');
+  assert.equal(await say({ Map: { ...list.Map, version: '1.4.0', file: '../../x.zip' } }), '1.2.0');
+  assert.equal((await freshList(dir, { env: { LEGWORK_HOME: tmp('lw-home-') }, fetchFn: async () => { throw new Error('offline'); } })).Map.version, '1.2.0');
+  let hit = 0; await freshList(dir, { env: { LEGWORK_HOME: tmp('lw-home-'), LEGWORK_NO_UPDATE_CHECK: '1' }, fetchFn: async () => { hit++; } }); assert.equal(hit, 0);
+});
+
+test('0.36.0: a new release is taken into the list only when it is that addon, whole and for WoW Forever', async () => {
+  const { take, look, SOURCES } = await import('../../scripts/refresh-companions.mjs');
+  const real = loadManifest(path.join(here, '..'));
+  assert.deepEqual(Object.keys(SOURCES).sort(), Object.keys(real).sort(), 'every addon Legwork comes with has a place to look for new releases');
+  const zip = (v, more = {}, face = '16001') => makeZip({ 'MapAddon/MapAddon.toc': `## Interface: ${face}\n## Version: ${v}\nCore.lua\n`, 'MapAddon/Core.lua': '--', ...more });
+  const dist = tmp('lw-dist-'); fs.mkdirSync(path.join(dist, 'companions'));
+  const list = entry(zip('1.2.0'), '1.2.0'); fs.writeFileSync(path.join(dist, list.Map.file), 'old');
+  const third = path.join(dist, 'T.md'); fs.writeFileSync(third, 'Map Addon 1.2.0, `companions/MapAddon-1.2.0.zip`');
+  assert.throws(() => look(zip('1.3.0', { 'Evil/Evil.toc': 'x' }), list.Map), /not just MapAddon/);
+  assert.throws(() => look(zip('1.3.0', {}, '11509'), list.Map), /WoW Forever/);
+  assert.throws(() => look(makeZip({ 'MapAddon/MapAddon.toc': '## Interface: 16001\n## Version: 1.3.0\nGone.lua\n' }), list.Map), /lacks files/);
+  assert.equal(take(list, 'Map', zip('1.1.0'), { dist }), null);
+  const z = zip('1.3.0', { 'MapAddon_Data/MapAddon_Data.toc': '## Title: x\n' });
+  assert.deepEqual(take(list, 'Map', z, { dist, thirdParty: third }), { from: '1.2.0', version: '1.3.0' });
+  assert.equal(list.Map.sha256, sha(z)); assert.deepEqual(list.Map.folders, ['MapAddon_Data']);
+  assert.deepEqual(fs.readdirSync(path.join(dist, 'companions')), ['MapAddon-1.3.0.zip']);
+  assert.equal(fs.readFileSync(third, 'utf8'), 'Map Addon 1.3.0, `companions/MapAddon-1.3.0.zip`');
+  assert.equal(loadManifestFrom(list).Map.version, '1.3.0');
 });

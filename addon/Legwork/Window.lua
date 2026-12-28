@@ -296,6 +296,8 @@ local function status(kind, rep)
   local new, load
   if ns.NewAddons then new, load = ns.NewAddons() end
   if new then return ("|cffffd14d%s installed: quit and start the game once so %s.|r"):format(new, load) end
+  local upd = ns.UpdatedLine and ns.UpdatedLine()
+  if upd then return "|cffffd14d" .. upd .. "|r" end
   local missing = ns.MissingLine and ns.MissingLine()
   if missing then return "|cffff6060" .. missing .. "|r" end
   if C.AddonState("Legwork_Inbox") == "missing" then
@@ -635,9 +637,11 @@ function DRAW.home()
       b.state:SetText(st == "loaded" and "|cff66dd66Open|r" or st == "missing" and "|cffff6060Get it|r" or "|cffffd14dSwitch on|r")
       local kit = ns.Kit and ns.Kit.Missing(a.folder) and { ns.Kit.Say(a.folder) } or nil
       if kit then b.state:SetText(ns.Kit.State(a.folder) == "ready" and "|cffffd14dRestart|r" or ns.Kit.Fresh(a.folder) and "|cffffd14dLoad my plan|r" or "|cffff6060Get it|r") end
+      local fresh = ns.Stale and ns.Stale(a.folder)
+      if fresh then b.state:SetText("|cffffd14dRestart|r") end
       local old = C.OutOfDate(a.folder)
       if old then b.state:SetText("|cffff6060Out of date|r") end
-      local action = st == "loaded" and "Click to open." or st == "missing" and (kit and ("Comes with Legwork. " .. kit[2]) or "Not installed: click for where to get it.") or old and ("The game sees it as out of date, most likely since a patch. " .. C.LET_OLD) or "Switched off: click to switch it on (one loading screen)."
+      local action = fresh and ("Legwork updated it to %s: quit and start the game once to load that. Click to open."):format(fresh) or st == "loaded" and "Click to open." or st == "missing" and (kit and ("Comes with Legwork. " .. kit[2]) or "Not installed: click for where to get it.") or old and ("The game sees it as out of date, most likely since a patch. " .. C.LET_OLD) or "Switched off: click to switch it on (one loading screen)."
       b.tipLines = { a.name, { (a.need and (a.need .. ". ") or "") .. (a.what ~= "" and (a.what .. ". ") or "") .. action, 1, 1, 1 },
         { "Right-click: don't use it in Legwork (Settings brings it back).", 0.6, 0.6, 0.6, true } }
     end

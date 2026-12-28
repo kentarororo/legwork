@@ -392,9 +392,11 @@ function C.SkillRank(skillName)
   return 0
 end
 
-function C.AddonVersion()
+function C.AddonVersion(folder)
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get("Legwork", "Version") or nil
+  if not get then return nil end
+  local ok, v = pcall(get, folder or "Legwork", "Version")
+  return ok and v or nil
 end
 
 -- Is another addon here? "loaded", "installed" (in the AddOns folder but switched off), "missing" or "unknown".

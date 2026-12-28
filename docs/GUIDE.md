@@ -16,7 +16,7 @@ About 10 minutes, most of it a one-time download. You need **World of Warcraft: 
 > | PathLab (JomDarbert) | Finds the way to your guide's step and to any spot you click. |
 > | TacoTip (AcidBomb, after kebabstorm's) | Gear score, item level and talents when you point at a player. |
 >
-> The first time your AI app starts Legwork, it downloads the ones you don't have (about 250 MB) and puts them in your AddOns folder. An addon you already have is never touched, and one that goes missing is put back. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
+> The first time your AI app starts Legwork, it downloads the ones you don't have (about 285 MB) and puts them in your AddOns folder. An older copy you already have is brought up to date (it is kept for two weeks in `Interface/Legwork-old-addons`), a newer one is left alone, and one that goes missing is put back. Optional and not included: [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for gold plans, [RestedXP Guides](https://www.curseforge.com/wow/addons/restedxp-guide) for real flight times, [BigWigs](https://www.curseforge.com/wow/addons/big-wigs) or [DBM](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights.
 >
 > If one is still missing when you log in, Legwork says so in chat and its window says what to do. Type `/lw check` any time to see what it found and who does each job.
 
@@ -159,7 +159,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons L
 | "Polestar is switched off or too old for Legwork" | Tick Polestar in the AddOns list on the character screen (or update it in CurseForge), then restart the game. |
 | Polestar shows nothing | Type `/polestar` to show it, or press Play in Polestar on Legwork's Home. |
 | No arrow | The arrow is Polestar's: check Polestar's own settings, and note that addons get no position inside dungeons. |
-| The first answer takes minutes | That's the one-time download of the addons (about 250 MB). Later starts are quick. |
+| The first answer takes minutes | That's the one-time download of the addons (about 285 MB). Later starts are quick. |
 | I want something set up differently | Ask your AI: "sell my greys for me", "I don't want Polestar", "what is Legwork doing for me?". The change lands at the next loading screen. Or click the orc icon and tick it yourself. |
 | Guide me says it can't find the goal | Try other words ("ony attune", "scholo key") or ask your AI app, which can search online. |
 | Guide me saved, but no guide in Polestar | Your AI app must be open in the background. Wait a few seconds, then press Load my plan. |
