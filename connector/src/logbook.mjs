@@ -35,6 +35,9 @@ export async function address({ env = process.env, fetchFn = globalThis.fetch, n
   return OK_URL.test(s.url || '') ? s.url : '';
 }
 
+// The last one known, without asking the web: for a first look at the start.
+export const known = (env = process.env) => (env.LEGWORK_NO_UPDATE_CHECK || env.LEGWORK_NO_LOGBOOK ? false : OK_URL.test(readState(env).url || ''));
+
 const list = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
 const HOW = { auto: 'ticked itself', manual: 'ticked by hand', skip: 'skipped', passed: 'passed by' };
 const short = (salt, v) => crypto.createHash('sha256').update(`${salt}:${v}`).digest('hex').slice(0, 8);

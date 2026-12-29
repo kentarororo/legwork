@@ -41,6 +41,14 @@ export function newerHere(running, env = process.env) {
   return installedVersions(home).find(v => newer(v, running) && !bad.includes(v)) || null;
 }
 
+// For doctor: which copies there are and how this one came to run.
+export function copies({ took = false, env = process.env } = {}) {
+  const home = homeDir(env), st = readState(home), bundled = env.LEGWORK_BUNDLED_VERSION;
+  return [bundled ? `came with ${bundled}` : 'started without start.mjs', `downloaded: ${installedVersions(home).join(', ') || 'none'}`,
+    ...(took ? ['this one took over after the start'] : []), ...(st.bad?.length ? [`did not start: ${st.bad.join(', ')}`] : []),
+    ...(st.trying ? [`being tried: ${st.trying.v} (${st.trying.n})`] : [])].join('; ');
+}
+
 // Which copy to run: the newest downloaded one that is newer than the bundled one and hasn't failed,
 // else the bundled one. Counts the start, so a copy that crashes before it says it's fine is dropped.
 export function pickRunnable(bundledDir, bundledVersion, env = process.env, now = Date.now()) {

@@ -88,6 +88,13 @@ export function writeInbox(p, inbox) {
   return { created };
 }
 
+// An older Legwork (the copy in an extension, before it hands over; another AI app) writes the inbox as it knows it
+// and drops what came later. True when what is in there now has to be written again by this one.
+export function outdated(p) {
+  const l = readInboxFile(p)?.legwork;
+  return !!l && (newer(VERSION, l.connector || '0') || (!!meta.logbook && !l.logbook && !newer(l.connector || '0', VERSION)));
+}
+
 // Reads the plans; if the inbox lost them (say, an addon reinstall) but the backup has them, puts them back.
 export function readInbox(p) {
   const inbox = readInboxFile(p);

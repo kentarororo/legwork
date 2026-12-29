@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { olderCopies, canTake } from '../src/handover.mjs';
 import { VERSION } from '../src/version.mjs';
+import { parseAssignments, toLua } from '../src/lua.mjs';
 
 const CONNECTOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEXT = '99.0.0';
@@ -32,7 +33,7 @@ async function run(change, more = {}) {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ['--import', new URL(`file://${pre.replace(/\\/g, '/').replace(/^([A-Z]:)/i, '/$1')}`).href, path.join(CONNECTOR, 'server.mjs')], env, stderr: 'inherit' }));
   const text = async (name, args = {}) => (await client.callTool({ name, arguments: args })).content.map(c => c.text).join('\n');
   const version = async () => (await text('doctor')).match(/Legwork connector ([\d.]+)/)?.[1];
-  return { client, text, version, home, closed: () => closed };
+  return { client, text, version, home, game, closed: () => closed };
 }
 const until = async (fn, ms = 15000) => { const t = Date.now(); for (;;) { const r = await fn(); if (r || Date.now() - t > ms) return r; await new Promise(r => setTimeout(r, 300)); } };
 
@@ -53,6 +54,25 @@ test('update_legwork: the new version answers on the same line, nothing restarte
 test('Another window has updated: this one follows by itself', { timeout: 60000 }, async () => {
   const r = await run(null, { LEGWORK_FOLLOW_MS: '300' });
   try { assert.ok(await until(async () => (await r.version()) === NEXT), 'nobody asked it to'); assert.equal(r.closed(), false); } finally { await r.client.close(); }
+});
+
+test('An older Legwork that starts first, or writes later, does not take away what the newest one told the game', { timeout: 60000 }, async () => {
+  const r = await run(null, { LEGWORK_FOLLOW_MS: '300', LEGWORK_NO_UPDATE_CHECK: '', LEGWORK_NO_COMPANIONS: '1' });
+  const f = path.join(r.game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua');
+  const now = () => { try { return parseAssignments(fs.readFileSync(f, 'utf8')).Legwork_Inbox; } catch { return {}; } };
+  try {
+    fs.writeFileSync(path.join(r.home, 'logbook.json'), JSON.stringify({ url: 'https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec', looked: Date.now() }));
+    const right = () => { const l = now().legwork || {}; return l.connector === NEXT && l.logbook === true && !l.latest; };
+    // What 0.33.1 leaves behind: its own number, an old "newest", no word about the logbook. The plans stay.
+    const old = () => { fs.writeFileSync(f, `Legwork_Inbox = ${toLua({ version: 1, written: 1, plans: { 'Sim-Hunter-Realm': [{ id: 'p1', goal: 'Bow', steps: [] }] }, legwork: { connector: '0.33.1', latest: '0.35.0', app: 'Claude' } })}\n`); };
+    old();
+    assert.ok(await until(async () => (await r.version()) === NEXT), 'the newest one runs');
+    assert.ok(await until(right), 'put right after it took over');
+    old();
+    assert.ok(await until(right), 'and again when an older one writes later');
+    assert.equal(now().plans['Sim-Hunter-Realm'][0].goal, 'Bow'); assert.equal(now().legwork.app, 'Claude');
+    assert.match(await r.text('doctor'), /this one took over after the start/);
+  } finally { await r.client.close(); }
 });
 
 test('A new version that does not start gives the line back and is not tried again', { timeout: 60000 }, async () => {

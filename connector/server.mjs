@@ -17,10 +17,10 @@ import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
 import { findGameDir, findForeverDir, paths, loadCharacter as readCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed, askedBack, findSavedVariables } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
-import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
+import { readInbox, writeInbox, outdated, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
-import { fetchUpdate, homeDir, markBad, markGood, copyDir, newerHere } from './src/selfupdate.mjs';
+import { fetchUpdate, homeDir, markBad, markGood, copyDir, newerHere, copies } from './src/selfupdate.mjs';
 import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
 import { doubled } from './src/setup.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
@@ -57,7 +57,7 @@ let quiet = false, answering = 0, line = null;
 const TIMERS = new Set();
 function every(fn, ms) { const t = setInterval(() => { if (!quiet) fn(); }, ms); t.unref?.(); TIMERS.add(t); return t; }
 const openLine = async () => { line = new StdioServerTransport(); await server.connect(line); process.stdin.resume(); };
-let moving = null;
+let moving = null, took = false;
 function moveTo(version) {
   const dir = copyDir(version);
   if (process.env.LEGWORK_ANSWERING || !canTake(dir)) return null;
@@ -1991,7 +1991,7 @@ server.registerTool('doctor', {
 }, wrap(async ({ test } = {}) => {
   const a = recheck();
   if (test === 'live') return liveTest(ctx());
-  const r = { connector: `Legwork connector ${VERSION}`, wowPathSetting: cfgPath || '(not set: looking in the usual install folders)',
+  const r = { connector: `Legwork connector ${VERSION}`, copies: copies({ took }), wowPathSetting: cfgPath || '(not set: looking in the usual install folders)',
     folderAccess: a.ok ? `ok: can read and save in ${a.game}` : `PROBLEM (${a.why}${a.code ? ` ${a.code}` : ''}${a.where ? ` at ${a.where}` : ''}, running as ${a.program})`,
     toolPermission: allowTools(clientApp), olderCopy: copiesNote() || undefined };
   try {
@@ -2240,6 +2240,7 @@ function bringIn() {
       const p = s ? s.p : paths(game);
       ensureInboxAddon(p);
       try { ensureSlots(p.addons); ensureSignals(p); } catch {}
+      try { inboxMeta.logbook = logbook.known() || undefined; } catch {}
       startTalk(game, p);
       readInbox(p); // restores lost plans from the backup
       const a = installAddon(p, path.join(HERE, 'addon'));
@@ -2249,6 +2250,11 @@ function bringIn() {
         const { inbox } = readInbox(p); writeInbox(p, inbox);
         appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
       }
+      // The newest Legwork that runs has the last word on what the game is told: looked at when the file changes.
+      let seen = null;
+      const settle = () => { try { const now = stampOf(p.inbox); if (now === seen) return; if (outdated(p)) writeInbox(p, readInbox(p).inbox); seen = stampOf(p.inbox); } catch {} };
+      settle();
+      every(settle, Number(process.env.LEGWORK_FOLLOW_MS) || 60000);
       startKit(game, p);
       updateCheck({ game, p });
       // The AI app can stay open for days: look again (the check itself runs once a day).
@@ -2269,7 +2275,7 @@ function bringIn() {
   } catch { broughtIn = false; } // tried again at the next look (recheck)
 }
 await openLine();
-takeOver(server);
+took = takeOver(server);
 if (access.ok) bringIn();
 else {
   // Look again by itself, so nothing has to be restarted once the player has said yes.
