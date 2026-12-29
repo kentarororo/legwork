@@ -1933,7 +1933,7 @@ server.registerTool('settings', {
     screen: calm ? 'calm: few windows and buttons; fullpolestar, travelpanel, addonbuttons, dungeonmap and floating are off unless the player ticked them. Switch calm off for everything, or the player clicks the orc icon in game and ticks what they want.' : 'full: every addon shows all it has, except what the player unticked. Switch calm on for a quieter screen, or the player clicks the orc icon in game.',
     gearRole: want?.role || cur.roles?.[ch?.key] || 'auto',
     switches: list.map(e => ({ key: e.key, label: e.label, on: state(e), default: startsOff(e) ? 'off' : 'on', what: short(e.help, 200) })),
-    rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where: the addon opens from its tile on the Home tab of the Legwork window.',
+    rules: 'Legwork never plays for the player. The helpers that act (selljunk, repair, autoquest) start off: turn one on only when the player asks for it. Other addons\' own options are theirs to change in game; say where: the addon opens from its tile in the Legwork window: Setup, then My addons.',
   };
 }));
 
@@ -1947,7 +1947,7 @@ function liveTest(s) {
   appendLog(s.p, { e: 'live_test', made: made || undefined });
   return {
     sent: true, needsRestart: made || undefined, soFar: liveSays(readLegworkDB(s.game)?.db),
-    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs a few small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the orc icon, My guides, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
+    tellThePlayer: `${made ? 'Quit and start the game once first: the test needs a few small addons the game has not seen yet. Then ask me to test again. ' : ''}Click the orc icon, the Guides tab, then Load my plan. If a chat line says the test worked, plans now arrive without a loading screen. If you get a loading screen instead, it didn't work this time; nothing is lost.`,
   };
 }
 

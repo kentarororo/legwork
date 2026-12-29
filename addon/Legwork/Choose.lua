@@ -1,6 +1,7 @@
--- Legwork: what's on. One small list of plain names with a tick each: what you want on your screen, and
--- which chores Legwork may do for you. It opens by itself once, the first time you play with it, and from
--- then on from the orc icon (by the minimap, on your screen, in the addon menu). Nothing to type.
+-- Legwork: the Setup tab. One list of plain names with a tick each: what you want on your screen, and
+-- which chores Legwork may do for you. It is the setup for every addon Legwork comes with: their own setup
+-- windows are put away (Quiet.lua). It opens by itself once, the first time you play with it, and from then
+-- on it is a tab of the Legwork window. Nothing to type.
 --
 -- Two buttons on top fill in the ticks: Just my guide, and My guide and helpers (how Legwork starts).
 -- They never touch the chores: those act for you, so each one is yours to tick.
@@ -18,8 +19,10 @@ local Ch = {}
 ns.Choose = Ch
 
 local L = "|cffffd14dLegwork:|r "
-local W, PAD, ROW_H = 412, 14, 22
-local frame, rows, heads = nil, {}, {}
+-- As big as the Guides tab, so the tabs swap in place. Two columns.
+local W, H, PAD, ROW_H, GAP = 500, 446, 12, 22, 12
+local COL = (W - 2 * PAD - GAP) / 2
+local frame, tabs, rows, heads = nil, {}, {}, {}
 
 local function busy() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
 local function inside() return IsInInstance ~= nil and IsInInstance() and true or false end
@@ -94,20 +97,23 @@ Ch.LIST = {
   switch("addonbuttons", "all of them", "Other addons' minimap buttons", "The minimap buttons of Polestar, LFG Forever, Dungeon Maps and TacoTip. Off: you open them from Legwork's own window.",
     function() return ns.Screen.HasButtons() end),
   switch("floating", "Legwork", "Orc icon on my screen", "A second orc icon that you can drag anywhere. The one by the minimap stays."),
-  { head = "FIND MY QUEST'S MOBS AND PEOPLE" },
-  switch("marks", "Legwork", "Arrow over the mobs I need, and a ping", "A golden arrow and the count over every mob your quests still need, for every quest in your log, and one sound and chat line when one comes into view. The ping alone is in Legwork's Settings."),
+  { head = "FIND MY QUEST'S MOBS AND PEOPLE", column = 2 },
+  switch("marks", "Legwork", "Arrow over mobs I need, and a ping", "A golden arrow and the count over every mob your quests still need, for every quest in your log, and one sound and chat line when one comes into view. The ping alone is in Legwork's Settings."),
   switch("target", "Legwork", "Target button and key", "One press targets the nearest one and puts a skull or star on it. The button shows its key, and only when there is somebody to target."),
   switch("areas", "Legwork", "Areas on my maps", "Where they are, as soft circles on the world map and minimap."),
   { head = "DO IT FOR ME" },
   switch("selljunk", "Legwork", "Sell my grey items", "At a vendor, Legwork sells the grey items in your bags. Only grey ones. Hold Shift to skip it once."),
   switch("repair", "Legwork", "Repair my gear", "At a vendor who repairs, with your own gold. Hold Shift to skip it once."),
   switch("autoquest", "Legwork", "Take and hand in my guide's quests", "Only the quests of the guide you're playing. You always pick the reward yourself. Hold Shift to skip it once."),
+  { head = "KEEP IT QUIET" },
+  switch("quiet", "Legwork", "Put away other addons' pop-ups", "What's new, welcome and setup windows, and the questions addons ask when you log in. Legwork closes them the way Escape does and answers nothing for you. Anything you open yourself stays."),
 }
 guide.few = true
 for _, r in ipairs(Ch.LIST) do
   if r.key == "ofa" or r.key == "score" or r.key == "lfg" or r.key == "travelpanel" then r.few = true end
   if r.key == "marks" or r.key == "target" or r.key == "areas" then r.few, r.find = true, true end
   if r.key == "selljunk" or r.key == "repair" or r.key == "autoquest" then r.chore = true end
+  if r.key == "quiet" then r.own = true end
 end
 Ch.PRESETS = {
   { id = "guide", label = "Just my guide", want = function(r) return r == guide or r.find == true end },
@@ -191,7 +197,7 @@ function Ch.Done()
   if not Ch.Waiting() then Ch.Hide(); return "closed" end
   if busy() or inside() then
     Ch.Hide()
-    print(L .. "saved. " .. (inside() and "Once you're out of here" or "After the fight") .. ", click the orc icon and press Done again: it takes one loading screen.")
+    print(L .. "saved. " .. (inside() and "Once you're out of here" or "After the fight") .. ", open Legwork's Setup tab and press Done again: it takes one loading screen.")
     return "later"
   end
   Ch.Hide()
@@ -202,14 +208,14 @@ end
 -- ---------- the list itself ----------
 local function tickRow()
   local r = CreateFrame("Button", nil, frame)
-  r:SetSize(W - 2 * PAD, ROW_H)
+  r:SetSize(COL, ROW_H)
   local hl = r:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.06)
   r.box = CreateFrame("Frame", nil, r); r.box:SetSize(14, 14); r.box:SetPoint("LEFT", 4, 0)
   UI.Outline(r.box, { 0.6, 0.53, 0.36, 1 })
   r.tick = r:CreateTexture(nil, "OVERLAY"); r.tick:SetSize(22, 22); r.tick:SetPoint("CENTER", r.box, "CENTER", 1, 0)
   r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-  r.b = UI.Font(r, "GameFontHighlight", UI.COLORS.WHITE); r.b:SetPoint("LEFT", 28, 0); r.b:SetWordWrap(false)
-  r.c = UI.Font(r, "GameFontDisableSmall", UI.COLORS.GREY, "RIGHT"); r.c:SetPoint("RIGHT", -4, 0); r.c:SetWordWrap(false)
+  r.c = UI.Font(r, "GameFontDisableSmall", UI.COLORS.GREY, "RIGHT"); r.c:SetPoint("RIGHT", -2, 0); r.c:SetWordWrap(false)
+  r.b = UI.Font(r, "GameFontHighlightSmall", UI.COLORS.WHITE); r.b:SetPoint("LEFT", 26, 0); r.b:SetPoint("RIGHT", r.c, "LEFT", -4, 0); r.b:SetWordWrap(false)
   r:SetScript("OnClick", function(self) if self.lwKey then Ch.Tick(self.lwKey) end end)
   r:SetScript("OnEnter", function(self) if self.tipLines then UI.Tip(self, self.tipLines) end end)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -220,47 +226,54 @@ function Ch.Build()
   if frame then return frame end
   local K = UI.COLORS
   frame = CreateFrame("Frame", "LegworkChoose", UIParent)
-  frame:SetSize(W, 400)
-  frame:SetPoint("CENTER", 0, 40)
-  frame:SetFrameStrata("DIALOG"); frame:SetClampedToScreen(true)
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  UI.Skin(frame)
+  frame:SetSize(W, H)
+  frame:SetFrameStrata("DIALOG")
+  tabs = ns.Window.Top(frame, function() Ch.Hide() end)
   if UISpecialFrames then table.insert(UISpecialFrames, "LegworkChoose") end -- Escape closes it
-  local icon = frame:CreateTexture(nil, "ARTWORK")
-  icon:SetSize(24, 24); icon:SetPoint("TOPLEFT", PAD, -12)
-  icon:SetTexture(ns.Window.LOGO); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  frame.title = UI.Font(frame, "GameFontNormalLarge", K.GOLD)
-  frame.title:SetPoint("LEFT", icon, "RIGHT", 8, 0); frame.title:SetText("What do you want on?")
+  frame.who:SetText("What you want on your screen, and what Legwork may do for you.")
   frame.sub = UI.Font(frame, "GameFontHighlightSmall", { 0.75, 0.73, 0.68 })
-  frame.sub:SetPoint("TOPLEFT", PAD, -42); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
-  frame.sub:SetText("Pick one, or tick your own. Behind the orc icon: What's on.")
+  frame.sub:SetPoint("TOPLEFT", PAD + 2, -83); frame.sub:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.sub:SetWordWrap(false)
+  frame.sub:SetText("Pick one and you're done: the addons Legwork comes with follow it. Or tick your own.")
   frame.presets = {}
-  local w = (W - 2 * PAD - 6) / 2
   for i, p in ipairs(Ch.PRESETS) do
     local b = UI.Button(frame, p.label, function() Ch.Preset(p.id) end, nil, 26)
-    b:SetWidth(w); b:SetPoint("TOPLEFT", PAD + (i - 1) * (w + 6), -62)
+    b:SetWidth(COL); b:SetPoint("TOPLEFT", PAD + (i - 1) * (COL + GAP), -101)
     b.on = b:CreateTexture(nil, "BORDER"); b.on:SetAllPoints(); b.on:SetColorTexture(1, 0.82, 0.3, 0.22); b.on:Hide()
     frame.presets[p.id] = b
   end
-  frame.more = UI.Button(frame, "My guides", function() Ch.Answered(); Ch.Hide(); ns.Window.Show("home") end, "Your guide, What next?, and every addon as a button.", 24)
-  frame.more:SetPoint("BOTTOMLEFT", PAD, 12)
+  -- What was put away this session, one click each to see it after all.
+  frame.put = UI.Button(frame, "", function() ns.Quiet.Again(); Ch.Refresh() end, "Opens the next window Legwork put away since you logged in, so you can read or answer it.", 20)
+  frame.put:Hide()
+  frame.hint = UI.Font(frame, "GameFontDisableSmall", K.GREY)
+  frame.hint:SetPoint("BOTTOMLEFT", PAD + 2, 40); frame.hint:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0); frame.hint:SetWordWrap(false)
+  -- The pages most players never need.
+  frame.pages = {}
+  local last
+  for _, p in ipairs({ { "addons", "My addons", "Every addon you have as a button: open it, or stop using it." },
+                       { "sets", "Sets", "Name what's on now and switch back to it with one click. Also turns single addons on or off." },
+                       { "settings", "Settings", "Every switch Legwork has. Your AI app can change them for you too." } }) do
+    local b = UI.Button(frame, p[2], function() Ch.Answered(); ns.Window.Show(p[1]) end, p[3], 24)
+    if last then b:SetPoint("LEFT", last, "RIGHT", 6, 0) else b:SetPoint("BOTTOMLEFT", PAD, 10) end
+    last, frame.pages[p[1]] = b, b
+  end
   frame.done = UI.Button(frame, "Done", function() Ch.Done() end, nil, 24)
-  frame.done:SetPoint("BOTTOMRIGHT", -PAD, 12)
+  frame.done:SetPoint("BOTTOMRIGHT", -PAD, 10)
   frame:Hide()
   return frame
 end
 
 function Ch.Refresh()
   if not (frame and frame:IsShown()) then return end
-  local y, n, h = -98, 0, 0
+  ns.Window.Light(frame, tabs, "setup")
+  local TOP = -132
+  local x, y, n, h = PAD, TOP, 0, 0
   for _, l in ipairs(Ch.LIST) do
     if l.head then
+      if l.column == 2 then x, y = PAD + COL + GAP, TOP end
       h = h + 1
       local t = heads[h] or UI.Font(frame, "GameFontNormalSmall", UI.COLORS.GOLD)
       heads[h] = t
-      t:ClearAllPoints(); t:SetPoint("TOPLEFT", PAD, y - 6); t:SetText(l.head)
+      t:ClearAllPoints(); t:SetPoint("TOPLEFT", x + 2, y - 6); t:SetText(l.head)
       y = y - 22
     elseif l.has() or gone(l) or asleep(l) then
       n = n + 1
@@ -270,27 +283,33 @@ function Ch.Refresh()
       local ok = missing ~= nil or off ~= nil or can(l)
       local on = false
       if missing then on = Kit.Fresh(missing) elseif off then on = awake(off) else on = l.get() end
-      r:ClearAllPoints(); r:SetPoint("TOPLEFT", PAD, y); r:Show()
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", x, y); r:Show()
       r.lwKey, r.lwRow = ok and l.key or false, l
       r.tick:SetShown(ok and on and true or false)
       r.b:SetText(l.label); r.b:SetTextColor(unpack(ok and UI.COLORS.WHITE or UI.COLORS.GREY))
       -- Another addon already does this chore: Legwork's own stays out of the way (Overlap.lua).
       local rival = l.chore and on and ns.Overlap and ns.Overlap.Kind(l.key) and not Set.Forced(l.key) and ns.Overlap.Rival(l.key)
-      r.c:SetText(waits(l) and "|cffffd14dafter Done|r" or rival and (rival .. " does it") or l.who)
-      r.tipLines = { l.label, { l.help, 1, 1, 1 } }
+      r.c:SetText(waits(l) and "|cffffd14dafter Done|r" or rival and (rival .. " does it") or "")
+      r.tipLines = { l.label, { l.help, 1, 1, 1 }, { "From: " .. l.who, 0.6, 0.6, 0.6 } }
       if missing then
         local short, long = Kit.Say(missing)
         r.b:SetTextColor(unpack(UI.COLORS.GREY))
-        r.c:SetText(l.who .. ": " .. short)
-        r.tipLines[3] = { long, 1, 0.82, 0.3 }
+        r.c:SetText(short)
+        r.tipLines[4] = { long, 1, 0.82, 0.3 }
       elseif off and not on then
-        r.tipLines[3] = { l.who .. " is switched off. A tick switches it on.", 1, 0.82, 0.3 }
+        r.tipLines[4] = { l.who .. " is switched off. A tick switches it on.", 1, 0.82, 0.3 }
       end
       y = y - ROW_H
     end
   end
   for i = n + 1, #rows do rows[i]:Hide(); rows[i].lwKey, rows[i].lwRow = false, nil end
-  frame:SetHeight(-y + 48)
+  local put = #ns.Quiet.List()
+  frame.put:SetShown(put > 0)
+  if put > 0 then
+    frame.put:SetLabel(put == 1 and "Show the one it put away" or ("Show what it put away (%d)"):format(put))
+    frame.put:ClearAllPoints(); frame.put:SetPoint("TOPLEFT", x + 24, y - 2)
+  end
+  frame.hint:SetText(ns.Window.Status() or "Point at a line to read what it does.")
   local match = Ch.Matches()
   for id, b in pairs(frame.presets) do b.on:SetShown(id == match) end
   frame.done:SetLabel(Ch.Waiting() and "Done (one loading screen)" or "Done")
@@ -298,6 +317,8 @@ end
 
 function Ch.Show()
   Ch.Build()
+  ns.Window.Hide(); ns.Chat.Hide()
+  if not frame:IsShown() then ns.Window.Place(frame) end
   frame:Show()
   Ch.Refresh()
 end
@@ -316,10 +337,10 @@ function Ch.Icon(button)
   if ns.Window.IsShown() then ns.Window.Hide(); return end
   if ns.Chat.IsShown() then ns.Chat.Hide(); return end
   if Ch.IsShown() then Ch.Hide(); return end
-  -- The first time: what do you want on? From then on the chat, which has a button for this list.
+  -- The first time: what do you want on? From then on the chat (Setup is a tab there).
   local new = not memo().shown
   Ch.Answered()
-  if new or not Set.On("talk") then Ch.Show() else ns.Chat.Show(true) end
+  if new then Ch.Show() elseif Set.On("talk") then ns.Chat.Show(true) else ns.Window.Show("plans") end
 end
 
 -- ---------- the first start ----------

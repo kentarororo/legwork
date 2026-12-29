@@ -24,7 +24,7 @@ You ask in your own words. Your AI checks your level, quests, bags and gear, loo
 
 ![In game: you ask whether a dagger is better, the answer comes back in the same window, and a plan starts in your guide](docs/img/chat.jpg)
 
-Click the orc icon and type. **Your own Claude, ChatGPT or Gemini** answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of the plan you have. Ask, Home, Guides and More are tabs of one window.
+Click the orc icon and type. **Your own Claude, ChatGPT or Gemini** answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of the plan you have. It's one window with three tabs: Ask, Guides and Setup.
 
 It takes the AI whose app is open on the same computer; the button at the top of the window picks another. Each has one sign-in the first time, and every question counts toward that plan's limits. **This part is new:** Claude and ChatGPT have answered in the real game on a Mac, in 16 to 20 seconds; Windows and Gemini are tested outside the game so far. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](docs/REFERENCE.md#asking-inside-the-game).
 
@@ -42,7 +42,7 @@ One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and h
 
 Each has its own tick behind the orc icon.
 
-![The Legwork window: your guide, What next, Hand in, Guide me and a button for every addon](docs/img/home.jpg)
+![The Guides tab: your guide, What next, Hand in, Guide me and every guide you have](docs/img/home.jpg)
 
 **What next?**, **Hand in** and **Guide me** need no AI: they build guides from the game's data alone, as long as your AI app is open in the background. Type "Onyxia attunement" or "Scholomance key" and press Enter.
 
@@ -86,9 +86,9 @@ The addons are about 285 MB the first time, a few minutes on a slow line. After 
 
 ### Your first login
 
-![What do you want on? One list, one tick each](docs/img/choose.jpg)
+![The Setup tab: two buttons, or one tick each](docs/img/choose.jpg)
 
-Tick what you like and press **Done**. Then click the orc by your minimap, **My guides** and **Load my plan** once, so Legwork can see your character. There are no commands to learn.
+Tick what you like and press **Done**. Then click the **Guides** tab and **Load my plan** once, so Legwork can see your character. That is the setup for every addon it brings: their own welcome, setup and what's new windows are put away when you log in. There are no commands to learn.
 
 ## The addons it brings
 

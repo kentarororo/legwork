@@ -1,32 +1,40 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><style>
-.frame{height:760px}
-.win.ch{position:absolute;left:52px;top:36px;width:640px;padding:20px 22px}
+.frame{height:660px}
+.win.ch{position:absolute;left:52px;top:36px;width:760px;padding:16px 20px}
+.hd i{font-style:normal;font-weight:400;font-size:17px;color:#a59d8f;margin-top:6px}.who{font-size:17.5px;color:#a59d8f;margin:7px 0 6px}
+.tabs{display:flex;gap:30px;border-bottom:1px solid #8f7533;margin-bottom:10px;font-size:20px;color:#a59d8f}
+.tabs span{padding:3px 3px 8px}.tabs .on{color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .hd{display:flex;align-items:center;gap:12px;font-size:28px;color:var(--gold);font-weight:700}
 .sb{font-size:18px;color:#c9c1b1;margin:7px 0 13px}
 .pre{display:grid;grid-template-columns:1fr 1fr;gap:9px}.pre .btn{font-size:20px;padding:9px}.pre .on{background:#574618}
 .hh{font-size:17px;letter-spacing:.04em;color:var(--gold);margin:15px 0 4px}
-.r{display:grid;grid-template-columns:32px 1fr auto;align-items:center;font-size:20px;padding:4.5px 4px}
+.r{display:grid;grid-template-columns:32px 1fr;align-items:center;font-size:18px;padding:4.5px 4px}
 .r .tick{margin:0}.r span{font-size:17.5px;color:#a59d8f}
 .ft{display:flex;justify-content:space-between;margin-top:14px}
-.say{position:absolute;left:742px;right:44px;top:44px}
+.say{position:absolute;left:856px;right:34px;top:44px}
 .say h2{font-size:40px;line-height:1.12}
 .say p{font-size:22px;line-height:1.32;margin-top:14px;color:#e6dcc8}
 .pt{display:grid;grid-template-columns:30px 1fr;gap:14px;margin-top:24px;font-size:20px;line-height:1.28;color:#e6dcc8}
 .pt b{color:var(--gold)}
 .dotp{position:absolute}
 </style></head><body><div class="frame"><div class="art brush"></div>
-<div class="win ch"><div class="hd"><span id="l"></span>What do you want on?</div><div class="sb">Pick one, or tick your own. The orc icon opens this again.</div>
-<div class="pre"><div class="btn">Just my guide</div><div class="btn on">My guide and helpers</div></div><div id="rows"></div>
-<div class="ft"><div class="btn">My guides</div><div class="btn">Done</div></div></div>
-<span class="dot dotp" style="left:36px;top:128px">1</span><span class="dot dotp" style="left:36px;top:352px">2</span><span class="dot dotp" style="left:36px;top:548px">3</span>
-<div class="say"><h2>The one question it asks</h2><p>It opens once, at your first login.</p>
-<div class="pt"><span class="dot">1</span><span><b>One click is enough.</b> Pick a button and press Done.</span>
-<span class="dot">2</span><span><b>Or tick your own.</b> Every addon Legwork brings has its own line, so nothing hides from you.</span>
-<span class="dot">3</span><span><b>Chores stay yours</b> until you tick them. Legwork only ever sells grey items.</span></div>
-<div class="pt" style="margin-top:34px;align-items:center;grid-template-columns:64px 1fr"><span id="big"></span><span>Changed your mind? Click <b>the orc icon by your minimap</b>.</span></div></div>
+<div class="win ch"><div class="hd"><span id="l"></span>Legwork<i id="v"></i><span style="flex:1"></span><div class="btn" style="font-weight:400;font-size:18px">Close</div></div>
+<div class="who">What you want on your screen, and what Legwork may do for you.</div><div class="tabs"><span>Ask</span><span>Guides</span><span class="on">Setup</span></div>
+<div class="sb" style="margin:0 0 10px">Pick one and you're done: the addons Legwork comes with follow it. Or tick your own.</div>
+<div class="pre"><div class="btn">Just my guide</div><div class="btn on">My guide and helpers</div></div><div class="two"><div id="left"></div><div id="right"></div></div>
+<div class="ft"><div style="display:flex;gap:8px"><div class="btn">My addons</div><div class="btn">Sets</div><div class="btn">Settings</div></div><div class="btn">Done</div></div></div>
+<span class="dot dotp" style="left:36px;top:206px">1</span><span class="dot dotp" style="left:36px;top:330px">2</span><span class="dot dotp" style="left:797px;top:549px">3</span>
+<div class="say"><h2>One setup for all of it</h2>
+<div class="pt"><span class="dot">1</span><span><b>One click is enough.</b> Pick a button, press Done.</span>
+<span class="dot">2</span><span><b>Or tick your own.</b> Every addon Legwork brings has a line.</span>
+<span class="dot">3</span><span><b>No pile of pop-ups.</b> Welcome and what's new windows of other addons are put away when you log in.</span></div>
+<div class="pt" style="margin-top:30px;align-items:center;grid-template-columns:64px 1fr"><span id="big"></span><span>It opens once by itself. Later it's behind <b>the orc icon by your minimap</b>.</span></div></div>
 <div class="note">Illustration</div><div class="rim"></div></div>
 <script src="scene.js"></script><script>
-const R = ['ON MY SCREEN', [1, 'Guide window and arrow', 'Polestar'], [1, 'Dungeon tracker and loot feed', 'OneForAll'], [1, 'Gear score on tooltips', 'TacoTip'], [1, 'Group finder', 'LFG Forever'], [1, 'Routes and travel buttons', 'PathLab'], [0, 'Map on screen inside dungeons', 'Dungeon Maps'], [0, "Polestar's extras", 'Polestar'], [0, "Other addons' minimap buttons", 'all of them'], [0, 'Orc icon on my screen', 'Legwork'], 'DO IT FOR ME', [0, 'Sell my grey items', 'Legwork'], [0, 'Repair my gear', 'Legwork'], [0, "Take and hand in my guide's quests", 'Legwork']];
+const A = ['ON MY SCREEN', [1, 'Guide window and arrow'], [1, 'Dungeon tracker and loot feed'], [1, 'Gear score on tooltips'], [1, 'Group finder'], [1, 'Routes and travel buttons'], [0, 'Map on screen inside dungeons'], [0, "Polestar's extras"], [0, "Other addons' minimap buttons"], [0, 'Orc icon on my screen']];
+const B = ["FIND MY QUEST'S MOBS AND PEOPLE", [1, 'Arrow over mobs I need, and a ping'], [1, 'Target button and key'], [1, 'Areas on my maps'], 'DO IT FOR ME', [0, 'Sell my grey items'], [0, 'Repair my gear'], [0, "Take and hand in my guide's quests"], 'KEEP IT QUIET', [1, "Put away other addons' pop-ups"]];
+const rows = R => R.map(r => typeof r === 'string' ? `<div class="hh">${r}</div>` : `<div class="r"><div class="tick ${r[0] ? 'y' : ''}"></div>${r[1]}</div>`).join('');
 put('#l', logo(34)); put('#big', logo(60));
-put('#rows', R.map(r => typeof r === 'string' ? `<div class="hh">${r}</div>` : `<div class="r"><div class="tick ${r[0] ? 'y' : ''}"></div>${r[1]}<span>${r[2]}</span></div>`).join(''));
+put('#left', rows(A)); put('#right', rows(B)); put('#v', VERSION);
 </script></body></html>

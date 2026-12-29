@@ -22,11 +22,11 @@ function writeState(env, s) {
   fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f);
 }
 
-// Where the logs go, or '' while there is no logbook. Looked up every 6 hours.
+// Where the logs go, or '' while there is no logbook. Looked up every 6 hours; while there is none, every 15 minutes.
 export async function address({ env = process.env, fetchFn = globalThis.fetch, now = Date.now() } = {}) {
   if (env.LEGWORK_NO_UPDATE_CHECK || env.LEGWORK_NO_LOGBOOK) return '';
-  const s = readState(env), age = now - (s.looked || 0);
-  if (!(age >= 0 && age < 6 * HOUR)) {
+  const s = readState(env), age = now - (s.looked || 0), keep = s.url ? 6 * HOUR : HOUR / 4;
+  if (!(age >= 0 && age < keep)) {
     try {
       const r = await fetchFn(ADDRESS_URL, { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'legwork-logbook' } });
       if (r.ok) { const u = String(JSON.parse(await r.text()).url || ''); s.url = OK_URL.test(u) ? u : ''; s.looked = now; writeState(env, s); }

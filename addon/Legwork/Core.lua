@@ -159,7 +159,7 @@ function ns.CheckDeps(always)
     if not fight then out[#out + 1] = "For boss mechanics, use BigWigs or DBM with their Forever packs." end
     -- Jobs done twice, and helpers of yours that stepped aside for another addon.
     if ns.Overlap then
-      for _, e in ipairs(ns.Overlap.List()) do out[#out + 1] = ns.Overlap.Line(e) .. ". Sets (under More) can pause an extra one." end
+      for _, e in ipairs(ns.Overlap.List()) do out[#out + 1] = ns.Overlap.Line(e) .. ". Sets (under Setup) can pause an extra one." end
       for _, k in ipairs(ns.Overlap.KINDS) do
         local rival = k.helper and Set.On(k.helper) and not Set.Forced(k.helper) and ns.Overlap.Rival(k.helper)
         if rival then out[#out + 1] = ("Legwork's switch to %s is paused: %s does it."):format(k.label, rival) end
@@ -172,7 +172,7 @@ function ns.CheckDeps(always)
     -- PathLab: who draws the way to a step.
     local route = ns.Route
     if route and route.Loaded() then
-      if route.Both() then out[#out + 1] = route.BOTH .. ". Sets (under More) can keep it to one."
+      if route.Both() then out[#out + 1] = route.BOTH .. ". Sets (under Setup) can keep it to one."
       elseif ns.OwnGuide() then
         out[#out + 1] = route.API() == nil and "PathLab: its API isn't the one Legwork knows (3 or newer), so Legwork hands it no steps."
           or route.Wanted() and "PathLab draws the way to the step on Legwork's card." or "PathLab: Legwork hands it no steps (Settings)."
@@ -434,6 +434,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     local reopen = ui.reopen
     ui.reopen = nil -- cleared first, so a bad value can never fail every login
     if reopen and ns.Window then pcall(ns.Window.Show, reopen) end
+    if ns.Quiet then pcall(ns.Quiet.Login) end -- before the other addons open their windows
     if ui.notice then
       local msg = ui.notice
       ui.notice = nil

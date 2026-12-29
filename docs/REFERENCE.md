@@ -37,8 +37,8 @@ That's the whole install. Legwork puts its own addon into your AddOns folder, th
 ### 2. Start WoW and press Load my plan
 
 1. Start the game with Claude open (if WoW was already running, quit and start it again: it only finds new addons at startup).
-2. Log in. Tick what you want on in the list that opens, then press **Home** and **Load my plan** once so Legwork can see your character.
-3. Ask Claude *"Use Legwork: what should I do next?"*, then press **Load my plan** and the guide opens in Polestar. Or type a goal ("Onyxia attunement") into **Guide me** on Legwork's Home and press Enter; a few seconds later, press **Load my plan**.
+2. Log in. Tick what you want on in the list that opens, then press **Guides** and **Load my plan** once so Legwork can see your character.
+3. Ask Claude *"Use Legwork: what should I do next?"*, then press **Load my plan** and the guide opens in Polestar. Or type a goal ("Onyxia attunement") into **Guide me** on Legwork's Guides tab and press Enter; a few seconds later, press **Load my plan**.
 
 Something missing? Legwork says so in chat at login, and `/lw check` lists what it found and who does each job. Stuck? Ask Claude to *"run the Legwork doctor"*: it checks the whole setup and fixes what it safely can. More help: the [full guide with troubleshooting](GUIDE.md).
 
@@ -46,9 +46,9 @@ Something missing? Legwork says so in chat at login, and `/lw check` lists what 
 
 ### What is on out of the box
 
-The first time you log in, Legwork asks one thing: **what do you want on?**
+The first time you log in, Legwork opens its **Setup** tab, once. It is the setup for every addon Legwork comes with.
 
-Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLab is on either way until you untick it. Close it and nothing changes. **The same list is behind the orc icon by the minimap, under What's on**; there is nothing to type.
+Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLab is on either way until you untick it. Close it and nothing changes. **Later it's a tab of the Legwork window**, which the orc icon by the minimap opens; there is nothing to type.
 
 | Line | Off means |
 | --- | --- |
@@ -59,15 +59,26 @@ Pick **Just my guide** or **My guide and helpers**, or tick single lines. PathLa
 | Map on screen inside dungeons (Dungeon Maps) | Your map key (M) still opens the full map; Shift+M shows the overlay when you want it. |
 | Polestar's extras | Polestar runs in its own Lite Mode: guide, arrow, routes, dungeons and attunements. |
 | Routes and travel buttons (PathLab) | The whole addon rests. Polestar still draws its own route. |
-| Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles on Legwork's Home open them. No such line when OneForAll gathers minimap buttons into its own bar. |
-| Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The three buttons on top never touch it. |
+| Other addons' minimap buttons | Polestar's, LFG Forever's, Dungeon Maps' and TacoTip's hide; their tiles in My addons (under Setup) open them. No such line when OneForAll gathers minimap buttons into its own bar. |
+| Quest list (Questie) | Questie's own list of quests is closed; your guide's window still shows the counts of the ones you're on. Legwork closes it once by itself, and says so, when Polestar's guide window lies on top of it. The two buttons on top never touch it. |
 | Orc icon on my screen | Only the one by the minimap. |
 | Arrow over the mobs I need, and a ping | No markers over your quests' mobs, and no ping. |
 | Target button and key | No button, and its key is free again. |
 | Areas on my maps | No circles on the world map and minimap. |
-| Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The three buttons on top never touch these. |
+| Sell my grey items, Repair my gear, Take and hand in my guide's quests | You do it yourself. The two buttons on top never touch these. |
+| Put away other addons' pop-ups | Every what's new, welcome and setup window opens as its author made it. The two buttons on top never touch this. |
 
 Every addon Legwork comes with keeps its line. If one isn't in the game yet, the line says why: on its way, restart the game, or download failed.
+
+### Other addons' pop-ups
+
+Most addons open a what's new window after every update, a welcome or setup window at their first start, or ask something when you log in. Legwork keeps its addons up to date by itself, so that would be a pile of windows. With **Put away other addons' pop-ups** ticked (it starts ticked):
+
+- **Windows** that Escape closes, that another addon made, and whose name says what they are (what's new, welcome, install, tour, notice) are closed the way Escape closes them.
+- **Questions** that other addons ask in the first two minutes after you log in are closed without an answer. Legwork never presses a button in them, so nothing is agreed to or changed; the addon may ask again next time.
+- **PathLab's** setup window can't be seen from outside. Legwork marks it as done in PathLab's options, and undoes that when you untick the line. PathLab's settings themselves stay as they are.
+- **Never touched:** the game's own windows and questions, a window you opened yourself, and one that opens a second time. A window an addon made without a name, or one Escape doesn't close, can't be recognised and still shows.
+- **Want to see one after all?** The Setup tab has a button that opens what was put away since you logged in. OneForAll's windows aren't in it: open them from OneForAll itself.
 
 Most ticks work at once. Switching a whole addon on or off needs one loading screen, which **Done** makes. Nothing changes in a fight. TacoTip starts without its portrait, bars, pop-ups and sounds for a player who never had it.
 
@@ -76,7 +87,7 @@ And every job in game has one owner, so nothing is done twice:
 | Job | Who does it | Change it |
 | --- | --- | --- |
 | Guide steps, the arrow, map pins, ticking | **Polestar** | Set Polestar to Not used and Legwork's own step card and arrow take over. |
-| The route lines on your map | **Polestar** and **PathLab**: each draws the way it finds to your step. | **More > Sets > Show one**, or ask your AI. |
+| The route lines on your map | **Polestar** and **PathLab**: each draws the way it finds to your step. | **Setup > Sets > Show one**, or ask your AI. |
 | The way to any other spot you click | **PathLab** | |
 | Maps inside dungeons | **Dungeon Maps Navigation**: your map key (M) opens the full map with bosses and loot; Shift+M shows and hides its see-through overlay map. One chat line at your first dungeon names both. | The orc icon's list, or ask your AI. |
 | The run inside a dungeon: time, bosses, the dungeon's quests | **OneForAll**'s Dungeon tracker (a small window that opens when you walk in) | OneForAll's own settings. |
@@ -102,7 +113,7 @@ Your AI app can read and change Legwork's setup (its `settings` tool). Say what 
 - *"Rate gear for me as a tank."*
 - *"What is Legwork doing for me right now?"*
 
-The change takes effect the next time you press Load my plan, and the game says in chat what changed. Everything can be changed back on the **Settings** page (under More) in game. The AI changes Legwork's own switches and which addons Legwork uses; other addons' own options stay theirs (`/polestar`, `/pathlab`, `/lfg`, `/ofa`, `/tacotip`).
+The change takes effect the next time you press Load my plan, and the game says in chat what changed. Everything can be changed back on the **Settings** page (under Setup) in game. The AI changes Legwork's own switches and which addons Legwork uses; other addons' own options stay theirs (`/polestar`, `/pathlab`, `/lfg`, `/ofa`, `/tacotip`).
 
 ### The addons Legwork comes with
 
@@ -128,7 +139,7 @@ Legwork's copies are the versions it was tested with, and they update when a new
 
 Polestar draws route lines to your guide's step, and PathLab follows the same guide and draws the way it finds. The two can differ, and seeing both is useful, so both are on.
 
-- **Rather have one line?** Open **More > Sets** and click **Show one**. Polestar draws the way, and Legwork switches PathLab's own option **Follow guides** off. PathLab still goes where you click on the map. **Show both** puts it back.
+- **Rather have one line?** Open **Setup > Sets** and click **Show one**. Polestar draws the way, and Legwork switches PathLab's own option **Follow guides** off. PathLab still goes where you click on the map. **Show both** puts it back.
 - **Your own choice in PathLab stays.** If you tick or untick **Follow guides** in PathLab yourself, Legwork leaves it.
 - **Polestar set to Not used.** Legwork's own step card and arrow show your guide, and Legwork hands the place of the step you're on to PathLab through its public API, which draws the way there. It takes the place back when the step changes. If you use PathLab's own on-screen arrow (its **Direction arrow** set to the one you can drag), Legwork's arrow hides, so there is one arrow. **Settings > PathLab draws the way to my step** switches the hand-off off. PathLab's **Follow guides** goes back to how it was.
 - **Another pathfinding addon next to PathLab** is listed on Sets like any other job done twice, and PathLab is never the one Legwork offers to pause.
@@ -159,7 +170,7 @@ Download [**Legwork-addon.zip**](https://github.com/kentarororo/legwork/raw/main
 
 ### Don't want one of them? Set it to Not used
 
-Every addon on Legwork's Home is your choice. **Right-click its tile** (or click its line under **Settings > Addons Legwork uses**) and Legwork stops using it: the tile leaves Home, Legwork stops reminding you about it, and the connector neither installs it nor builds from it. Nothing is deleted, and the addon itself isn't switched off (**Sets** (under More) does that). A click on the same Settings line brings it back.
+Every addon in **My addons** (under Setup) is your choice. **Right-click its tile** (or click its line under **Settings > Addons Legwork uses**) and Legwork stops using it: the tile goes, Legwork stops reminding you about it, and the connector neither installs it nor builds from it. Nothing is deleted, and the addon itself isn't switched off (**Sets** (under Setup) does that). A click on the same Settings line brings it back.
 
 | Set to Not used | What Legwork does instead |
 | --- | --- |
@@ -167,11 +178,11 @@ Every addon on Legwork's Home is your choice. **Right-click its tile** (or click
 | **OneForAll - Forever** | Guide me builds from QuestieDB's quest chains alone. OneForAll is no longer asked for or installed. |
 | **Dungeon Maps**, **LFG Forever**, **PathLab**, **TacoTip** | Legwork doesn't install or update it. Find a group puts a looking-for-group line in your chat box instead of opening LFG Forever, and no steps are handed to PathLab. |
 | **QuestieDB** | Can't be set to Not used: every plan is built from its data. It shows nothing in game. |
-| Any other addon | Its tile is hidden from Home. |
+| Any other addon | Its tile is hidden from My addons. |
 
 ### Find a group
 
-When the next steps of your guide need other players (a dungeon, a boss, a group quest), a **Find a group** button appears on Home's guide card, and on Legwork's step card if you use it. It opens **LFG Forever** and tells you which dungeon to look for there. `/lw group` does the same.
+When the next steps of your guide need other players (a dungeon, a boss, a group quest), a **Find a group** button appears next to your guide on the Guides tab, and on Legwork's step card if you use it. It opens **LFG Forever** and tells you which dungeon to look for there. `/lw group` does the same.
 
 ## Use it with ChatGPT, Codex, Gemini or any MCP app
 
@@ -248,9 +259,11 @@ Full walkthrough with troubleshooting: [docs/GUIDE.md](GUIDE.md).
 
 There are two ways, and both end in Polestar.
 
-**Home** is the first thing the Legwork window shows: where you are, the guide you're on with a **Play in Polestar** button, **What next?** and **Hand in** buttons, a Guide me box, and a button for every addon you use. Click an addon's button to open it; if it's switched off, one click switches it on (one loading screen); the ones Legwork comes with but can't find say how they come back. Those come first, then any other addon that sits in the game's addon menu under the minimap.
+The **Guides** tab shows where you are, the guide you're on with a **Play in Polestar** button, **What next?** and **Hand in** buttons, a Guide me box, and every guide you have.
 
-**Guide me, in game, no AI.** Click the orc icon, then the **Home** tab. Type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
+**My addons** (under Setup) has a button for every addon you use. Click an addon's button to open it; if it's switched off, one click switches it on (one loading screen); the ones Legwork comes with but can't find say how they come back. Those come first, then any other addon that sits in the game's addon menu under the minimap.
+
+**Guide me, in game, no AI.** Click the orc icon, then the **Guides** tab. Type what you want, such as "Onyxia attunement", "scholo key" or "Rhok'delar", and press Enter. You can also type `/lw guide Onyxia attunement` in chat.
 
 1. The game saves your goal with one loading screen.
 2. The connector builds the guide from **OneForAll** first, then **Questie**: the chain in order, for your faction, class and race. Your AI app only has to be open in the background; no AI is used.
@@ -308,7 +321,7 @@ Your plans are listed on the **Guides** tab. Click one to play it in Polestar. A
 
 Out of the box every guide plays in Polestar, the same way Polestar's own guides do, and Legwork shows no tracker or arrow of its own next to it (its own step card and arrow only appear when you set Polestar to Not used). Type `/polestar` to show or hide it.
 
-- **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guides tab (or Play in Polestar on Home) plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
+- **Where it is:** Legwork guides sit in Polestar's guide list under **Legwork**, named after your goal. Your 16 newest plans are there each time you log in; clicking a plan on Legwork's Guides tab (or Play in Polestar above it) plays it, and picking a Legwork guide in Polestar makes it Legwork's current plan too.
 - **Ticking:** Polestar ticks each step as you pick up, complete and hand in quests, loot, kill, reach a level, skill or reputation, set your Hearthstone, open a vendor or trainer, and fly. A step Polestar can't check by itself (a plain instruction like "Talk to the guard") shows as a task you tick in Polestar.
 - **Arrow and map pins:** Polestar's arrow points at each stop and its pins mark them on the map. The points come from Questie's Forever data, so they are also right on the four maps Forever redrew.
 - **Reputation and order:** plans put a "Get to Neutral" step first when a faction's NPCs won't talk to you yet, with the quickest quests for it, and follow your RestedXP guide or any list of quests in the order you gave (`plan_from_quests`).
@@ -324,7 +337,7 @@ Type them on the **Ask** tab ([how](#asking-inside-the-game)), or ask in your AI
 
 ### The window
 
-The Legwork window has four tabs: **Ask** (type a question, read the answer), **Home** (your guide, What next?, Hand in, Guide me and a button for every addon), **Guides** (all your plans) and **More** (What's on, **Sets**: which addons are on and your saved combinations, and **Settings**). Two ways in: the **orc icon by the minimap** opens Ask (the first time, the list of what's on; right-click loads your plan), and the **Legwork button on top of the Escape menu** opens Home. The orc icon is also in the game's addon menu under the minimap, even if another addon hides minimap buttons, and on your screen if you tick it (drag it anywhere; it glows when there's an update). In the window, **What's on** goes back to the list.
+The Legwork window has three tabs: **Ask** (type a question, read the answer), **Guides** (your guide, What next?, Hand in, Guide me and all your plans) and **Setup** (what you want on). Setup has three pages most players never need: **My addons** (each one as a button), **Sets** (which addons are on, and your saved combinations) and **Settings** (every switch). Two ways in: the **orc icon by the minimap** opens Ask (the first time, Setup; right-click loads your plan), and the **Legwork button on top of the Escape menu** opens Guides. The orc icon is also in the game's addon menu under the minimap, even if another addon hides minimap buttons, and on your screen if you tick it (drag it anywhere; it glows when there's an update).
 
 You never need a chat command. If you like them: `/lw` opens the Legwork window, `/lw guide <goal>` runs Guide me, `/lw next` builds a **What next?** guide (your finished hand-ins, the quests in your log and a few you can pick up nearby, with no AI), `/lw play <name>` plays one of your plans, `/lw group` finds a group for the dungeon your guide is heading to, `/lw calm` and `/lw full` set how much is on your screen, `/lw sync` saves and loads, `/lw check` says which addons Legwork found, `/lw note <text>` adds a note to your play log, and `/lw lfg` puts a group line in your chat box (not sent; you pick the channel). Skipping and ticking steps by hand happen in Polestar (or, with Polestar set to Not used, on Legwork's step card and with `/lw skip`).
 
@@ -396,7 +409,7 @@ Legwork turns combat logging on by itself inside dungeons and raids (and off whe
 
 ### Quiet helpers
 
-Small chores that the big quality-of-life addons made popular, written from scratch for Legwork. Each is one switch at the top of **Settings** (under More), says what it did in one chat line at most, and opens no window.
+Small chores that the big quality-of-life addons made popular, written from scratch for Legwork. Each is one switch at the top of **Settings** (under Setup), says what it did in one chat line at most, and opens no window.
 
 | Helper | What it does | Starts |
 | --- | --- | --- |
@@ -425,7 +438,7 @@ Polestar's Full Mode has its own target button and spawn markers, and Questie it
 
 ### Settings
 
-Every feature can be switched off on **Settings** (under More): the quiet helpers above, stepping aside for other addons, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, the calm screen and what follows it, installing the addons Legwork comes with, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
+Every feature can be switched off on **Settings** (under Setup): the quiet helpers above, stepping aside for other addons, flight and Hearthstone steps, flight recording, item stat lookups, loot and recipe recording, the play log, combat logging in instances, the update check, downloading updates by itself, the calm screen and what follows it, installing the addons Legwork comes with, and the Legwork buttons (screen, Escape menu, minimap). The warning about a missing required addon can't be switched off. Settings are shared by all your characters; the gear role is per character.
 
 ### Getting around: flights, Hearthstone, boats
 
@@ -517,5 +530,6 @@ As little as it can, and this is all of it. It never writes Polestar's, OneForAl
 - **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons). Also `/polestar show`, when you walk into a dungeon or raid with a guide playing (Settings: **Keep my guide on screen in dungeons**).
 - **PathLab's Follow guides**, only when you ask for one route line ([how](#pathlab-and-polestar-two-routes-to-compare)).
 - **Whole addons on or off** for this character, only from your click: the same tick as the game's own AddOns list.
+- **PathLab's note that its setup was done**, while Legwork puts other addons' pop-ups away ([how](#other-addons-pop-ups)).
 - **TacoTip's starting settings**, only for a player who has never run TacoTip: gear score, item level and talents on, the rest of its extras off. A player who has used TacoTip keeps every setting.
 - **Minimap buttons** of four addons are hidden until you tick them. Nothing is saved for it.

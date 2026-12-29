@@ -267,7 +267,7 @@ async function installAll(addonsDir, { manifest = {}, enabled = true, env = proc
         const tops = fs.readdirSync(tmp).sort();
         const want = [...all].sort();
         if (tops.length !== want.length || tops.some((t, i) => t !== want[i]) || tocVersion(path.join(tmp, c.folder), c.folder, c.toc) == null) throw new Error(`${c.file} isn't a ${c.folder} addon`);
-        const note = JSON.stringify({ by: 'Legwork', version: tocVersion(path.join(tmp, c.folder), c.folder, c.toc), note: `Installed by Legwork: the author's own release, unchanged. To do without it, untick it in Legwork's list or set it to Not used on Legwork's Settings tab; if you only delete this folder, Legwork installs it again.` });
+        const note = JSON.stringify({ by: 'Legwork', version: tocVersion(path.join(tmp, c.folder), c.folder, c.toc), note: `Installed by Legwork: the author's own release, unchanged. To do without it, untick it on Legwork's Setup tab or set it to Not used in Legwork's Settings; if you only delete this folder, Legwork installs it again.` });
         // Not Legwork's, and not whole: kept next to it under a name the game ignores.
         if (there && !ours && !older) {
           let to = path.join(addonsDir, `${c.folder}.old`);

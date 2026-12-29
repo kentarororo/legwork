@@ -1,8 +1,8 @@
 -- Legwork: the calm screen. One install brings a whole kit, and every addon in it puts its own things on
 -- your screen: a button on the minimap, a panel, pop-ups, a map over the dungeon. Each is fine alone;
 -- together they are too much. With the switch "calm" on (the default) the kit starts small: your guide and
--- its arrow, your dungeon tracker, one Legwork button. Everything else is one tick away in the What's on
--- list behind the orc icon (Choose.lua). calm is the starting point; the switches fullpolestar,
+-- its arrow, your dungeon tracker, one Legwork button. Everything else is one tick away on the
+-- Setup tab (Choose.lua). calm is the starting point; the switches fullpolestar,
 -- addonbuttons, dungeonmap and floating follow it until the player ticks one of them.
 --
 -- What it does, each thing once, so a choice you make afterwards stays:
@@ -19,7 +19,7 @@
 --                a player who has used it before keeps every setting (see X.TacoTip).
 --   Questie      its quest list and Polestar's guide window both start under the minimap, one on top of the other,
 --                and the guide shows the same counts. When they really overlap, the list is closed once, with
---                Questie's own command (/questie tracker), and Legwork says so. A tick in What's on brings it back.
+--                Questie's own command (/questie tracker), and Legwork says so. A tick on the Setup tab brings it back.
 --   Legwork      the boot button stays off your screen unless you put it there, and the dungeon overlay map
 --                waits for its key (Dungeon.lua).
 -- Switching calm off undoes what Legwork did, and nothing you did yourself. Never in combat.
@@ -187,7 +187,7 @@ function X.QuestList()
   if under(_G.Questie_BaseFrame, _G.PolestarGuideFrame) < 0.25 then return false end
   if not (command("/questie", "tracker") and not X.QuestListOn()) then return false end
   did().questlist = "legwork"
-  print(L .. "Questie's quest list was under your guide, which shows the same counts, so I closed it. Orc icon, What's on, brings it back.")
+  print(L .. "Questie's quest list was under your guide, which shows the same counts, so I closed it. A tick on Legwork's Setup tab brings it back.")
   return true
 end
 
@@ -229,7 +229,7 @@ function X.Sync()
   return out
 end
 
--- At login it is quiet: the What's on list (Choose.lua) says how it works, once.
+-- At login it is quiet: the Setup tab (Choose.lua) says how it works, once.
 function X.Login() return X.Sync() end
 
 -- /lw calm and /lw full.

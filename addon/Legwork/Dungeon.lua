@@ -76,7 +76,7 @@ end
 -- "M opens the map, Shift+M the overlay", for the chat line and /lw check.
 function D.Hint()
   local map, over = D.MapKey(), D.OverlayKey()
-  local a = map and (map .. " opens the map") or "Dungeon Maps' tile on Legwork's Home opens the map"
+  local a = map and (map .. " opens the map") or "Dungeon Maps' tile in My addons opens the map"
   if not D.Position() then return a end
   return a .. ", " .. (over and (over .. " the overlay") or "and the orc icon's list has the overlay")
 end
@@ -87,7 +87,7 @@ local function ask()
   return (pcall(cmd, "overlay"))
 end
 
--- What the player asked for in the What's on list (or Settings, or through their AI app). Dungeon Maps can
+-- What the player asked for on the Setup tab (or Settings, or through their AI app). Dungeon Maps can
 -- only be asked inside a dungeon, so a wish made outside waits for the next one.
 function D.Want(on) ui().dungeonWish = on and true or false end
 function D.Pick(on) D.Want(on); return D.Settle() end
@@ -138,7 +138,7 @@ function D.Enter()
   u.dungeonMap = "overlay"
   local over = D.OverlayKey()
   print(L .. "switched on Dungeon Maps' overlay map for you. " .. (over or "The orc icon's list") .. " hides and shows it, "
-    .. (D.MapKey() or "its tile on Home") .. " opens the full map with bosses and loot. It stays the way you leave it.")
+    .. (D.MapKey() or "its tile in My addons") .. " opens the full map with bosses and loot. It stays the way you leave it.")
   return "overlay"
 end
 

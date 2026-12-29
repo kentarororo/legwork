@@ -76,7 +76,7 @@ export function writeInbox(p, inbox) {
   inbox.legwork = { connector: VERSION, latest: meta.latest || undefined, url: meta.latest ? meta.url : undefined, app: app || undefined,
     addonUpdated: meta.addonUpdated || inbox.legwork?.addonUpdated || undefined,
     ready: meta.ready || undefined, // a newer connector is downloaded and runs next time the app starts
-    kit: meta.kit || inbox.legwork?.kit || undefined, // where each addon Legwork comes with stands (kitState), for the What's on list
+    kit: meta.kit || inbox.legwork?.kit || undefined, // where each addon Legwork comes with stands (kitState), for the Setup tab
     logbook: meta.logbook || undefined, // there is a place for play logs: the game says so, once (Share.lua)
     installed: meta.installed || undefined }; // partner addons the connector put in: the game says to restart until they load
   writeLua(p, inbox);

@@ -4,7 +4,7 @@
 --   - Polestar plays your guide (the default): Polestar draws its route lines, and PathLab follows the
 --     same guide by itself (its option "Follow guides") and draws the way it finds. Players like to see
 --     both, so both stay on and Legwork touches nothing. For one line there is a switch ("oneroute",
---     off until the player wants it; Sets, under More, has it in a click): Legwork then switches
+--     off until the player wants it; Sets, under Setup, has it in a click): Legwork then switches
 --     PathLab's "Follow guides" off, never against a choice the player made in PathLab, and puts it
 --     back when the switch goes off. That is the only option of PathLab's that Legwork sets.
 --   - Polestar set to Not used: Legwork hands the place its own arrow points at to PathLab (R.Hand),
@@ -102,7 +102,7 @@ function R.Sync()
   end
   return nil
 end
--- From a click in Sets (under More): PathLab stops following guides, whatever it was set to.
+-- From a click in Sets (under Setup): PathLab stops following guides, whatever it was set to.
 function R.Unfollow()
   local d = saved()
   if not d then return false end
@@ -116,8 +116,8 @@ R.BOTH = "Two routes to your guide's step: Polestar's and PathLab's"
 function R.Login()
   local did = R.Sync()
   if did then
-    print("|cffffd14dLegwork:|r " .. (did == "off" and R.ONE .. ". For both, see Sets (under More) in the Legwork window."
-      or "PathLab draws the way to your guide's step again, next to Polestar's line. For one line, see Sets (under More) in the Legwork window."))
+    print("|cffffd14dLegwork:|r " .. (did == "off" and R.ONE .. ". For both, see Sets (under Setup) in the Legwork window."
+      or "PathLab draws the way to your guide's step again, next to Polestar's line. For one line, see Sets (under Setup) in the Legwork window."))
   end
   return did ~= nil
 end

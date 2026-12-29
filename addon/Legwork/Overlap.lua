@@ -2,7 +2,7 @@
 -- two windows for one thing. Legwork looks at what is loaded, by folder name and by what each addon says
 -- about itself (its title and notes), and:
 --   - its own quiet helpers step aside when another addon already does that job;
---   - Sets (under More) lists every job that two or more addons do, with a click to pause an extra one.
+--   - Sets (under Setup) lists every job that two or more addons do, with a click to pause an extra one.
 -- Pausing is the game's own on/off tick for this character (Sets.lua). Nothing is deleted, and Legwork
 -- changes no other addon's settings here (the one it does set is PathLab's "Follow guides", Route.lua).
 -- Off with the Settings switch "yield".
@@ -221,7 +221,7 @@ function O.Announce()
   local listed = {}
   for _, e in ipairs(O.List()) do
     listed[e.kind.key] = true
-    once(e.kind.key, table.concat(O.Names(e), "|"), O.Line(e) .. ". Sets (under More) can pause an extra one.")
+    once(e.kind.key, table.concat(O.Names(e), "|"), O.Line(e) .. ". Sets (under Setup) can pause an extra one.")
   end
   for _, k in ipairs(O.KINDS) do
     if not listed[k.key] then once(k.key, "", nil) end

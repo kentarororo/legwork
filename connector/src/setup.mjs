@@ -263,7 +263,7 @@ export async function addToClaudeCode(entry, { bin = findClaude(), home = os.hom
 }
 const runClaude = async (bin, args) => (await runAI(bin, args, { timeout: 60000 })).code === 0;
 
-const NEXT = 'Done. Now quit WoW if it is running and start it. Tick what you want in the list that opens (later: the orc icon by the minimap), then click My guides and Load my plan.';
+const NEXT = 'Done. Now quit WoW if it is running and start it. Pick what you want on Legwork\'s Setup tab, which opens by itself (later: the orc icon by the minimap), then click Guides and Load my plan.';
 
 // `node start.mjs setup [--wow <folder>] [--node <path>] [--apps claude,chatgpt,gemini,cursor,vscode,devin,lmstudio] [--allow-tools] [--claude-closed]`
 // `node start.mjs setup --remove` takes Legwork's entry out of every AI app.

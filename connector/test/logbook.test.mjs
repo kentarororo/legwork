@@ -65,6 +65,18 @@ test('No address, or one that is not a Google sheet script: nothing goes', async
   }
   assert.equal(await address({ env: { LEGWORK_NO_UPDATE_CHECK: '1' }, fetchFn: async () => assert.fail('no look') }), '');
 });
+test('A new address is seen within 15 minutes, a known one is asked again after 6 hours', async () => {
+  const env = { LEGWORK_HOME: tmp('lw-log-look-') }, url = 'https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec', MIN = 60_000;
+  let looks = 0, there = '';
+  const fetchFn = async () => { looks++; return { ok: true, text: async () => JSON.stringify({ url: there }) }; };
+  const at = m => address({ env, fetchFn, now: 1e12 + m * MIN });
+  assert.equal(await at(0), ''); there = url;
+  assert.equal(await at(10), ''); assert.equal(looks, 1);
+  assert.equal(await at(16), url); assert.equal(looks, 2);
+  assert.equal(await at(300), url); assert.equal(looks, 2);
+  await at(16 + 361); assert.equal(looks, 3);
+});
+
 test('When a parcel fails, the ones that arrived are not sent twice', async () => {
   const env = { LEGWORK_HOME: tmp('lw-log-home-') }, d = { ...db(), share: { seen: 1 } };
   d.journal[KEY] = Array.from({ length: 1200 }, (_, i) => ({ t: 1000 + i, e: 'boss', name: `b${i}` }));

@@ -80,16 +80,16 @@ If the app answers without calling the Legwork tools, paste [AGENT-INSTRUCTIONS.
 ## 4. First start
 
 1. **Start the game with your AI app open** (if WoW was running, quit and start it again: it only notices new addon folders at startup). Check Legwork and Polestar are ticked in the AddOns list on the character screen.
-2. Log in. A list asks **What do you want on?** Tick what you like (or pick one of the two buttons), then press **My guides** to open the Legwork window. Later, the **orc icon by the minimap** opens it on the **Ask** tab; **What's on** at the top brings the list back.
+2. Log in. Legwork opens on its **Setup** tab. Pick one of the two buttons (or tick what you like), press **Done**, and that's the setup for every addon it brings. Later, the **orc icon by the minimap** opens Legwork on the **Ask** tab, with **Guides** and **Setup** next to it.
 3. Press **Load my plan** in the window (or right-click the orc icon). The screen reloads once. Your character is now saved for the connector.
 
 ## 5. Get your first guide
 
-![Home: your guide, What next?, Hand in, Guide me and every addon as a button](img/home.jpg)
+![The Guides tab: your guide, What next?, Hand in, Guide me and every guide you have](img/home.jpg)
 
 **In game (Guide me, no AI).** Keys, attunements, class quests and quest chains:
 
-1. Click the orc icon by the minimap, then the **Home** tab: your guide, **What next?**, **Hand in**, a Guide me box and a button for each of your addons (click to open it, or to switch it on).
+1. Click the orc icon by the minimap, then the **Guides** tab: your guide, **What next?**, **Hand in**, a Guide me box and every guide you have.
 2. Type what you want in the Guide me box, e.g. "Onyxia attunement", "scholo key", "Rhok'delar", and press **Enter**. One loading screen.
 3. Wait a few seconds while the connector builds it from OneForAll, then Questie. Press **Load my plan**. The guide opens in Polestar.
 
@@ -112,7 +112,7 @@ Legwork doesn't answer questions inside the game: questions go to your AI app, t
 
 Every Legwork guide plays in Polestar, like Polestar's own guides. Legwork has no tracker or arrow of its own.
 
-- Legwork guides are in Polestar's guide list under **Legwork**, named after your goal. Press Play in Polestar on Legwork's Home, or click a plan on the Guides tab.
+- Legwork guides are in Polestar's guide list under **Legwork**, named after your goal. Press Play in Polestar on Legwork's Guides tab, or click a plan in the list there.
 - **Steps tick in Polestar** as you pick up, complete and hand in quests, loot, kill, level, open a vendor or trainer, and fly. A step Polestar can't check by itself shows as a task you tick there by hand.
 - **The arrow and map pins** are Polestar's. They work on the four maps Forever redrew too.
 - **Change or redo a plan:** tell your AI app ("redo my plan from where I am"), then press Load my plan. It sees where you are and rebuilds it.
@@ -122,13 +122,13 @@ Every Legwork guide plays in Polestar, like Polestar's own guides. Legwork has n
 More:
 
 - **Flights:** open any flight map once (talk to a flight master), then press Load my plan. After that, plans say when to fly and from where, and when your Hearthstone is quicker. Every flight you take is timed, so estimates turn into real times.
-- **Not used:** right-click any addon's tile on Home (or click its line at the bottom of Settings) and Legwork stops using it: no tile, no reminders, no install. With Polestar not used, your guide shows on Legwork's own step card with Done, Skip and an arrow. The same Settings line brings an addon back.
-- **Too much on screen, or too little?** Click the orc icon by the minimap, then **What's on**. Pick **Just my guide** or **My guide and helpers**, or tick single lines. Switching a whole addon on or off (OneForAll's dungeon tracker and loot feed, for example) takes one loading screen, which **Done** makes; OneForAll's quest chains keep working with it off.
+- **Not used:** right-click any addon's tile in **My addons** (under Setup) (or click its line at the bottom of Settings) and Legwork stops using it: no tile, no reminders, no install. With Polestar not used, your guide shows on Legwork's own step card with Done, Skip and an arrow. The same Settings line brings an addon back.
+- **Too much on screen, or too little?** Click the orc icon by the minimap, then **Setup**. Pick **Just my guide** or **My guide and helpers**, or tick single lines. Switching a whole addon on or off (OneForAll's dungeon tracker and loot feed, for example) takes one loading screen, which **Done** makes; OneForAll's quest chains keep working with it off.
 - **Quiet helpers:** at the bottom of the orc icon's list, under **Do it for me**. Sell grey items at vendors, repair at vendors, and accept and hand in your guide's quests are off until you tick them; hold Shift to skip one once. Two more only say something: how long a flight takes, and when loot is on your Gear upgrades list.
 - **Find a group:** shows on your guide when the next steps need a dungeon or a group. It opens LFG Forever and tells you which dungeon to look for.
-- **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, both draw a way to your step, so you can compare them; for one line, open **More**, then **Sets**, and click **Show one**. Without Polestar, Legwork hands it each step's place.
-- **Sets** (under More): every addon you have, on or off with a click (it changes at the next loading screen). Save what's on as a named set and switch sets with one click. If another dungeon map addon is on, **Let Dungeon Maps take over** pauses it. If two or more addons do the same job (three flight timers, two boss mods), Sets says so and offers to pause one; **Resume** brings it back. Legwork's own helpers pause themselves when another addon already does their job (Settings shows **Paused** and who does it; click to run both).
-- **Settings** (under More): switch any feature off (flight steps, loot and recipe recording, the minimap button and more) and set your role for gear.
+- **PathLab:** comes with Legwork and draws the way to where you're going. With Polestar playing your guide, both draw a way to your step, so you can compare them; for one line, open **Setup**, then **Sets**, and click **Show one**. Without Polestar, Legwork hands it each step's place.
+- **Sets** (under Setup): every addon you have, on or off with a click (it changes at the next loading screen). Save what's on as a named set and switch sets with one click. If another dungeon map addon is on, **Let Dungeon Maps take over** pauses it. If two or more addons do the same job (three flight timers, two boss mods), Sets says so and offers to pause one; **Resume** brings it back. Legwork's own helpers pause themselves when another addon already does their job (Settings shows **Paused** and who does it; click to run both).
+- **Settings** (under Setup): switch any feature off (flight steps, loot and recipe recording, the minimap button and more) and set your role for gear.
 - **Keys and locked doors:** ask for a brief or a guide and your AI says first when a door needs a key you don't have, and how to get it. Legwork learns your keys at the first loading screen after updating to 0.34.
 - **"Can I sell this?"** Legwork follows your quest chains ahead, so your AI knows which items a later quest will take.
 - **Gold plans** need Auctionator prices: do a Full Scan at the auction house, then press Load my plan. Every gold answer says how old the prices are, and farming spots how many kills the number rests on. Open each profession window once so Legwork knows your recipes.
@@ -157,7 +157,7 @@ Ask your AI to **"run Legwork doctor"**. It checks the game folder, the addons L
 | The plan never says to fly | Open any flight map once (talk to a flight master), then press Load my plan. Flights are only suggested when they save at least a minute. |
 | "Legwork needs Polestar to show guides" | Open your AI app once so Legwork can install it, then quit and start the game. Or set Polestar to Not used and Legwork shows guides on its own step card. |
 | "Polestar is switched off or too old for Legwork" | Tick Polestar in the AddOns list on the character screen (or update it in CurseForge), then restart the game. |
-| Polestar shows nothing | Type `/polestar` to show it, or press Play in Polestar on Legwork's Home. |
+| Polestar shows nothing | Type `/polestar` to show it, or press Play in Polestar on Legwork's Guides tab. |
 | No arrow | The arrow is Polestar's: check Polestar's own settings, and note that addons get no position inside dungeons. |
 | The first answer takes minutes | That's the one-time download of the addons (about 285 MB). Later starts are quick. |
 | I want something set up differently | Ask your AI: "sell my greys for me", "I don't want Polestar", "what is Legwork doing for me?". The change lands at the next loading screen. Or click the orc icon and tick it yourself. |

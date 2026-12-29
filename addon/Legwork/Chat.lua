@@ -408,10 +408,8 @@ function A.Build()
   frame:SetFrameStrata("HIGH")
   tabs = ns.Window.Top(frame, function() A.Hide() end)
   if UISpecialFrames then table.insert(UISpecialFrames, "LegworkChat") end -- Escape closes it
-  frame.on = UI.Button(frame, "What's on", function() A.Hide(); ns.Choose.Answered(); ns.Choose.Show() end, "Which windows and helpers you want on your screen.")
-  frame.on:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
   frame.pick = UI.Button(frame, "AI: Auto", A.NextPick, "Who answers here: click for the next one. Auto takes the AI whose app is open. Each one uses your own account or plan, never a paid key.")
-  frame.pick:SetPoint("RIGHT", frame.on, "LEFT", -6, 0)
+  frame.pick:SetPoint("RIGHT", frame.close, "LEFT", -6, 0)
 
   frame.log = CreateFrame("ScrollingMessageFrame", nil, frame)
   frame.log:SetPoint("TOPLEFT", PAD, -84); frame.log:SetPoint("BOTTOMRIGHT", -PAD, 66)
@@ -452,7 +450,7 @@ function A.Build()
 end
 function A.Show(focus)
   A.Build()
-  ns.Window.Hide()
+  ns.Window.Hide(); ns.Choose.Hide()
   if not frame:IsShown() then ns.Window.Place(frame) end
   frame:Show(); frame.drawn = nil
   A.Watch(); A.Refresh()

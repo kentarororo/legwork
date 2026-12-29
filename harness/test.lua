@@ -4,6 +4,8 @@ local here = (arg[0]:match("^(.*)[/\\]") or ".")
 local dir = arg[1] or (here .. "/../addon/Legwork")
 local passed, failed = 0, 0
 local say = print
+-- Clicks a tab of a Legwork window.
+function TAB(f, name) for _, b in ipairs(FRAMES) do if rawget(b, "_parent") == f and b.id == name and b.line then b._scripts.OnClick(b); return true end end error("no tab " .. name) end
 local function check(name, cond, detail)
   if cond then passed = passed + 1 else failed = failed + 1; io.stderr:write("FAIL: " .. name .. (detail and ("  (" .. tostring(detail) .. ")") or "") .. "\n") end
 end
@@ -410,15 +412,15 @@ do
   check("0.26.0: the orc icon by the minimap closes the list the first start opened, and opens it again", not ns.Choose.IsShown())
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
   check("the orc icon opens the list of what's on", ns.Choose.IsShown() and not ns.Window.IsShown())
-  LegworkChoose:Show(); ns.Choose.Frame().more._scripts.OnClick(ns.Choose.Frame().more)
-  check("My guides on that list opens the window", ns.Window.IsShown() and ns.Window.Tab() == "home" and not ns.Choose.IsShown())
+  ns.Choose.Show(); TAB(ns.Choose.Frame(), "plans")
+  check("the Guides tab there opens the guides", ns.Window.IsShown() and ns.Window.Tab() == "plans" and not ns.Choose.IsShown())
   ns.Window.Show("plans")
   local rows = ns.Window.Rows()
   check("plans listed newest first", rows[1].b:GetText() == "two" and rows[2].b:GetText() == "one", rows[1].b:GetText())
   rows[2]._scripts.OnClick(rows[2])
   check("click a plan to play it in Polestar", ns.Plan.Active().id == "one" and Polestar.shown == ns.Polestar.GuideId(ns.Plan.Active()), Polestar.shown)
   check("the window marks it Playing", rows[2].a:GetText() == "Playing", rows[2].a:GetText())
-  check("four tabs: Ask, Home, Guides, More", table.concat(ns.Window.Tabs(), ",") == "ask,home,plans,more")
+  check("three tabs: Ask, Guides, Setup", table.concat(ns.Window.Tabs(), ",") == "ask,plans,setup")
   local before = RELOADS
   MOCK.now = 5000
   ns.Window.Guide("Onyxia attunement")
@@ -433,7 +435,7 @@ do
   local opened
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function() opened = "polestar" end
   ns.Window.Show("addons")
-  check("0.16.0's Addons tab opens Home", ns.Window.Tab() == "home", ns.Window.Tab())
+  check("My addons is a page under Setup", ns.Window.Tab() == "addons", ns.Window.Tab())
   local tiles = ns.Window.Tiles()
   check("Home shows the partner addons first", tiles[1].lwAddon and tiles[1].lwAddon.folder == "Polestar" and tiles[1]:IsShown())
   check("Polestar's tile says it's on", (tiles[1].tipLines[2][1]):find("Click to open", 1, true) ~= nil, tiles[1].tipLines[2][1])
@@ -461,7 +463,7 @@ do
   C_AddOns.GetAddOnMetadata = function(n, f) if n == "AtlasMaps" and f == "AddonCompartmentFunc" then return "Atlas_OnMenu" end if n == "AtlasMaps" and f == "Title" then return "|cff00ff00Atlas|r Maps" end return oldMeta(n, f) end
   local menuList = ns.Window.MenuAddons()
   check("addons with a menu entry are found", #menuList == 1 and menuList[1].name == "Atlas Maps", menuList[1] and menuList[1].name)
-  ns.Window.Show("home")
+  ns.Window.Show("addons")
   local at
   for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "AtlasMaps" then at = t end end
   if at then at._scripts.OnClick(at) end
@@ -512,8 +514,8 @@ do
     local lw = find("Legwork")
     check("Legwork itself can't be switched off", lw.c:GetText():find("Always on", 1, true) ~= nil and rawget(lw, "onClick") == nil and S.Switch("Legwork", false) == false and on.Legwork == true)
     -- Save what's on as a set, from the box at the bottom.
-    LegworkWindowGuide:SetText(" Raid ")
-    ns.Window.AskTab()
+    LegworkWindowSet:SetText(" Raid ")
+    ns.Window.SaveSet()
     check("Save set keeps what's on now under the name", #S.List() == 1 and S.List()[1].name == "Raid" and S.List()[1].on.Bagnon and S.List()[1].off.Atlas and S.List()[1].on.Legwork)
     check("a set with no name is refused", S.Save("  ") == nil and #S.List() == 1)
     local waiting = find("1 change waiting")
@@ -552,7 +554,7 @@ do
   end
   -- Dungeon Maps comes with Legwork: the tile, and the restart line once the connector has put it in.
   do
-    ns.Window.Show("home")
+    ns.Window.Show("addons")
     local dn
     for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "DungeonNav" then dn = t end end
     check("Dungeon Maps has a tile that credits its authors", dn ~= nil and dn.tipLines[2][1]:find("Stiven_RS", 1, true) ~= nil and dn.tipLines[2][1]:find("Santiago Reyes", 1, true) ~= nil)
@@ -578,7 +580,7 @@ do
       end
       Legwork_Inbox.legwork = { installed = { { folder = "DungeonNav", name = "Dungeon Maps", version = "2.9.8" }, { folder = "Polestar", name = "Polestar", version = "2.10" } } }
       check("two are one line", ns.UpdatedLine() == "Legwork updated Dungeon Maps to 2.9.8 and Polestar to 2.10. Quit and start the game once so they load.", tostring(ns.UpdatedLine()))
-      ns.Window.Show("home")
+      ns.Window.Show("addons")
       check("and the tile says Restart", dn.state:GetText():find("Restart", 1, true) ~= nil and dn.tipLines[2][1]:find("updated it to 2.9.8", 1, true) ~= nil, dn.tipLines[2][1])
       runs = "2.10"
       check("once the game runs the newer one there is no line", ns.UpdatedLine() == nil and ns.Stale("Polestar") == nil)
@@ -589,7 +591,7 @@ do
     end
     local opened
     SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = "/dnav", function() opened = true end
-    ns.Window.Show("home")
+    ns.Window.Show("addons")
     dn._scripts.OnClick(dn)
     check("and the tile opens it with /dnav", opened == true)
     SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = nil, nil
@@ -607,7 +609,7 @@ do
     C_AddOns.IsAddOnLoaded = function(n) if n == "LFGForever" then return true end return oldLoaded2(n) end
     C_AddOns.GetAddOnMetadata = function(n, f) if n == "LFGForever" and f == "AddonCompartmentFunc" then return "LFGForever_OnAddonCompartmentClick" end return oldMeta2(n, f) end
     _G.LFGForever_OnAddonCompartmentClick = function(_, button) lfgOpened = button end
-    ns.Window.Show("home")
+    ns.Window.Show("addons")
     for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "LFGForever" then lfg = t end end
     lfg._scripts.OnClick(lfg)
     check("and the tile opens it", lfgOpened == "LeftButton", tostring(lfgOpened))
@@ -617,7 +619,7 @@ do
   ns.Window.Show("settings")
   check("Settings opens on the calm screen, then finding things and the quiet helpers", rows[2].b:GetText():find("YOUR SCREEN", 1, true) ~= nil and rows[3].b:GetText() == "Calm screen" and rows[3].c:GetText():find("On", 1, true) ~= nil
     and rows[4].b:GetText() == "Polestar's extras" and rows[4].c:GetText():find("Off", 1, true) ~= nil
-    and rows[7].b:GetText():find("FINDING THINGS", 1, true) ~= nil and rows[8].b:GetText() == "Mark the mobs my quests need" and rows[8].c:GetText():find("On", 1, true) ~= nil, rows[2].b:GetText())
+    and rows[7].b:GetText() == "Put away other addons' pop-ups" and rows[8].b:GetText():find("FINDING THINGS", 1, true) ~= nil and rows[9].b:GetText() == "Mark the mobs my quests need" and rows[9].c:GetText():find("On", 1, true) ~= nil, rows[2].b:GetText())
   do
     LegworkWindow._scripts.OnMouseWheel(LegworkWindow, -1)
     local head, sell
@@ -661,8 +663,8 @@ do
   ns.Settings.Toggle("floating", true)
   check("on-screen button: switched on, it shows", LegworkFloatButton:IsShown())
   LegworkFloatButton._scripts.OnClick(LegworkFloatButton, "LeftButton")
-  check("on-screen button opens the list of what's on", ns.Choose.IsShown())
-  ns.Choose.Hide()
+  check("on-screen button opens Legwork", ns.Chat.IsShown() or ns.Window.IsShown())
+  ns.Chat.Hide(); ns.Window.Hide()
   check("on-screen button doesn't glow with no update", not LegworkFloatButton.glow:IsShown())
   ns.Settings.Toggle("floating", false)
   check("on-screen button hides with its switch", not LegworkFloatButton:IsShown())
@@ -674,7 +676,7 @@ do
   ns.Window.BuildGameMenu()
   check("Escape menu gets a Legwork button", LegworkGameMenuButton ~= nil and LegworkGameMenuButton:IsShown())
   LegworkGameMenuButton._scripts.OnClick(LegworkGameMenuButton, "LeftButton")
-  check("it opens Home and closes the menu", ns.Window.IsShown() and ns.Window.Tab() == "home" and not GameMenuFrame:IsShown())
+  check("it opens the guides and closes the menu", ns.Window.IsShown() and ns.Window.Tab() == "plans" and not GameMenuFrame:IsShown())
   ns.Settings.Toggle("gamemenu", false)
   check("Escape menu button has its own switch", not LegworkGameMenuButton:IsShown())
   ns.Settings.Toggle("gamemenu", true)
@@ -942,7 +944,7 @@ do
   ns4.Window.Show("plans")
   LegworkWindowGuide:SetText("  Onyxia attunement ")
   local g0 = RELOADS
-  ns4.Window.AskTab()
+  do local e = LegworkWindow.guides.edit.edit; e._scripts.OnEnterPressed(e) end
   check("guide me: asked and sent from the click", LegworkDB.asks[KEY].guide and LegworkDB.asks[KEY].guide.arg == "Onyxia attunement" and RELOADS == g0 + 1 and LegworkDB.ui.autoload == nil)
   check("guide me: box cleared", (rawget(LegworkWindowGuide, "_text") or "") == "")
 end
@@ -1144,7 +1146,7 @@ do
                       "CombatLogGetCurrentEventInfo", "AttackTarget", "AssistUnit" }
   -- Every reload goes through ns.Sync, and ns.Sync is only called from these (all clicks or a typed command).
   local SYNC_CALLERS = { ["Choose.lua"] = { "^  ns%.Sync%(%)$", '^  if button == "RightButton" then ns%.LoadPlan%(%); return end$' }, ["Live.lua"] = { "^  ns%.Sync%(%)$" }, ["Chat.lua"] = { "^  ns%.Sync%(%)$" }, ["Core.lua"] = { 'cmd == "sync"' }, ["UI.lua"] = { "OnClick", "smallButton" },
-                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"", "^    leaveOpen%(\"home\"%); ns%.Sync%(%); return true$" } }
+                         ["Window.lua"] = { "UI.Button", "OnClick", "^  ns.Sync%(%)$", "^function Legwork_OnAddonCompartmentClick", "^  fb:SetScript%(\"OnClick\"", "^    leaveOpen%(\"addons\"%); ns%.Sync%(%); return true$" } }
   local bad = {}
   for _, f in ipairs(files) do
     for _, l in ipairs(code(f)) do
@@ -1469,22 +1471,24 @@ do
   capture()
   ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
   check("with Polestar used, the guide is Polestar's and Legwork's card stays away", next(Polestar.guides) ~= nil and not LegworkCard:IsShown() and ns.Arrow.Count() == 0)
-  ns.Window.Show("home")
+  ns.Window.Show("addons")
   local tile = tileFor(ns, "Polestar")
   check("Polestar has a tile that says how to stop using it", tile ~= nil and tile.tipLines[3][1]:find("Right-click", 1, true) ~= nil)
-  check("Home says Play in Polestar", LegworkWindow.home.now.play.label == "Play in Polestar")
+  ns.Window.Show("plans")
+  check("the Guides tab says Play in Polestar", LegworkWindow.guides.now.play.label == "Play in Polestar")
   -- Right-click: don't use Polestar.
-  capture(); tile._scripts.OnClick(tile, "RightButton")
+  ns.Window.Show("addons"); capture(); tile._scripts.OnClick(tile, "RightButton")
   check("right-click sets Polestar to Not used", ns.Settings.Uses("Polestar") == false and LegworkDB.settings.unlinked.Polestar == true)
-  check("and says what happens now and how to undo it", has("own step card") and has("Settings (under More)") and has("Sets (under More)"), table.concat(lines, " | "))
-  check("its tile leaves Home", tileFor(ns, "Polestar") == nil)
+  check("and says what happens now and how to undo it", has("own step card") and has("Settings (under Setup)") and has("Sets (under Setup)"), table.concat(lines, " | "))
+  check("its tile leaves My addons", tileFor(ns, "Polestar") == nil)
   check("the guide moves to Legwork's own step card", LegworkCard:IsShown() and LegworkCard.step:GetText() == "Talk to Nafien" and LegworkCard.count:GetText() == "0 / 4",
     tostring(LegworkCard.step:GetText()))
   check("the card says where", LegworkCard.where:GetText() == "Nafien, Felwood", LegworkCard.where:GetText())
   check("the arrow has the step's place", ns.Arrow.Count() == 1)
   check("no Find a group on a solo step", not LegworkCard.group:IsShown())
-  check("but Home shows it: the dungeon is two steps away", LegworkWindow.home.now.group:IsShown())
-  check("Home says Play in Legwork", LegworkWindow.home.now.play.label == "Play in Legwork")
+  ns.Window.Show("plans")
+  check("but the Guides tab shows it: the dungeon is two steps away", LegworkWindow.guides.now.group:IsShown())
+  check("the Guides tab says Play in Legwork", LegworkWindow.guides.now.play.label == "Play in Legwork")
   -- Guides tab lists the steps; a click ticks one.
   ns.Window.Show("plans")
   check("Guides tab lists the steps", rowFor(ns, "STEPS: Scholo run") ~= nil and rowFor(ns, "1. Talk to Nafien") ~= nil)
@@ -1533,7 +1537,7 @@ do
   capture(); row._scripts.OnClick(row)
   check("a click uses Polestar again", ns.Settings.Uses("Polestar") and LegworkDB.settings.unlinked.Polestar == nil and has("Polestar is used again"))
   check("and Legwork's card steps aside", not LegworkCard:IsShown() and ns.Arrow.Count() == 0)
-  ns.Window.Show("home")
+  ns.Window.Show("addons")
   check("its tile is back", tileFor(ns, "Polestar") ~= nil)
   -- OneForAll not used: not asked for when missing. Questie's data is always needed.
   st.addons.OneForAll = nil
@@ -1876,7 +1880,7 @@ do
   check("two boss mods are found", byKey.boss ~= nil and O.Line(byKey.boss) == "2 addons give boss warnings: BigWigs, Deadly Boss Mods")
   check("one addon doing a job, and addons that do none, are not listed", byKey.sell == nil and byKey.quests == nil and #list == 2, #list)
   check("an addon is read from what it says about itself", O.Rival("autoquest") == "Auto Forever" and O.Rival("selljunk") == "Auto Forever" and O.Rival("repair") == "Auto Forever")
-  check("login says each overlap once", has("3 addons show flight times: Flight Clock, Forever Flight Times, Leatrix Plus. Sets (under More)") and has("2 addons give boss warnings"), table.concat(lines, " | "))
+  check("login says each overlap once", has("3 addons show flight times: Flight Clock, Forever Flight Times, Leatrix Plus. Sets (under Setup)") and has("2 addons give boss warnings"), table.concat(lines, " | "))
   capture(); check("and not again while nothing changed", O.Announce() == 0 and #lines == 0)
   capture(); ns.CheckDeps(true)
   check("/lw check lists overlaps and paused helpers", has("3 addons show flight times") and has("Legwork's switch to show flight times is paused: Flight Clock does it."), table.concat(lines, " | "))
@@ -1957,10 +1961,10 @@ do
   PathlabOptions = { world = false }
   check("a line on the minimap alone still counts", R.Both())
   PathlabOptions = nil
-  ns.Window.Show("home")
+  ns.Window.Show("addons")
   local tile
   for _, t in ipairs(ns.Window.Tiles()) do if t.lwAddon and t.lwAddon.folder == "Pathlab" and t:IsShown() then tile = t end end
-  check("PathLab has a tile on Home", tile ~= nil and tile.lwAddon.bundled == true)
+  check("PathLab has a tile in My addons", tile ~= nil and tile.lwAddon.bundled == true)
   SLASH_POLESTAR1, SlashCmdList.POLESTAR, SLASH_PATHLABROUTE1, SlashCmdList.PATHLABROUTE = nil, nil, nil, nil
   print = say
 
@@ -1969,7 +1973,7 @@ do
   PathlabOptions = { panel = true }; pathlab()
   ns = game({ PS, PL }, { now = 10200, map = 1447, x = 0.5, y = 0.5 }, inbox())
   R = ns.Route
-  check("by default PathLab follows the guide Polestar plays, and Legwork sets nothing", R.Both() and not R.Ours() and keys(PathlabOptions) == "panel", keys(PathlabOptions))
+  check("by default PathLab follows the guide Polestar plays, and Legwork sets only that its setup window is done", R.Both() and not R.Ours() and keys(PathlabOptions) == "featureForm,panel,setupForm", keys(PathlabOptions))
   check("and hands PathLab nothing", #CALLS == 0)
   asked = {}
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = "polestar:" .. tostring(t) end
@@ -1977,7 +1981,7 @@ do
   capture(); row("route2")._scripts.OnClick(row("route2"))
   check("Show one: PathLab stops following, Polestar isn't touched", PathlabOptions.guides == false and ns.Settings.On("oneroute") and R.Ours() and #asked == 0
     and has("Polestar alone draws the way"), table.concat(lines, " | "))
-  check("that one option is all Legwork set", keys(PathlabOptions) == "guides,panel" and PathlabOptions.panel == true, keys(PathlabOptions))
+  check("that one option is all Legwork adds", keys(PathlabOptions) == "featureForm,guides,panel,setupForm" and PathlabOptions.panel == true, keys(PathlabOptions))
   capture(); SlashCmdList.LEGWORK("check")
   check("/lw check says who draws the way and where the switch is", has("One route: only Polestar draws the way") and has("Settings: Only one route to my step"), table.concat(lines, " | "))
   check("Sets offers both again", row("route1") ~= nil and row("route2") == nil)
@@ -2241,7 +2245,7 @@ do
   ns = play({ instance = "Stratholme", instanceId = 329 })
   arrive(ns)
   check("first dungeon: an overlay the player switched on is left alone", #asked == 0 and DungeonNavDB.overlay.on == true and LegworkDB.ui.dungeonMap == "theirs" and not has("Dungeon Maps"), table.concat(lines, " | "))
-  check("first dungeon: the player's own keys are the ones named", ns.Dungeon.Hint() == "Dungeon Maps' tile on Legwork's Home opens the map, Ctrl+O the overlay", ns.Dungeon.Hint())
+  check("first dungeon: the player's own keys are the ones named", ns.Dungeon.Hint() == "Dungeon Maps' tile in My addons opens the map, Ctrl+O the overlay", ns.Dungeon.Hint())
   -- E: in combat, in a dungeon with no drawn map, with the switch off or with Dungeon Maps not used: not now.
   dnav()
   ns = play({ instance = "Stratholme", instanceId = 329, combat = true })
@@ -2640,9 +2644,9 @@ do
 
   local ns = play()
   check("what's on: opens by itself at the first start", ns.Choose.IsShown() and LegworkDB.choose.shown == nil and LegworkDB.choose.opened == 1)
-  check("what's on: starts as My guide and helpers", ns.Choose.Matches() == "few" and ns.Choose.Frame().presets.few.on:IsShown() and ticks(ns) == "guide ofa score lfg travelpanel marks target areas", ticks(ns))
+  check("what's on: starts as My guide and helpers", ns.Choose.Matches() == "few" and ns.Choose.Frame().presets.few.on:IsShown() and ticks(ns) == "guide ofa score lfg travelpanel marks target areas quiet", ticks(ns))
   local n = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then n = n + 1 end end
-  check("what's on: fifteen lines, no more", n == 15, n)
+  check("what's on: sixteen lines, no more", n == 16, n)
   local slash = {}
   for _, l in ipairs(ns.Choose.LIST) do for _, t in ipairs({ l.head or "", l.label or "", l.help or "" }) do if t:find("/%a") or t:find("[Tt]ype") then slash[#slash + 1] = t end end end
   check("what's on: nothing to type anywhere in it", #slash == 0, table.concat(slash, " | "))
@@ -2669,8 +2673,8 @@ do
   ns = play({ saved = db, polestar = PolestarDB, pathlab = PathlabOptions, keep = true })
   check("next login: nothing asked, no list", #asked == 0 and not ns.Choose.IsShown() and PathlabOptions.panel == true, table.concat(asked, ", "))
   LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton")
-  LegworkChat.on._scripts.OnClick(LegworkChat.on)
-  check("next login: the orc icon, then What's on, shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating marks target areas selljunk repair autoquest", ticks(ns))
+  TAB(LegworkChat, "setup")
+  check("next login: the Setup tab shows the same ticks", ticks(ns) == "guide ofa score lfg travelpanel floating marks target areas selljunk repair autoquest quiet", ticks(ns))
 
   -- A whole addon: off for this character, with one loading screen from Done.
   click(ns, "score")
@@ -2687,9 +2691,9 @@ do
   -- The three buttons.
   ns = play()
   preset(ns, "guide")
-  check("Just my guide: the guide and what it points at", ticks(ns) == "guide marks target areas" and on.OneForAll == false and on.LFGForever == false and on.TacoTip == false and on.Pathlab == false and on.Polestar == true and ns.Choose.Matches() == "guide", ticks(ns))
+  check("Just my guide: the guide and what it points at", ticks(ns) == "guide marks target areas quiet" and on.OneForAll == false and on.LFGForever == false and on.TacoTip == false and on.Pathlab == false and on.Polestar == true and ns.Choose.Matches() == "guide", ticks(ns))
   preset(ns, "few")
-  check("My guide and helpers: back to how it starts", ticks(ns) == "guide ofa score lfg travelpanel marks target areas" and ns.Settings.On("calm") and ns.Screen.PolestarLite() and PathlabOptions.panel == true and on.Pathlab == true, ticks(ns))
+  check("My guide and helpers: back to how it starts", ticks(ns) == "guide ofa score lfg travelpanel marks target areas quiet" and ns.Settings.On("calm") and ns.Screen.PolestarLite() and PathlabOptions.panel == true and on.Pathlab == true, ticks(ns))
   click(ns, "selljunk"); preset(ns, "guide")
   check("the three buttons leave the chores alone", ns.Settings.On("selljunk"))
 
@@ -2720,11 +2724,12 @@ do
     check(name .. " is closed: the list opens", ns.Choose.IsShown())
     _G[name] = nil
   end
-  ns = play({ pathlab = { panel = true } }) -- never set up; the mock's clock runs 50 steps
+  local loud = { settings = { quiet = false } }
+  ns = play({ saved = loud, pathlab = { panel = true } }) -- never set up; the mock's clock runs 50 steps
   check("PathLab's setup is open: the list waits", not ns.Choose.IsShown())
   PathlabOptions.setupForm = 1; RUN_TIMERS()
   check("PathLab's setup is done: the list opens", ns.Choose.IsShown())
-  ns = play({ pathlab = { panel = true } }); RUN_TIMERS()
+  ns = play({ saved = { settings = { quiet = false } }, pathlab = { panel = true } }); RUN_TIMERS()
   check("PathLab's setup never opened: the list opens after two minutes", ns.Choose.IsShown())
   ns = play({ pathlab = { panel = true, enabled = false } })
   check("PathLab is off in its own options: nothing to wait for", ns.Choose.IsShown())
@@ -2739,7 +2744,7 @@ do
   for _, how in ipairs({ "tick", "preset", "done", "guides", "icon" }) do
     ns = play()
     if how == "tick" then click(ns, "repair") elseif how == "preset" then preset(ns, "few") elseif how == "done" then ns.Choose.Done()
-    elseif how == "guides" then ns.Choose.Frame().more._scripts.OnClick(ns.Choose.Frame().more)
+    elseif how == "guides" then TAB(ns.Choose.Frame(), "plans")
     else ns.Choose.Hide(); LegworkMinimapButton._scripts.OnClick(LegworkMinimapButton, "LeftButton") end
     db = LegworkDB; ns = play({ saved = db })
     check("answered (" .. how .. "): it doesn't ask again", not ns.Choose.IsShown() and db.choose.shown ~= nil)
@@ -2767,7 +2772,7 @@ do
   local function says(ns, key) return row(ns, key).c:GetText() end
   ns = play({ inbox = { plans = {}, legwork = { app = "Claude" } }, addons = { LFGForever = "missing", TacoTip = "missing", DungeonNav = "missing", Pathlab = "missing" } })
   local shown = 0; for _, r in ipairs(ns.Choose.Rows()) do if r:IsShown() then shown = shown + 1 end end
-  check("an addon you don't have keeps its line, unticked", shown == 15 and ticks(ns) == "guide ofa marks target areas" and says(ns, "score"):find("open Claude") and says(ns, "dungeonmap"):find("Dungeon Maps") and says(ns, "travelpanel"):find("open Claude"), ticks(ns) .. " " .. shown)
+  check("an addon you don't have keeps its line, unticked", shown == 16 and ticks(ns) == "guide ofa marks target areas quiet" and says(ns, "score"):find("open Claude") and says(ns, "dungeonmap"):find("open Claude") and says(ns, "travelpanel"):find("open Claude"), ticks(ns) .. " " .. shown)
   check("and doesn't count against the three buttons", ns.Choose.Matches() == "few")
   preset(ns, "few")
   check("the buttons never install anything", LegworkDB.kitWant == nil or next(LegworkDB.kitWant) == nil)
@@ -2962,16 +2967,17 @@ do
   local line = ns.MissingLine() or ""
   check("out of date: named, with the way out", line:find("OneForAll, Polestar as out of date", 1, true) and line:find("Load out of date AddOns", 1, true), line)
   check("out of date: QuestieDB's files are read, it needn't load", not line:find("QuestieDB", 1, true))
-  ns.Window.Show("home")
+  ns.Window.Show("addons")
   local t = ns.Window.Tiles()[1]
   check("out of date: on its tile", (t.state:GetText() or ""):find("Out of date", 1, true) ~= nil, t.state:GetText())
-  -- More: the short list, sets and settings.
+  -- Setup: the short list, with My addons, Sets and Settings a click away.
   ns.Window.Show("more")
-  local ids = {}
-  for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() then ids[#ids + 1] = (r.b:GetText() or ""):match("^[^:]+") end end
-  check("More opens What's on, Sets and Settings", table.concat(ids, ",") == "What's on,Sets,Settings", table.concat(ids, ","))
-  ns.Window.Rows()[3]._scripts.OnClick(ns.Window.Rows()[3])
-  check("Settings opens from there", ns.Window.Tab() == "settings", ns.Window.Tab())
+  check("the old More tab opens Setup", ns.Choose.IsShown() and not ns.Window.IsShown())
+  for _, id in ipairs({ "addons", "sets", "settings" }) do
+    ns.Window.Show("setup"); local b = ns.Choose.Frame().pages[id]; b._scripts.OnClick(b)
+    check("Setup opens " .. id, ns.Window.IsShown() and ns.Window.Tab() == id and not ns.Choose.IsShown(), ns.Window.Tab())
+  end
+  check("the old Home tab opens the guides", (function() ns.Window.Show("home"); return ns.Window.Tab() end)() == "plans")
 end
 
 -- 49. 0.30.0: what an AI needs to rate gear honestly: real hit, haste and expertise on items, set bonuses, and
@@ -3172,11 +3178,13 @@ do
   check("tabs: from Ask to Guides", ns.Window.IsShown() and ns.Window.Tab() == "plans" and not ns.Chat.IsShown())
   press(tab(LegworkWindow, "ask"))
   check("tabs: and back to Ask", ns.Chat.IsShown() and not ns.Window.IsShown())
-  check("tabs: the chat has all four", tab(LegworkChat, "ask"):IsShown() and tab(LegworkChat, "home") and tab(LegworkChat, "plans") and tab(LegworkChat, "more") ~= nil)
+  check("tabs: the chat has all three", tab(LegworkChat, "ask"):IsShown() and tab(LegworkChat, "plans") and tab(LegworkChat, "setup") ~= nil)
+  press(tab(LegworkChat, "setup")); check("tabs: from Ask to Setup", ns.Choose.IsShown() and not ns.Chat.IsShown() and not ns.Window.IsShown())
+  press(tab(LegworkChoose, "ask")); check("tabs: and back again", ns.Chat.IsShown() and not ns.Choose.IsShown())
   LegworkDB.settings = LegworkDB.settings or {}
   local was = ns.Settings.On; ns.Settings.On = function(k) if k == "talk" then return false end return was(k) end
   ns.Window.Show("ask")
-  check("tabs: no Ask tab when asking in the game is off", ns.Window.IsShown() and ns.Window.Tab() == "home" and not tab(LegworkWindow, "ask"):IsShown() and tab(LegworkWindow, "home"):IsShown())
+  check("tabs: no Ask tab when asking in the game is off", ns.Window.IsShown() and ns.Window.Tab() == "plans" and not tab(LegworkWindow, "ask"):IsShown() and tab(LegworkWindow, "setup"):IsShown())
   ns.Settings.On = was
   -- Who answers: Auto until you pick one; the pick goes with the next question only.
   ns.Chat.Show()
@@ -3429,6 +3437,103 @@ do
   CVARS.nameplateShowEnemies = "0"; MOCK.bindings = { NAMEPLATES = "V" }; LegworkDB.ui.toldPlates = nil
   check("nameplates off: one line with the key", ns.Target.Hint() and PRINTED[#PRINTED]:find("press V", 1, true) ~= nil and not ns.Target.Hint(), PRINTED[#PRINTED])
   C_NamePlate, UnitGUID, PlaySound, SOUNDKIT, GetBindingAction, SetOverrideBindingClick, ClearOverrideBindings, GetLibQuestieDB, WorldMapFrame, C_Minimap, GetCursorPosition = nil
+end
+
+-- 0.38.0: a quiet login. Other addons' pop-up windows and questions are put away; nothing else is.
+do
+  local t, made = 1000, {}
+  local function start(saved, pathlab)
+    local st = char(); st.gt = t; st.addons = { Polestar = "loaded", OneForAll = "loaded", TacoTip = "loaded", Pathlab = "loaded", QuestieDB = "installed", Legwork_Inbox = "loaded" }
+    PathlabOptions = pathlab
+    made = {}
+    local ns = boot(st, nil, saved or { choose = { shown = 1 } })
+    issecurevariable = function(tbl, key)
+      if type(tbl) == "string" then tbl, key = _G, tbl end
+      local by = made[key]; if by then return false, by end
+      return true
+    end
+    StaticPopupDialogs = {}
+    local up = {}
+    UP = up
+    StaticPopup_Show = function(which, a) up[which] = a or true; return {} end
+    StaticPopup_Hide = function(which) up[which] = nil end
+    StaticPopup_Visible = function(which) return up[which] ~= nil and "StaticPopup1" or nil end
+    hooksecurefunc = function(name, fn) local old = _G[name]; if old then _G[name] = function(...) local x = old(...); fn(...); return x end end end
+    CloseSpecialWindows = function() for _, n in ipairs(UISpecialFrames) do if _G[n] then _G[n]:Hide() end end end
+    WorldFrame = {}
+    ns.fire("ADDON_LOADED", "Legwork"); ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    return ns
+  end
+  -- An addon's window: made by `by` (nil: the game), w x h, listed for Escape unless `free`.
+  local function window(name, by, w, h, free)
+    local f = CreateFrame("Frame", name); made[name] = by
+    f.GetWidth = function() return w or 400 end; f.GetHeight = function() return h or 300 end
+    if not free then UISpecialFrames[#UISpecialFrames + 1] = name end
+    return f
+  end
+  local function pass(ns, s) t = t + s; MOCK.gt = t; ns.Quiet.driver._scripts.OnUpdate(ns.Quiet.driver, s); RUN_TIMERS() end
+  local function press(ns, over) GetMouseFoci = function() return { over } end; ns.Quiet.driver._scripts.OnEvent(ns.Quiet.driver, "GLOBAL_MOUSE_DOWN") end
+
+  -- Every window that opens by itself, of the addons Legwork comes with and the popular ones seen next to them.
+  local POPS = { PolestarWelcome = "Polestar", PolestarWhatsNew = "Polestar", PolestarTrailIntro = "Polestar_GroundTrail", OneForAllWelcome = "OneForAll", OneForAllWhatsNew = "OneForAll",
+    TacoTipWhatsNewFrame = "TacoTip", HawkTimerWhatsNew = "HawkTimer", SGJ_WhatsNewFrame = "SharpiesGearJudge", PlateSCTWelcomeFrame = "PlateSCT", CounterclockTour = "Counterclock",
+    DetailsNewsWindow = "Details", ElvUIInstallFrame = "ElvUI", Some_Changelog = "Some" }
+  for name, by in pairs(POPS) do
+    local ns = start()
+    local f = window(name, by); pass(ns, 0.3)
+    check("quiet: " .. name .. " is put away", not f:IsShown())
+    f:Show(); pass(ns, 0.3)
+    check("quiet: and stays when it's opened again", f:IsShown())
+    _G[name] = nil
+  end
+  -- What stays.
+  local STAY = { { "PolestarFrame", "Polestar" }, { "OneForAllTrainerSpells", "OneForAll" }, { "TournamentFrame", "Foo" }, { "SplashFrame", nil }, { "LegworkWelcome", "Legwork" },
+    { "FooNoticeAnchor", "Foo", 120, 20 }, { "BarWelcome", "Bar", 400, 300, true }, { "LFGForeverPopup", "LFGForever" }, { "OneForAllBagsFull", "OneForAll" }, { "DungeonNavFrame", "DungeonNav" } }
+  for _, w in ipairs(STAY) do
+    local ns = start(); local f = window(w[1], w[2], w[3], w[4], w[5]); pass(ns, 0.3); pass(ns, 5)
+    check("quiet: " .. w[1] .. " stays", f:IsShown())
+    _G[w[1]] = nil
+  end
+  local ns = start()
+  press(ns, {}); local f = window("FooWhatsNew", "Foo"); pass(ns, 0.3); pass(ns, 60)
+  check("quiet: a window you clicked open stays", f:IsShown())
+  ns = start(); press(ns, WorldFrame); f = window("FooWhatsNew", "Foo"); pass(ns, 0.3)
+  check("quiet: turning the camera isn't a click on anything", not f:IsShown())
+  ns = start(); pass(ns, 600); f = window("FooWhatsNew", "Foo"); pass(ns, 2.1)
+  check("quiet: later in the session too", not f:IsShown())
+  ns = start({ choose = { shown = 1 }, settings = { quiet = false } }); f = window("FooWhatsNew", "Foo"); pass(ns, 0.3)
+  check("quiet: off with its tick", f:IsShown())
+  -- OneForAll's own window: only when Escape would close nothing else.
+  ns = start(); local mine = window("BagWindow", "Bags"); f = window("OneForAllWelcome", "OneForAll"); pass(ns, 0.3)
+  check("quiet: OneForAll's waits while another window is open", f:IsShown() and mine:IsShown())
+  mine:Hide(); pass(ns, 0.3)
+  check("quiet: and goes after that", not f:IsShown() and #ns.Quiet.List() == 0)
+  ns = start(); ns.Choose.Show(); f = window("OneForAllWhatsNew", "OneForAll"); pass(ns, 0.3)
+  check("quiet: Legwork's own Setup tab is no reason to wait, and stays open", not f:IsShown() and ns.Choose.IsShown())
+  -- Questions.
+  ns = start(); StaticPopupDialogs.FOO_ASK = {}; made.FOO_ASK = "Foo"; StaticPopupDialogs.DEATH = {}
+  StaticPopup_Show("FOO_ASK", "text"); StaticPopup_Show("DEATH"); RUN_TIMERS()
+  check("quiet: an addon's question is put away, the game's own stays", UP.FOO_ASK == nil and UP.DEATH == true)
+  local f2 = window("FooWelcome", "Foo"); pass(ns, 0.3)
+  ns.Choose.Show()
+  check("quiet: the Setup tab offers to show both", #ns.Quiet.List() == 2 and ns.Choose.Frame().put:IsShown() and ns.Choose.Frame().put.label:find("(2)", 1, true) ~= nil, tostring(ns.Choose.Frame().put.label))
+  local b = ns.Choose.Frame().put; b._scripts.OnClick(b); RUN_TIMERS()
+  check("quiet: the question comes back as it was", UP.FOO_ASK == "text" and not ns.Choose.IsShown())
+  ns.Choose.Show(); b._scripts.OnClick(b); pass(ns, 0.3); pass(ns, 10)
+  check("quiet: and so does the window, and both stay", f2:IsShown() and UP.FOO_ASK == "text" and #ns.Quiet.List() == 0)
+  StaticPopupDialogs.FOO_TWO = {}; made.FOO_TWO = "Foo"
+  press(ns, {}); StaticPopup_Show("FOO_TWO"); RUN_TIMERS()
+  check("quiet: a question from your click stays", UP.FOO_TWO == true)
+  ns = start(); StaticPopupDialogs.FOO_TWO = {}; made.FOO_TWO = "Foo"; pass(ns, 121); StaticPopup_Show("FOO_TWO"); RUN_TIMERS()
+  check("quiet: after two minutes questions are left alone", UP.FOO_TWO == true)
+  -- PathLab's setup window: done, and due again when the tick goes.
+  ns = start(nil, { panel = true })
+  check("quiet: PathLab's setup isn't due", PathlabOptions.setupForm == 1 and PathlabOptions.featureForm == 99 and PathlabOptions.panel == true)
+  ns.Settings.Toggle("quiet", false)
+  check("quiet: unticked, it's due as it was", PathlabOptions.setupForm == 0 and PathlabOptions.featureForm == 0)
+  ns.Settings.Toggle("quiet", true)
+  check("quiet: ticked again", PathlabOptions.setupForm == 1 and PathlabOptions.featureForm == 99)
+  issecurevariable, StaticPopupDialogs, StaticPopup_Show, StaticPopup_Hide, StaticPopup_Visible, CloseSpecialWindows, WorldFrame, GetMouseFoci, PathlabOptions, hooksecurefunc = nil
 end
 
 say(("Lua harness: %d passed, %d failed"):format(passed, failed))

@@ -1,7 +1,7 @@
 -- Legwork: the addons it comes with, and where each one stands. The connector (in the player's AI app) puts
 -- them in the AddOns folder and notes how that went in the inbox (legwork.kit); the game itself only knows
 -- what was in the folder when it started. Together that is one plain answer per addon, so none is ever
--- just gone: the What's on list (Choose.lua) and Home (Window.lua) show a missing one with what to do.
+-- just gone: the Setup tab (Choose.lua) and My addons (Window.lua) show a missing one with what to do.
 --
 -- The connector puts a missing one in by itself, unless the player set it to Not used (or switched installing
 -- off). A click on such a line asks for it: the wish is saved with Legwork's own settings (LegworkDB.kitWant),
