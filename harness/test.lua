@@ -2287,6 +2287,101 @@ do
   C_Navigation, DungeonNavDB, DungeonNavData, SLASH_DUNGEONNAV1, SlashCmdList.DUNGEONNAV = nil, nil, nil, nil, nil
 end
 
+-- 45i2. The guide stays on screen in dungeons (0.36.2). Polestar's window as its docs describe it: it waits
+-- outside dungeons and raids until it is opened there, and each visit starts hidden again.
+do
+  local lines, asked = {}, {}
+  local say = print
+  local keepF, keepDB = PolestarGuideFrame, PolestarDB
+  local layer, open, f
+  local ns
+  local function polestar(ui)
+    PolestarDB = { settings = { ui = ui or {} } }
+    layer = CreateFrame("Frame"); layer:Show()
+    f = CreateFrame("Frame"); PolestarGuideFrame = f; open = false
+    f.GetParent = function() return layer end
+    f.IsShown = function()
+      local u = PolestarDB.settings.ui
+      return u.shown ~= false and not PAUSED and (MOCK.instance == nil or open or u.instance == "show")
+    end
+  end
+  local function command()
+    SLASH_POLESTAR1 = "/polestar"
+    SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = t; if t == "show" then PolestarDB.settings.ui.shown = nil; PAUSED = nil; layer:Show(); open = true end end
+  end
+  local function play(over, guide, ui)
+    polestar(ui)
+    local st = char(over)
+    st.addons = { QuestieDB = "installed", OneForAll = "installed", Polestar = "loaded", Legwork_Inbox = "loaded" }
+    MOCK = st
+    ns = boot(st, nil, { settings = { calm = false } })
+    ns.fire("PLAYER_LOGIN"); RUN_TIMERS()
+    command(); asked = {}
+    ns.Polestar.Open = function() return guide ~= false end
+  end
+  local function go(name, id, kind) -- one loading screen
+    lines = {}; asked = {}
+    print = function(...) lines[#lines + 1] = table.concat({ ... }, " ") end
+    ns.fire("PLAYER_LEAVING_WORLD")
+    open = false
+    MOCK.instance, MOCK.instanceId, MOCK.instanceType = name, id, kind
+    ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+    print = say
+  end
+  local function said(t) for _, l in ipairs(lines) do if l:find(t, 1, true) then return true end end return false end
+  local function shows() local n = 0; for _, t in ipairs(asked) do if t == "show" then n = n + 1 end end return n end
+
+  play()
+  go(nil)
+  check("guide inside: nothing is asked in the open world", #asked == 0)
+  go("Stratholme", 329)
+  check("guide inside: walking into a dungeon brings the guide back, asked once", f:IsShown() and shows() == 1, table.concat(asked, ","))
+  check("guide inside: one line says so the first time", said("kept your guide on screen in here"), table.concat(lines, " | "))
+  go(nil); go("Molten Core", 409, "raid")
+  check("guide inside: raids too, and the line isn't repeated", f:IsShown() and shows() == 1 and not said("kept your guide"))
+  -- Closed in there: a corpse run and a /reload leave it closed, another dungeon doesn't.
+  open = false
+  go(nil); go("Molten Core", 409, "raid")
+  check("guide inside: closed there, a corpse run doesn't bring it back", not f:IsShown() and shows() == 0)
+  go("Molten Core", 409, "raid")
+  check("guide inside: nor does a /reload", not f:IsShown() and shows() == 0)
+  go(nil); go("Stratholme", 329)
+  check("guide inside: the next dungeon has it again", f:IsShown())
+  go(nil); go("Molten Core", 409, "raid"); open = false; go(nil)
+  MOCK.now = (MOCK.now or time()) + 3 * 3600
+  local keepT = time; time = function(...) if ... then return keepT(...) end; return keepT() + 3 * 3600 end
+  go("Molten Core", 409, "raid")
+  check("guide inside: and hours later the same one does too", f:IsShown())
+  time = keepT
+  -- Battlegrounds, no guide, the switch.
+  go(nil); go("Warsong Gulch", 489, "pvp")
+  check("guide inside: not in a battleground", shows() == 0)
+  go(nil); ns.Settings.Toggle("dungeonguide", false); go("Stratholme", 329)
+  check("guide inside: switched off, it is left to Polestar", shows() == 0 and not f:IsShown())
+  ns.Settings.Toggle("dungeonguide", true)
+  check("guide inside: ticked while you stand in one, it comes at once", f:IsShown())
+  play(nil, false); go("Stratholme", 329)
+  check("guide inside: no guide open, no empty window", shows() == 0)
+  -- What the player did before going in stays.
+  play(nil, true, { shown = false }); go("Stratholme", 329)
+  check("guide inside: a window you closed for good stays closed", shows() == 0 and PolestarDB.settings.ui.shown == false)
+  play(); PAUSED = true; go("Stratholme", 329)
+  check("guide inside: a paused Polestar stays paused", shows() == 0 and PAUSED == true); PAUSED = nil
+  play(); layer:Hide(); go("Stratholme", 329)
+  check("guide inside: a hidden Polestar stays hidden", shows() == 0 and not layer:IsShown())
+  play(nil, true, { instance = "show" }); go("Stratholme", 329)
+  check("guide inside: Polestar set to stay by the player: nothing to ask", shows() == 0 and f:IsShown())
+  -- In a fight it waits for the end of it.
+  play(); MOCK.combat = true; go("Stratholme", 329)
+  check("guide inside: not in a fight", shows() == 0)
+  MOCK.combat = false; ns.fire("PLAYER_REGEN_ENABLED")
+  check("guide inside: right after it", shows() == 1 and f:IsShown())
+  -- Logging in inside a dungeon.
+  play({ instance = "Stratholme", instanceId = 329 }); ns.fire("PLAYER_ENTERING_WORLD"); RUN_TIMERS()
+  check("guide inside: logging in inside a dungeon", f:IsShown())
+  PolestarGuideFrame, PolestarDB, SLASH_POLESTAR1, SlashCmdList.POLESTAR = keepF, keepDB, nil, nil
+end
+
 -- 45j. The calm screen (0.25.0): the kit starts small, once, through each addon's own command, and /lw full
 -- undoes exactly what Legwork did.
 do

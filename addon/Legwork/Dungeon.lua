@@ -141,3 +141,71 @@ function D.Enter()
     .. (D.MapKey() or "its tile on Home") .. " opens the full map with bosses and loot. It stays the way you leave it.")
   return "overlay"
 end
+
+-- ---------- your guide stays on screen inside ----------
+-- Polestar's guide window waits outside dungeons and raids unless you open it there, on every visit. With
+-- the switch "dungeonguide" on (the default) Legwork opens it for you on the way in, with Polestar's own
+-- chat command, /polestar show. Nothing in Polestar's settings changes. It stays away when no guide is
+-- open, when the window was already closed, hidden or paused before you went in, and once you close it
+-- inside it stays closed for that dungeon (a corpse run or a /reload doesn't bring it back). Not in
+-- battlegrounds, never in a fight.
+D.CLOSED = 2 * 3600 -- how long "I closed it in here" counts, in seconds: about one run
+local before -- was the window on screen just before the last loading screen outside? nil: not known
+local visit  -- the instance this visit was looked after in
+
+local function window()
+  local f = _G.PolestarGuideFrame
+  return type(f) == "table" and type(f.IsShown) == "function" and f or nil
+end
+-- Polestar hidden as a whole: the window's parent is, the window itself still says it is shown.
+local function away(f)
+  local p = f.GetParent and f:GetParent()
+  return type(p) == "table" and p.IsShown ~= nil and not p:IsShown()
+end
+local function busy() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
+local function instance() return GetInstanceInfo and select(8, GetInstanceInfo()) or 0 end
+
+-- A loading screen is about to start (in, out, or a /reload).
+function D.Leaving()
+  local f = window()
+  local id = visit
+  visit, D.waiting = nil, nil
+  if not f or busy() then return end -- Polestar can hide its window during fights: that says nothing
+  local on = f:IsShown() and not away(f) and true or false
+  if id then
+    ui().guideClosed = not on and { id = id, at = time() } or nil
+  elseif not D.Inside() then
+    before = on
+  end
+end
+
+-- Called a moment after you arrive somewhere, and after a fight that was in the way.
+function D.Guide()
+  D.waiting = nil
+  if not D.Inside() then visit = nil; return nil end
+  local id = instance()
+  if visit == id then return nil end -- once a visit
+  local f, X = window(), ns.Polestar
+  if not (Set.On("dungeonguide") and Set.Uses("Polestar") and C.AddonState("Polestar") == "loaded" and f and X and X.Open()) then return nil end
+  local d = type(_G.PolestarDB) == "table" and _G.PolestarDB.settings
+  local u = type(d) == "table" and d.ui
+  if before == false or away(f) or type(u) == "table" and u.shown == false then return nil end
+  local shut = ui().guideClosed
+  if type(shut) == "table" and shut.id == id and time() - (tonumber(shut.at) or 0) < D.CLOSED then return "closed" end
+  if f:IsShown() then visit = id; return "there" end
+  if busy() then D.waiting = true; return nil end
+  local cmd = ns.Window and ns.Window.SlashFor("/polestar")
+  if not cmd or not pcall(cmd, "show") or not f:IsShown() then return nil end
+  visit = id
+  if not ui().guideInside then
+    ui().guideInside = true
+    print(L .. "kept your guide on screen in here. Close it and it stays closed for this dungeon. To change it for good: orc icon, More, Settings.")
+  end
+  return "shown"
+end
+-- The switch was ticked: here and now, whatever was closed before.
+function D.GuidePick(on)
+  if not on then return nil end
+  ui().guideClosed, before, visit = nil, nil, nil
+  return D.Guide()
+end

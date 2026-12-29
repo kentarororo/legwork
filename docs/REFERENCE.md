@@ -349,7 +349,7 @@ Ask your AI app "brief me on Scarlet Monastery", or name the part you're running
 - which drops are upgrades for you, per boss, leaving out what you already own;
 - hand-ins after, and a "Come back at level N" leg for quests you can't take yet.
 
-Inside the dungeon Polestar ticks each boss step when that boss dies and shows the next one. Boss order comes from the game client's own tables (as listed by ForeverDB) for the dungeons it knows; for the newest Forever dungeons it falls back to the elites your quests need, and says the order may differ.
+Polestar's guide window normally waits outside a dungeon; Legwork opens it as you walk in, and if you close it there it stays closed for that run. Inside the dungeon Polestar ticks each boss step when that boss dies and shows the next one. Boss order comes from the game client's own tables (as listed by ForeverDB) for the dungeons it knows; for the newest Forever dungeons it falls back to the elites your quests need, and says the order may differ.
 
 ### Gold, farming and professions
 
@@ -514,7 +514,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 
 As little as it can, and this is all of it. It never writes Polestar's, OneForAll's, LFG Forever's or Dungeon Maps' settings.
 
-- **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons).
+- **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons). Also `/polestar show`, when you walk into a dungeon or raid with a guide playing (Settings: **Keep my guide on screen in dungeons**).
 - **PathLab's Follow guides**, only when you ask for one route line ([how](#pathlab-and-polestar-two-routes-to-compare)).
 - **Whole addons on or off** for this character, only from your click: the same tick as the game's own AddOns list.
 - **TacoTip's starting settings**, only for a player who has never run TacoTip: gear score, item level and talents on, the rest of its extras off. A player who has used TacoTip keeps every setting.

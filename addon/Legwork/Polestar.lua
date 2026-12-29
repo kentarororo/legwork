@@ -306,6 +306,8 @@ local shown      -- the guide in Polestar's active tab
 local at = {}    -- guide id -> { i = the step it shows (its place in B.sent), ids = that list }, this session
 B.over = {}      -- guide id -> true: Polestar was told that nothing is left
 local soon = false
+-- Is any guide open in Polestar, Legwork's or its own?
+function B.Open() return shown ~= nil end
 -- Does Polestar show this plan? false: another guide is on. Otherwise true (or nil when it hasn't said yet)
 -- and the plan's step it is on, when that is known.
 function B.Showing(plan)

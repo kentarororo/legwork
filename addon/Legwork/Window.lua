@@ -1041,6 +1041,7 @@ Set.OnChange = function(key, value)
   if key == "calm" and ns.Screen then ns.Screen.Sync() end
   if ns.Screen and ns.Screen.PARTS[key] then ns.Screen.Pick(key, value) end
   if key == "dungeonmap" and ns.Dungeon then ns.Dungeon.Pick(value) end
+  if key == "dungeonguide" and ns.Dungeon then ns.Dungeon.GuidePick(value) end
   if key == "owncard" or key == "target" or key == "marks" or key == "ping" or key == "areas" then UI.Refresh() end
   -- Polestar used or not, or the one-line switch: PathLab's "Follow guides" follows (Route.lua).
   if (key == "oneroute" or key == "unlinked") and ns.Route then ns.Route.Sync() end

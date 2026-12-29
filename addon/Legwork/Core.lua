@@ -347,6 +347,8 @@ function ns.AutoLog()
   end
 end
 
+local function guideInside() if ns.Dungeon then pcall(ns.Dungeon.Guide) end end
+
 -- Events only the quiet helpers listen to (Helpers.lua): they never refresh the guide.
 local HELPER_EVENT = {}
 for _, e in ipairs(ns.Helpers and ns.Helpers.EVENTS or {}) do HELPER_EVENT[e] = true end
@@ -458,7 +460,7 @@ f:SetScript("OnEvent", function(self, event, ...)
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "BAG_UPDATE_DELAYED",
                          "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "SKILL_LINES_CHANGED",
                          "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BANKFRAME_OPENED",
-                         "PLAYER_ENTERING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED", "PLAYER_CONTROL_LOST",
+                         "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "TAXIMAP_OPENED", "PLAYER_CONTROL_GAINED", "PLAYER_CONTROL_LOST",
                          "HEARTHSTONE_BOUND",
                          "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "ENCOUNTER_END", "BOSS_KILL",
                          "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE",
@@ -472,8 +474,11 @@ f:SetScript("OnEvent", function(self, event, ...)
     C_Timer.After(1, function() UI.Refresh() end)
     ns.WatchBosses(self); ns.AutoLog()
     -- The first dungeon: Dungeon Maps' overlay map, once (after Dungeon Maps has found where you are).
-    C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
+    C_Timer.After(1, guideInside)
+    C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end; guideInside() end) -- again: at login Polestar opens its guide late
     C_Timer.After(8, function() if ns.Choose and loginDone then pcall(ns.Choose.First) end end) -- it waited for you to leave a dungeon
+  elseif event == "PLAYER_LEAVING_WORLD" then
+    if ns.Dungeon then pcall(ns.Dungeon.Leaving) end
   elseif event == "NAME_PLATE_UNIT_ADDED" then
     pcall(ns.Target.PlateAdded, (...))
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
@@ -520,11 +525,13 @@ f:SetScript("OnEvent", function(self, event, ...)
     if event == "PLAYER_REGEN_DISABLED" and ns.Target then pcall(ns.Target.FightStarts) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Target then pcall(ns.Target.Refresh) end
     if event == "PLAYER_REGEN_ENABLED" and ns.Screen and ns.Screen.waiting then pcall(ns.Screen.Login) end
+    if event == "PLAYER_REGEN_ENABLED" and ns.Dungeon and ns.Dungeon.waiting then guideInside() end
     if event == "PLAYER_REGEN_ENABLED" and ns.Choose and loginDone then pcall(ns.Choose.First) end
     if event == "QUEST_TURNED_IN" and ns.Send then ns.Send.OnQuestTurnedIn((...)) end
     if event == "QUEST_TURNED_IN" or event == "PLAYER_LEVEL_UP" or event == "ZONE_CHANGED_NEW_AREA" then S.TakeSoon() end
     if event == "ZONE_CHANGED_NEW_AREA" then
       ns.WatchBosses(self); ns.AutoLog()
+      C_Timer.After(1, guideInside)
       C_Timer.After(4, function() if ns.Dungeon then pcall(ns.Dungeon.Enter) end end)
     end
     refreshSoon()
