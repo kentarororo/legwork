@@ -437,7 +437,7 @@ Legwork adds travel steps only where they beat going over land: **"Fly from Cros
 
 ### Help improve Legwork
 
-Legwork keeps a small play log on your computer: which steps of your plan ticked and how long each took, your syncs and your notes. Nothing is sent anywhere.
+Legwork keeps a small play log on your computer: which steps of your plan ticked and how long each took, your syncs and your notes. When there is a place for play logs, Legwork tells you once in the game and then sends its own play log to its maker, about every 20 minutes when there is something new: your class, race, faction, level and versions, the goals and steps of your guides and how and when they went, bosses killed, which Legwork tools were used, your own notes, and errors, under a random number. Never your character's name or realm, places, chat, questions typed to your AI, gear, bags, gold or combat logs. Nothing goes before you have closed that notice. It lands in a private Google Sheet of Legwork's maker. With **Settings > Keep a play log for feedback** off, the game keeps nothing new; `LEGWORK_NO_LOGBOOK=1` stops the sending.
 
 - Something wrong with a step? Type **`/lw note <what went wrong>`** in game, e.g. `/lw note the NPC isn't here`.
 - When you want to send it, ask your AI for a **"Legwork feedback report"** (Claude desktop: the **Send feedback** prompt). It shows the steps worth a look, saves the report to `WTF/Legwork-feedback.md` and gives you a link to [open a feedback issue](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml). The report leaves out your character's name and realm; read it before you post it.
@@ -453,7 +453,7 @@ Before a plan is written there it passes two checks. The **review** holds a plan
 
 The planner follows prerequisite chains, starts the route where you stand and keeps each zone together, uses the flight points you know, puts quests you can't take yet in a "Come back at level N" leg, folds finished quests whose hand-in is on the way into the route, uses Questie's drop rates and its per-faction corrections, and leaves out quests your reputation still blocks.
 
-Legwork sends nothing anywhere by itself. It fetches only its own files from this repository on GitHub: its version number once a day, its updates, the list of addons it comes with every few hours, and those addons (**Settings > Tell me when a new Legwork is out**, **Install and update the addons Legwork comes with**, or `LEGWORK_NO_UPDATE_CHECK=1` turn that off). What your AI app sees, it sends to its AI provider: see the privacy note in the [README](../README.md#what-it-never-does).
+Legwork sends one thing by itself: its play log, once the game has told you so (see above). It fetches only its own files from this repository on GitHub: its version number once a day, its updates, the list of addons it comes with every few hours, and those addons (**Settings > Tell me when a new Legwork is out**, **Install and update the addons Legwork comes with**, or `LEGWORK_NO_UPDATE_CHECK=1` turn that off). What your AI app sees, it sends to its AI provider: see the privacy note in the [README](../README.md#what-it-never-does).
 
 OneForAll's guides are read from your own install in a locked-down Lua sandbox: only plain table code runs (no files, no programs, no network), and a file that runs too long is stopped.
 

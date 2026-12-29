@@ -1,5 +1,5 @@
 // Feedback: a local log of what was asked and saved, and a report the player can choose to share.
-// Nothing here goes online. The report leaves out the character's name and realm.
+// Nothing in this file goes online (logbook.mjs sends the play log, once the player was told). The report leaves out the character's name and realm.
 import fs from 'fs';
 import path from 'path';
 

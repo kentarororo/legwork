@@ -1,5 +1,5 @@
 // Update check: once a day, read the version number of the newest Legwork on GitHub.
-// It's the only thing Legwork fetches: one small public file, nothing about the player is sent.
+// One small public file; nothing about the player is sent.
 // Off with the Settings switch "Check for updates" in game, or LEGWORK_NO_UPDATE_CHECK=1.
 import fs from 'fs';
 import path from 'path';

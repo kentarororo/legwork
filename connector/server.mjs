@@ -24,6 +24,7 @@ import { fetchUpdate, homeDir, markBad, markGood, copyDir, newerHere } from './s
 import { canTake, handOver, takeOver, olderCopies } from './src/handover.mjs';
 import { doubled } from './src/setup.mjs';
 import { fitSteps, fitPlan, playerSetup } from './src/fit.mjs';
+import * as logbook from './src/logbook.mjs';
 import { installCompanions, currentList, freshList, companionNote, missingNote, kitState } from './src/companions.mjs';
 import { fightingStyle, findCombatLog, review as combatReview, styleFrom } from './src/combat.mjs';
 import { advise, adviceFile, correct, findAdvice, follow, followHabits, keepRuns, KINDS as ADVICE_KINDS, lost, readAdvice, rescore, runBefore, saveAdvice, since, standingAdvice, corrections, touching } from './src/advice.mjs';
@@ -248,11 +249,14 @@ function kitWait() {
     tellThePlayer: `Legwork is getting its game data (${left.map(([, c]) => c.name).join(', ')}, about ${mb} MB). That happens once. Keep this app open; it's usually done in a few minutes.`,
     next: 'Tell the player that now, in one line. Then call the same tool again in a minute, or when they next write. Don\'t answer their question from memory meanwhile.' };
 }
+// A tool that failed: kept in the log on this computer (what and why).
+const failed = e => { try { appendLog(ctx().p, { e: 'error', why: String(e?.message || e).slice(0, 200) }); } catch {} };
 const wrap = fn => async args => {
   try { await settle(); return ok(await fn(args || {})); } catch (e) {
     const none = /Couldn't find Questie's Forever database/.test(String(e?.message || e));
     if (none && kitBusy) return ok(kitWait());
     const miss = none ? missingNote(companions) : undefined;
+    failed(e);
     return fail(miss ? `${e.message} ${miss}` : e);
   }
 };
@@ -1741,7 +1745,7 @@ server.registerTool('archive_plan', {
 
 server.registerTool('feedback_report', {
   title: 'Make a feedback report',
-  description: 'Builds a report of how the player\'s recent plans went (which steps ticked themselves, were ticked by hand, skipped or noted by the player, time per step, flights flown, goals asked), without the character\'s name or realm. Saves it to WTF/Legwork-feedback.md and returns it with a link to share it as a GitHub issue. Use when the player says something was wrong, wants to send feedback, or asks for a report. Nothing is sent anywhere: the player decides whether to share it.',
+  description: 'Builds a report of how the player\'s recent plans went (which steps ticked themselves, were ticked by hand, skipped or noted by the player, time per step, flights flown, goals asked), without the character\'s name or realm. Saves it to WTF/Legwork-feedback.md and returns it with a link to share it as a GitHub issue. Use when the player says something was wrong, wants to send feedback, or asks for a report. The report goes nowhere by itself: the player decides whether to share it.',
   inputSchema: { days: z.number().optional().describe('How many days back (default 7)'), character: z.string().optional() },
 }, wrap(({ days = 7, character }) => {
   const s = ctx();
@@ -1756,7 +1760,7 @@ server.registerTool('feedback_report', {
   };
   const text = buildReport({ ch, plans, log: readLog(s.p), info, days: Math.max(1, Math.min(60, days)) });
   fs.writeFileSync(reportPath(s.p), text);
-  return { saved: reportPath(s.p), share: ISSUE_URL, howToShare: 'Open the link, paste the report into the form and submit. Nothing is sent unless the player does this.', report: text };
+  return { saved: reportPath(s.p), share: ISSUE_URL, howToShare: 'Open the link, paste the report into the form and submit. The report is not sent unless the player does this.', report: text };
 }));
 
 // ---------- update: "update Legwork" in any AI app ----------
@@ -2249,6 +2253,16 @@ function bringIn() {
       updateCheck({ game, p });
       // The AI app can stay open for days: look again (the check itself runs once a day).
       every(() => { try { updateCheck({ game, p }); } catch {} }, 6 * 3600 * 1000);
+      // The logbook (logbook.mjs): only after the game has told the player so. At the start, then every 20 minutes.
+      const post = async () => {
+        try {
+          const open = !!(await logbook.address());
+          if (open !== !!inboxMeta.logbook) { inboxMeta.logbook = open || undefined; const { inbox } = readInbox(p); if (!!inbox.legwork?.logbook !== open) writeInbox(p, inbox); }
+          if (open) await logbook.send({ game, p, plansFor: k => plansOf(readInbox(p).inbox, k) });
+        } catch {}
+      };
+      setTimeout(() => { if (!quiet) post(); }, 20000).unref?.();
+      every(post, 20 * 60000);
       // Every window and AI app runs its own Legwork: when one of them has updated, the others follow within a minute.
       every(() => { try { const v = moving ? null : newerHere(VERSION); if (v) moveTo(v); } catch {} }, Number(process.env.LEGWORK_FOLLOW_MS) || 60000);
     }

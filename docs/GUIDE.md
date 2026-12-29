@@ -135,7 +135,7 @@ More:
 - **Rotation review:** after a dungeon or raid fight, ask your AI "review my rotation". Legwork turns the combat log on by itself inside instances; elsewhere type `/combatlog` first.
 - `/lw lfg` puts a group message in your chat box, `/lw play <name>` plays one of your plans in Polestar, `/lw check` lists the addons Legwork found.
 - **Updates:** new versions download by themselves and take over while your AI app stays open. The game says at login when it wants one restart for the new addon. If you switched off **Download updates by itself**, Legwork reminds you in chat at every login instead. Ask your AI app to **"update Legwork from github.com/kentarororo/legwork"**: with Legwork connected it uses its update tool; an agent that can run commands follows the repo's AGENTS.md and runs the install line. Either way it downloads the new version from GitHub and checks it. Then restart your AI app and the game once. No AI app? Run the install line again, or drag the new `legwork.mcpb` onto Claude's Extensions page. The Legwork window says **Legwork updated: quit and restart the game** when a full restart is needed.
-- **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. Nothing is sent unless you post it.
+- **Something wrong?** Type `/lw note <what went wrong>`. Later, ask your AI for a "Legwork feedback report" and share it with the [feedback form](https://github.com/kentarororo/legwork/issues/new?template=plan-feedback.yml) if you like. That report goes nowhere unless you post it.
 
 ## If something's off
 

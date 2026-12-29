@@ -453,6 +453,8 @@ f:SetScript("OnEvent", function(self, event, ...)
       UI.Point() -- Polestar's mode is settled now: it decides whose button and marks show
       loginDone = true
       if ns.Choose then pcall(ns.Choose.First) end end) -- the first start: what do you want on?
+    -- Your play log goes to Legwork's maker: said once, at a quiet moment.
+    for _, wait in ipairs({ 20, 90, 300 }) do C_Timer.After(wait, function() if ns.Share then pcall(ns.Share.Tell) end end) end
     -- Say once when two addons do the same job, or when one of your helpers stepped aside for another addon.
     C_Timer.After(7, function() if ns.Overlap then pcall(ns.Overlap.Announce) end end)
     -- Look up stats for the items your AI asked about (gear upgrades).

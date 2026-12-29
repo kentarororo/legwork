@@ -1,6 +1,6 @@
 -- Legwork: a small play log, so a player can send a useful report when a plan goes wrong.
--- It stays in SavedVariables on this computer. Nothing is sent anywhere: the connector turns it
--- into a report only when the player asks, and the player decides whether to share it.
+-- It stays in SavedVariables on this computer. The connector turns it into a report when the player asks,
+-- and sends it to Legwork's maker once the game has told the player so (Share.lua).
 local ADDON, ns = ...
 local C = ns.C
 local J = {}

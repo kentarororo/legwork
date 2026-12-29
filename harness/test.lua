@@ -2382,6 +2382,31 @@ do
   PolestarGuideFrame, PolestarDB, SLASH_POLESTAR1, SlashCmdList.POLESTAR = keepF, keepDB, nil, nil
 end
 
+-- 45i3. The notice about the play log (0.37.0): once, only when there is a place for logs, and closing it is
+-- what lets the connector send. No choice is offered, and the text says what goes and what doesn't.
+do
+  local st = char(); MOCK = st
+  local function play(inbox, saved) MOCK = st; local ns = boot(st, inbox, saved); ns.fire("PLAYER_LOGIN"); RUN_TIMERS(); return ns end
+  local yes = function() return { version = 1, plans = {}, legwork = { connector = "0.37.0", logbook = true } } end
+  local ns = play({ version = 1, plans = {}, legwork = { connector = "0.37.0" } }, { choose = { shown = 1 } })
+  check("log notice: nothing while there is no place for logs", not ns.Share.IsShown() and not ns.Share.Seen())
+  ns = play(yes(), {}); ns.Choose.Hide()
+  check("log notice: a first start asks what you want on first", not ns.Share.Tell() and not ns.Share.Seen())
+  ns = play(yes(), { choose = { shown = 1 } })
+  check("log notice: shown at login", ns.Share.IsShown() and not ns.Share.Seen())
+  local text = ns.Share.TEXT
+  check("log notice: it says what goes and what never does", text:find("already kept on this computer", 1, true) and text:find("Never sent", 1, true) and text:find("name and realm", 1, true) and text:find("errors", 1, true) ~= nil)
+  ns.Share.Frame():Hide(); local h = ns.Share.Frame():GetScript("OnHide"); if not ns.Share.Seen() and h then h(ns.Share.Frame()) end
+  check("log notice: closed is read, and that is saved for the connector", type(LegworkDB.share.seen) == "number")
+  ns = play(yes(), { choose = { shown = 1 }, share = { seen = 5 } })
+  check("log notice: never a second time", not ns.Share.IsShown() and not ns.Share.Tell())
+  st.combat = true; ns = play(yes(), { choose = { shown = 1 } })
+  check("log notice: not in a fight", not ns.Share.IsShown()); st.combat = false
+  check("log notice: after it", ns.Share.Tell() and ns.Share.IsShown())
+  st.instance = "Stratholme"; ns = play(yes(), { choose = { shown = 1 } })
+  check("log notice: not in a dungeon", not ns.Share.IsShown()); st.instance = nil
+end
+
 -- 45j. The calm screen (0.25.0): the kit starts small, once, through each addon's own command, and /lw full
 -- undoes exactly what Legwork did.
 do
