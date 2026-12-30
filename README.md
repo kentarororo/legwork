@@ -1,12 +1,12 @@
-![Legwork: your AI, now your WoW assistant](docs/img/banner.jpg)
+![Legwork: your AI, now your WoW assistant](legwork/docs/img/banner.jpg)
 
 **Legwork turns the AI app you already use into an assistant for World of Warcraft: Forever.** It knows your character, plans from the game's own data, and puts the plan on your screen as a guide that ticks itself. Works with Claude, ChatGPT, Codex, Gemini and any other app that runs MCP servers.
 
-<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe">Download for Windows</a></b> &nbsp;·&nbsp; <b><a href="https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip">Download for Mac</a></b> &nbsp;·&nbsp; <a href="#install">How to install</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
+<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork.exe">Download for Windows</a></b> &nbsp;·&nbsp; <b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork-Mac.zip">Download for Mac</a></b> &nbsp;·&nbsp; <a href="#install">How to install</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
 
 ## See it work
 
-![You ask your AI, press Load my plan in game, and the guide with its arrow appears and ticks itself](docs/img/demo.webp)
+![You ask your AI, press Load my plan in game, and the guide with its arrow appears and ticks itself](legwork/docs/img/demo.webp)
 
 You ask in your own words. Your AI checks your level, quests, bags and gear, looks the rest up in the game's data, and saves a guide. You press **Load my plan**, and play. Next time you ask, it knows what came of its last advice and goes on from there.
 
@@ -22,15 +22,15 @@ You ask in your own words. Your AI checks your level, quests, bags and gear, loo
 
 ## Ask without leaving the game
 
-![In game: you ask whether a dagger is better, the answer comes back in the same window, and a plan starts in your guide](docs/img/chat.jpg)
+![In game: you ask whether a dagger is better, the answer comes back in the same window, and a plan starts in your guide](legwork/docs/img/chat.jpg)
 
 Click the orc icon and type. **Your own Claude, ChatGPT or Gemini** answers in the same window, with Legwork's tools and your character as it stands that second: your level, your gear, your bags, your quest counts, the item you just pointed at. Ask for a guide and it starts by itself, with the arrow. There is no loading screen and nothing to pay on top of the plan you have. It's one window with three tabs: Ask, Guides and Setup.
 
-It takes the AI whose app is open on the same computer; the button at the top of the window picks another. Each has one sign-in the first time, and every question counts toward that plan's limits. **This part is new:** Claude and ChatGPT have answered in the real game on a Mac, in 16 to 20 seconds; Windows and Gemini are tested outside the game so far. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](docs/REFERENCE.md#asking-inside-the-game).
+It takes the AI whose app is open on the same computer; the button at the top of the window picks another. Each has one sign-in the first time, and every question counts toward that plan's limits. **This part is new:** Claude and ChatGPT have answered in the real game on a Mac, in 16 to 20 seconds; Windows and Gemini are tested outside the game so far. If your computer won't have it, the same question goes with one loading screen. [How it works, and what it does on your screen](legwork/docs/REFERENCE.md#asking-inside-the-game).
 
 ## In the game
 
-![In game: two routes on the map, one arrow, the guide window and gear score on a tooltip](docs/img/ingame.jpg)
+![In game: two routes on the map, one arrow, the guide window and gear score on a tooltip](legwork/docs/img/ingame.jpg)
 
 One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and hand in.
 
@@ -42,7 +42,7 @@ One arrow, one guide, and every step ticks as you pick up, kill, loot, fly and h
 
 Each has its own tick behind the orc icon.
 
-![The Guides tab: your guide, What next, Hand in, Guide me and every guide you have](docs/img/home.jpg)
+![The Guides tab: your guide, What next, Hand in, Guide me and every guide you have](legwork/docs/img/home.jpg)
 
 **What next?**, **Hand in** and **Guide me** need no AI: they build guides from the game's data alone, as long as your AI app is open in the background. Type "Onyxia attunement" or "Scholomance key" and press Enter.
 
@@ -50,13 +50,13 @@ Each has its own tick behind the orc icon.
 
 **One installer, whichever AI you use.** Tick your apps, click **Install**, done. It brings everything it needs.
 
-1. Download it for [**Windows**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork.exe) or [**Mac**](https://github.com/kentarororo/legwork/raw/main/dist/Install-Legwork-Mac.zip) (unzip that one), and double-click it.
+1. Download it for [**Windows**](https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork.exe) or [**Mac**](https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork-Mac.zip) (unzip that one), and double-click it.
 2. The AI apps on your computer are ticked already: Claude, ChatGPT, Codex, Gemini, Claude Code, Cursor, VS Code, Devin or LM Studio. Click **Install**.
 3. Open your AI app, start the game, and click the orc by your minimap. If either was open, quit it first.
 
 Had an older Legwork, or the Claude extension? The installer takes it out, so there is only ever one.
 
-![The installer: which AI do you use, and what to do when it is done](docs/img/installer.jpg)
+![The installer: which AI do you use, and what to do when it is done](legwork/docs/img/installer.jpg)
 
 Legwork's installer has no paid signature, so your computer doesn't know it yet and asks if you trust it:
 
@@ -69,24 +69,24 @@ Legwork's installer has no paid signature, so your computer doesn't know it yet 
 
 ```sh
 # Mac or Linux, in Terminal
-curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kentarororo/legwork/main/legwork/install.sh | sh
 ```
 ```powershell
 # Windows, in PowerShell
-irm https://raw.githubusercontent.com/kentarororo/legwork/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/kentarororo/legwork/main/legwork/install.ps1 | iex
 ```
 
-**Let your AI do it.** Tell an agent that can run commands *"Install Legwork from github.com/kentarororo/legwork"*.
+**Let your AI do it.** Tell an agent that can run commands *"Install Legwork from github.com/kentarororo/legwork"*. The steps for it are in [AGENTS.md](legwork/AGENTS.md).
 
-**Claude only, without an installer.** Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/dist/legwork.mcpb), open **Settings > Extensions** in Claude, drag the file onto that page and click **Install**. On Windows, don't double-click it. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.) Then ask Claude *"Connect Legwork to my game"* and choose **Always allow**.
+**Claude only, without an installer.** Download [**legwork.mcpb**](https://github.com/kentarororo/legwork/raw/main/legwork/dist/legwork.mcpb), open **Settings > Extensions** in Claude, drag the file onto that page and click **Install**. On Windows, don't double-click it. (No Extensions row? **Settings > Desktop app**, then **Manage** next to **Extensions**.) Then ask Claude *"Connect Legwork to my game"* and choose **Always allow**.
 
 </details>
 
-The addons are about 285 MB the first time, a few minutes on a slow line. After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](docs/GUIDE.md).
+The addons are about 285 MB the first time, a few minutes on a slow line. After that Legwork updates itself. Something not working? Ask your AI to *"run the Legwork doctor"*, or read the [guide](legwork/docs/GUIDE.md).
 
 ### Your first login
 
-![The Setup tab: two buttons, or one tick each](docs/img/choose.jpg)
+![The Setup tab: two buttons, or one tick each](legwork/docs/img/choose.jpg)
 
 Tick what you like and press **Done**. Then click the **Guides** tab and **Load my plan** once, so Legwork can see your character. That is the setup for every addon it brings: their own welcome, setup and what's new windows are put away when you log in. There are no commands to learn.
 
@@ -104,7 +104,7 @@ Legwork builds on addons players already trust. Each one is its author's own rel
 | [**LFG Forever**](https://www.curseforge.com/wow/addons/lfg-forever) | Artefius | Finds dungeon and raid groups. |
 | [**TacoTip**](https://www.curseforge.com/wow/addons/tacotip-gearscore) | AcidBomb, based on kebabstorm's TacoTip | Gear score, item level and talents when you point at a player. |
 
-Don't want one? Untick it, or tell your AI. Prices for gold plans come from [Auctionator](https://www.curseforge.com/wow/addons/auctionator) if you have it. Who does which job, and how to change it: [every detail](docs/REFERENCE.md#what-is-on-out-of-the-box).
+Don't want one? Untick it, or tell your AI. Prices for gold plans come from [Auctionator](https://www.curseforge.com/wow/addons/auctionator) if you have it. Who does which job, and how to change it: [every detail](legwork/docs/REFERENCE.md#what-is-on-out-of-the-box).
 
 ## What it never does
 
@@ -117,22 +117,22 @@ Legwork reads the files the game writes and saves your plans in an addon file, t
 
 ## How it works
 
-![Your AI app, Legwork and the game, and what goes between them](docs/img/how.jpg)
+![Your AI app, Legwork and the game, and what goes between them](legwork/docs/img/how.jpg)
 
-An addon can't go online or read files while you play. So, apart from [questions you type in the game](docs/REFERENCE.md#asking-inside-the-game), the game saves your character at each loading screen, Legwork reads it for your AI, checks every plan against the game's data, and puts it where the game picks it up. More: [how it works](docs/REFERENCE.md#how-it-works) and [how plans are checked](docs/HARNESS.md).
+An addon can't go online or read files while you play. So, apart from [questions you type in the game](legwork/docs/REFERENCE.md#asking-inside-the-game), the game saves your character at each loading screen, Legwork reads it for your AI, checks every plan against the game's data, and puts it where the game picks it up. More: [how it works](legwork/docs/REFERENCE.md#how-it-works) and [how plans are checked](legwork/docs/HARNESS.md).
 
-**New, and still being tested in the real game.** Most of Legwork is tested against a mocked game and the addons' real files. See the [known gaps](docs/REFERENCE.md#known-gaps), and [tell us](https://github.com/kentarororo/legwork/issues) when a guide goes wrong.
+**New, and still being tested in the real game.** Most of Legwork is tested against a mocked game and the addons' real files. See the [known gaps](legwork/docs/REFERENCE.md#known-gaps), and [tell us](https://github.com/kentarororo/legwork/issues) when a guide goes wrong.
 
 ## More
 
-- [Guide with troubleshooting](docs/GUIDE.md)
-- [Every detail](docs/REFERENCE.md): settings, sets of addons, other AI apps, building it yourself
-- [Changelog](docs/CHANGELOG.md)
-- [For AI agents](AGENTS.md)
-- [Working on Legwork](docs/CONTRIBUTING.md): how to help build it
+- [Guide with troubleshooting](legwork/docs/GUIDE.md)
+- [Every detail](legwork/docs/REFERENCE.md): settings, sets of addons, other AI apps, building it yourself
+- [Changelog](legwork/docs/CHANGELOG.md)
+- [For AI agents](legwork/AGENTS.md)
+- [Working on Legwork](.github/CONTRIBUTING.md): how to help build it
 
 ## Credits and licence
 
-Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](docs/THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm, and to lucasmenares, whose Forever AI Companion showed how a question can be answered inside the game.
+Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](legwork/docs/THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm, and to lucasmenares, whose Forever AI Companion showed how a question can be answered inside the game.
 
 Legwork is a fan project, not made or endorsed by Blizzard Entertainment or by the authors of the addons it works with. Its code is written with AI (Claude). The pictures on this page are illustrations: the orc and the landscapes are AI-made, the windows are drawn to match the real ones, and none of it is Blizzard's art.
