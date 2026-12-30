@@ -87,7 +87,7 @@ And every job in game has one owner, so nothing is done twice:
 | Job | Who does it | Change it |
 | --- | --- | --- |
 | Guide steps, the arrow, map pins, ticking | **Polestar** | Set Polestar to Not used and Legwork's own step card and arrow take over. |
-| The route lines on your map | **Polestar** and **PathLab**: each draws the way it finds to your step. | **Setup > Sets > Show one**, or ask your AI. |
+| The route lines on your map | **Polestar** draws the proper way to your step, **PathLab** the learned shortcut. | **Setup > Sets > Show one**, or ask your AI. |
 | The way to any other spot you click | **PathLab** | |
 | Maps inside dungeons | **Dungeon Maps Navigation**: your map key (M) opens the full map with bosses and loot; Shift+M shows and hides its see-through overlay map. One chat line at your first dungeon names both. | The orc icon's list, or ask your AI. |
 | The run inside a dungeon: time, bosses, the dungeon's quests | **OneForAll**'s Dungeon tracker (a small window that opens when you walk in) | OneForAll's own settings. |
@@ -124,7 +124,7 @@ The change takes effect the next time you press Load my plan, and the game says 
 | [**Polestar**](https://www.curseforge.com/wow/addons/polestar) | The Polestar authors | Plays every Legwork guide: the steps, the arrow, the map pins and the ticking. Its item database gives gear plans full item stats and drop chances. |
 | [**Dungeon Maps Navigation**](https://www.curseforge.com/wow/addons/dungeon-maps-navigation) | Stiven_RS, maps of the new dungeons by Santiago Reyes | A map of every dungeon with its bosses and loot; inside a dungeon it opens with M. |
 | [**LFG Forever**](https://www.curseforge.com/wow/addons/lfg-forever) | Artefius | Finds dungeon and raid groups: filters by role, class and level on the game's own Group Finder, and a raid manager. `/lfg` opens it. |
-| [**PathLab**](https://www.curseforge.com/wow/addons/pathlab) | JomDarbert | Finds the way to where you're going and draws it on your map and minimap. `/pathlab` opens it. |
+| [**PathLab**](https://www.curseforge.com/wow/addons/pathlab) | JomDarbert | Finds the learned shortcut to each step, and the way to any place you click, on your map and minimap. `/pathlab` opens it. |
 | [**TacoTip**](https://www.curseforge.com/wow/addons/tacotip-gearscore) | AcidBomb, based on kebabstorm's TacoTip | Gear score, item level and talents in the tooltip when you point at a player. `/tacotip` opens its settings. |
 
 Optional, not included: [**Auctionator**](https://www.curseforge.com/wow/addons/auctionator) (your own auction prices, needed for gold plans), [**RestedXP Guides**](https://www.curseforge.com/wow/addons/restedxp-guide) (real flight times for travel steps; without it they are learned as you fly), and [**BigWigs**](https://www.curseforge.com/wow/addons/big-wigs) or [**DBM**](https://www.curseforge.com/wow/addons/deadly-boss-mods) for boss fights. Legwork plans the route through a dungeon, not the fight.
@@ -133,13 +133,18 @@ Optional, not included: [**Auctionator**](https://www.curseforge.com/wow/addons/
 
 All seven are their authors' work, not Legwork's, and none of their code is inside Legwork's own files: Legwork reads their data from your AddOns folder and talks to Polestar and PathLab through their public APIs. Polestar is GPL-3.0, OneForAll - Forever is GPL-3.0-or-later, and LFG Forever is GPL-3.0. TacoTip is MIT. QuestieDB is included under the GPL-3.0 terms its licence file gives for copying. Dungeon Maps Navigation and PathLab are all rights reserved and are included with their authors' permission; they are not under Legwork's licence. Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm. Details: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Legwork's copies are the versions it was tested with, and they update when a new Legwork carries newer ones. For an author's newest release, install that addon from CurseForge: from then on that copy is yours and Legwork leaves it alone.
+Legwork looks for an author's newer release every few hours and puts it in by itself; the game picks it up at its next start. An older copy is updated whoever installed it, and a newer one is left alone.
 
-### PathLab and Polestar: two routes to compare
+### Two routes: the proper way and the learned shortcut
 
-Polestar draws route lines to your guide's step, and PathLab follows the same guide and draws the way it finds. The two can differ, and seeing both is useful, so both are on.
+Your map shows two ways to your guide's step, and both are on:
 
-- **Rather have one line?** Open **Setup > Sets** and click **Show one**. Polestar draws the way, and Legwork switches PathLab's own option **Follow guides** off. PathLab still goes where you click on the map. **Show both** puts it back.
+- **The proper way**, drawn by Polestar: by road unless the road is about 25% longer or more, off steep ground, and out of hostile towns.
+- **The learned shortcut**, drawn by PathLab: the fastest way it finds in its 3D model of the world, with ledges to jump, drops you survive, back ways into dungeons, flights, boats and zeppelins.
+
+On some trips the two are the same.
+
+- **Rather have one line?** Open **Setup > Sets** and click **Show one**. Only the proper way stays, and Legwork switches PathLab's own option **Follow guides** off. PathLab still goes where you click on the map. **Show both** puts it back.
 - **Your own choice in PathLab stays.** If you tick or untick **Follow guides** in PathLab yourself, Legwork leaves it.
 - **Polestar set to Not used.** Legwork's own step card and arrow show your guide, and Legwork hands the place of the step you're on to PathLab through its public API, which draws the way there. It takes the place back when the step changes. If you use PathLab's own on-screen arrow (its **Direction arrow** set to the one you can drag), Legwork's arrow hides, so there is one arrow. **Settings > PathLab draws the way to my step** switches the hand-off off. PathLab's **Follow guides** goes back to how it was.
 - **Another pathfinding addon next to PathLab** is listed on Sets like any other job done twice, and PathLab is never the one Legwork offers to pause.
@@ -503,7 +508,7 @@ The version lives in `connector/src/version.mjs`; the build refuses to run if `m
 
 - Asking inside the game has been played on one Mac only (0.32), with Claude and ChatGPT. On Windows it is tested outside the game: the picture as the addon draws it, read back at several screen sizes, dimmed and with colours changed; the way back into a mocked game; and starting the AI's program with a stand-in for its answers. Gemini has not answered a real question yet.
 - Almost nothing from 0.20.0 on has been played in the real game yet (one dungeon run on 22 Dec 2026): the step card, the helpers, the overlap check, the fit check, the calm screen, the list of what's on and the first-run install of the seven addons are tested against a mocked game and the addons' real files only.
-- The addons Legwork comes with are pinned to the versions it was tested with. An author's newer release reaches you when a new Legwork carries it, or straight away from CurseForge.
+- An author's newer release goes in by itself, so it can reach you before anyone has played it together with Legwork.
 - Legwork's guides use Polestar's goal types. A step that fits none of them (a free-text instruction) shows as a task you tick by hand in Polestar.
 - Polestar keeps nothing across a reload, so Legwork registers your 16 newest plans again each time you log in or reload. Older plans stay on Legwork's Guides tab.
 - Bank items are only known after you open your bank once; flight points after you open a flight map once.
@@ -528,7 +533,7 @@ GPL-3.0-only (see LICENSE). Legwork 0.14.0 and earlier were MIT, and those copie
 As little as it can, and this is all of it. It never writes Polestar's, OneForAll's, LFG Forever's or Dungeon Maps' settings.
 
 - **Asked through the addon's own chat command**, the same as you typing it, when you tick its line or once when Legwork starts small: `/polestar lite` and `/polestar full`, `/pathlab services`, and `/dnav overlay` (only when you tick or untick the map inside dungeons). Also `/polestar show`, when you walk into a dungeon or raid with a guide playing (Settings: **Keep my guide on screen in dungeons**).
-- **PathLab's Follow guides**, only when you ask for one route line ([how](#pathlab-and-polestar-two-routes-to-compare)).
+- **PathLab's Follow guides**, only when you ask for one route line ([how](#two-routes-the-proper-way-and-the-learned-shortcut)).
 - **Whole addons on or off** for this character, only from your click: the same tick as the game's own AddOns list.
 - **PathLab's note that its setup was done**, while Legwork puts other addons' pop-ups away ([how](#other-addons-pop-ups)).
 - **TacoTip's starting settings**, only for a player who has never run TacoTip: gear score, item level and talents on, the rest of its extras off. A player who has used TacoTip keeps every setting.

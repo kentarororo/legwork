@@ -333,7 +333,7 @@ Win.ADDONS = {
     what = "LFG Forever by Artefius: find a dungeon or raid group, filtered by role, class and level, with a raid manager. Also a tab on the game's Group Finder" },
   { name = "PathLab", folder = "Pathlab", slash = "/pathlab", need = "Included", bundled = true,
     without = "Legwork won't install or update it, and hands it no steps",
-    what = "PathLab by JomDarbert: finds the way to where you're going and draws it on your map and minimap. Polestar draws your guide's way, so PathLab leaves that alone unless you say otherwise in Sets (under Setup); without Polestar, Legwork hands it each step's place" },
+    what = "PathLab by JomDarbert: finds the learned shortcut to your guide's step, and the way to any place you click, on your map and minimap. Polestar draws the proper way next to it. Sets (under Setup) can keep it to one; without Polestar, Legwork hands it each step's place" },
   { name = "TacoTip", folder = "TacoTip", slash = "/tacotip", need = "Included", bundled = true,
     without = "Legwork won't install or update it",
     what = "TacoTip by AcidBomb, after kebabstorm's: gear score, item level and talents when you point at a player" },
@@ -770,20 +770,20 @@ function DRAW.sets()
   end
   -- Polestar and PathLab both draw the way to the step, unless the player wants one line (Route.lua).
   if ns.Route and ns.Route.Ours() and ns.Route.PolestarPlays() and ns.Route.Loaded() then
-    list[#list + 1] = { wide = true, overlap = "route1", b = "One route to your step: Polestar's.", c = "Show both",
+    list[#list + 1] = { wide = true, overlap = "route1", b = "One route to your step: the proper way.", c = "Show both",
       onClick = function()
         Set.Toggle("oneroute", false); ns.Route.Sync()
-        say("PathLab draws the way to your step too."); Win.Refresh()
+        say("Your map shows the learned shortcut to your step too."); Win.Refresh()
       end,
-      tip = { "The way to your step", { "Only Polestar draws it. PathLab still goes where you send it. Click to have PathLab draw its way too.", 1, 1, 1 } } }
+      tip = { "The way to your step", { "Your map shows the proper way, by road. Click to see the learned shortcut too: ledges, safe drops, back ways, flights and boats, as PathLab finds them.", 1, 1, 1 } } }
   elseif ns.Route and ns.Route.Both() then
-    list[#list + 1] = { wide = true, overlap = "route2", b = "Two routes to your step: Polestar's and PathLab's.", c = "Show one",
+    list[#list + 1] = { wide = true, overlap = "route2", b = "Two routes: the proper way and the learned shortcut.", c = "Show one",
       onClick = function()
         if not ns.Route.Unfollow() then say("PathLab hasn't saved its options yet. Open PathLab from its tile in My addons once and try again."); return end
         Set.Toggle("oneroute", true)
-        say("Polestar alone draws the way to your step now. PathLab still goes where you send it."); Win.Refresh()
+        say("Your map shows only the proper way to your step now. PathLab still goes where you send it."); Win.Refresh()
       end,
-      tip = { "The way to your step", { "Each addon finds its own way, so you can compare them. Click to keep only Polestar's: Legwork switches PathLab's own option \"Follow guides\" off, and this line puts it back.", 1, 1, 1 } } }
+      tip = { "The way to your step", { "The proper way goes by road (Polestar draws it). The learned shortcut uses ledges, safe drops, back ways, flights and boats (PathLab draws it). Click to keep only the proper way: Legwork switches PathLab's own option \"Follow guides\" off, and this line puts it back.", 1, 1, 1 } } }
   end
   do
     local off = S.Paused()

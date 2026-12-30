@@ -110,14 +110,14 @@ function R.Unfollow()
   ui().pathlabGuides = "legwork"
   return true
 end
-R.ONE = "One route: only Polestar draws the way to your guide's step. PathLab still goes where you send it"
-R.BOTH = "Two routes to your guide's step: Polestar's and PathLab's"
+R.ONE = "One route to your guide's step: the proper way. PathLab still goes where you send it"
+R.BOTH = "Two routes to your guide's step: the proper way and the learned shortcut"
 -- At login: says so when a line comes or goes.
 function R.Login()
   local did = R.Sync()
   if did then
     print("|cffffd14dLegwork:|r " .. (did == "off" and R.ONE .. ". For both, see Sets (under Setup) in the Legwork window."
-      or "PathLab draws the way to your guide's step again, next to Polestar's line. For one line, see Sets (under Setup) in the Legwork window."))
+      or "Your map shows the learned shortcut to your guide's step again, next to the proper way. For one line, see Sets (under Setup) in the Legwork window."))
   end
   return did ~= nil
 end

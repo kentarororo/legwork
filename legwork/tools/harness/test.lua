@@ -1944,13 +1944,13 @@ do
   check("both draw the way to the step, by default: Legwork knows and says nothing", R.Both() and not has("both draw") and not has("Two routes"), table.concat(lines, " | "))
   check("and that pair is not offered for pausing", #ns.Overlap.List() == 0, #ns.Overlap.List())
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check says who draws the way", has("Two routes to your guide's step: Polestar's and PathLab's"), table.concat(lines, " | "))
+  check("/lw check says who draws the way", has("Two routes to your guide's step: the proper way and the learned shortcut"), table.concat(lines, " | "))
   local asked = {}
   SLASH_POLESTAR1 = "/polestar"; SlashCmdList.POLESTAR = function(t) asked[#asked + 1] = "polestar:" .. tostring(t) end
   SLASH_PATHLABROUTE1 = "/pathlab"; SlashCmdList.PATHLABROUTE = function(t) asked[#asked + 1] = "pathlab:" .. tostring(t) end
   ns.Window.Show("sets")
   local function row(key) for _, r in ipairs(ns.Window.Rows()) do if r:IsShown() and r.lwRow and r.lwRow.overlap == key then return r end end end
-  check("Sets has one line for it", row("route2") ~= nil and row("route2").b:GetText():find("Two routes to your step", 1, true) ~= nil and row("route1") == nil)
+  check("Sets has one line for it", row("route2") ~= nil and row("route2").b:GetText():find("Two routes: the proper way and the learned shortcut", 1, true) ~= nil and row("route1") == nil)
   capture(); row("route2")._scripts.OnClick(row("route2"))
   check("PathLab hasn't saved its options yet: Legwork makes none for it", PathlabOptions == nil and has("hasn't saved its options yet") and not ns.Settings.On("oneroute"), table.concat(lines, " | "))
   -- The player turned PathLab's "Follow guides" off: one line, by itself.
@@ -1980,10 +1980,10 @@ do
   ns.Window.Show("sets")
   capture(); row("route2")._scripts.OnClick(row("route2"))
   check("Show one: PathLab stops following, Polestar isn't touched", PathlabOptions.guides == false and ns.Settings.On("oneroute") and R.Ours() and #asked == 0
-    and has("Polestar alone draws the way"), table.concat(lines, " | "))
+    and has("only the proper way to your step now"), table.concat(lines, " | "))
   check("that one option is all Legwork adds", keys(PathlabOptions) == "featureForm,guides,panel,setupForm" and PathlabOptions.panel == true, keys(PathlabOptions))
   capture(); SlashCmdList.LEGWORK("check")
-  check("/lw check says who draws the way and where the switch is", has("One route: only Polestar draws the way") and has("Settings: Only one route to my step"), table.concat(lines, " | "))
+  check("/lw check says who draws the way and where the switch is", has("One route to your guide's step: the proper way") and has("Settings: Only one route to my step"), table.concat(lines, " | "))
   check("Sets offers both again", row("route1") ~= nil and row("route2") == nil)
   capture(); row("route1")._scripts.OnClick(row("route1"))
   check("Show both: PathLab's option is put back", PathlabOptions.guides == nil and not ns.Settings.On("oneroute") and row("route2") ~= nil and #asked == 0)
@@ -2016,7 +2016,7 @@ do
     ns = game({ PS, PL }, {}, inbox())
     LegworkDB.ui.pathlabGuides = "legwork"
     capture(); ns.Route.Login()
-    check("0.29.2: PathLab's line is back after the update, with one chat line", PathlabOptions.guides == nil and ns.Route.Both() and #lines == 1 and has("next to Polestar's line"), table.concat(lines, " | "))
+    check("0.29.2: PathLab's line is back after the update, with one chat line", PathlabOptions.guides == nil and ns.Route.Both() and #lines == 1 and has("next to the proper way"), table.concat(lines, " | "))
     capture(); ns.Route.Login()
     check("and it is said once", #lines == 0)
   end
@@ -2114,7 +2114,7 @@ do
   check("out of the box: nobody sells, repairs or takes quests for you until you ask", w["Sell grey items"] == "nobody" and w["Repair at vendors"] == "nobody" and w["Accept and hand in quests"] == "nobody", w["Sell grey items"])
   check("out of the box: no job is done twice", #ns.Overlap.List() == 0, ns.Overlap.List()[1] and ns.Overlap.Line(ns.Overlap.List()[1]))
   capture(); SlashCmdList.LEGWORK("check"); print = say
-  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar and PathLab (each draws the way it finds); Maps inside dungeons: Dungeon Maps Navigation (M opens the map); Find a group: LFG Forever;"), table.concat(lines, " | "))
+  check("/lw check lists who does what", has("Who does what: Guide steps: Polestar; Arrow to your step: Polestar; Route on your map: Polestar and PathLab (the proper way and the learned shortcut); Maps inside dungeons: Dungeon Maps Navigation (M opens the map); Find a group: LFG Forever;"), table.concat(lines, " | "))
   ns.Snapshot.Take()
   local su = LegworkDB.chars[KEY].setup
   check("the snapshot carries the setup for the AI app", su ~= nil and su.who[1].job == "Guide steps" and su.who[1].who == "Polestar" and su.addons.Polestar == "loaded" and #su.twice == 0)
