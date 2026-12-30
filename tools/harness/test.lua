@@ -1,7 +1,7 @@
 -- Runs Legwork's Lua against a mocked game and checks what it does.
--- usage: lua5.1 harness/test.lua [addonDir]   (default: addon/Legwork next to this folder)
+-- usage: lua5.1 tools/harness/test.lua [addonDir]   (default: addon/Legwork in this repository)
 local here = (arg[0]:match("^(.*)[/\\]") or ".")
-local dir = arg[1] or (here .. "/../addon/Legwork")
+local dir = arg[1] or (here .. "/../../addon/Legwork")
 local passed, failed = 0, 0
 local say = print
 -- Clicks a tab of a Legwork window.

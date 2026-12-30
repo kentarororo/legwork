@@ -131,7 +131,7 @@ Optional, not included: [**Auctionator**](https://www.curseforge.com/wow/addons/
 
 **Each one is its author's own release, unchanged.** Legwork carries the zips exactly as their authors published them, licence files included (`dist/companions/`, with versions and checksums in `connector/companions.json`). When your AI app starts and one isn't in your AddOns folder, the connector downloads its zip from this repository, checks it against its checksum, and unpacks it next to Legwork; the game then tells you to restart once. **They stay up to date by themselves.** While your AI app is open, Legwork looks at this repository's list every few hours; when one of the seven has a newer release there, it goes in, whether Legwork or you put the old copy there, and the game says to restart once. Your own older copy is kept for two weeks in `Interface/Legwork-old-addons`. A copy newer than Legwork's is left alone, and so is one you work on yourself (a linked folder or one with `.git` in it). Your settings for an addon are not part of its folder and stay as they are. Ask your AI to *"update my addons"* to do it right now. **If one goes missing, Legwork puts it back**: while your AI app is open it keeps checking, repairs a copy of its own that lost files, and tries a failed download again. To do without one, set it to Not used (below); deleting its folder isn't enough. **Settings > Install and update the addons Legwork comes with** switches all of it off.
 
-All seven are their authors' work, not Legwork's, and none of their code is inside Legwork's own files: Legwork reads their data from your AddOns folder and talks to Polestar and PathLab through their public APIs. Polestar is GPL-3.0, OneForAll - Forever is GPL-3.0-or-later, and LFG Forever is GPL-3.0. TacoTip is MIT. QuestieDB is included under the GPL-3.0 terms its licence file gives for copying. Dungeon Maps Navigation and PathLab are all rights reserved and are included with their authors' permission; they are not under Legwork's licence. Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm. Details: [THIRD_PARTY.md](../THIRD_PARTY.md).
+All seven are their authors' work, not Legwork's, and none of their code is inside Legwork's own files: Legwork reads their data from your AddOns folder and talks to Polestar and PathLab through their public APIs. Polestar is GPL-3.0, OneForAll - Forever is GPL-3.0-or-later, and LFG Forever is GPL-3.0. TacoTip is MIT. QuestieDB is included under the GPL-3.0 terms its licence file gives for copying. Dungeon Maps Navigation and PathLab are all rights reserved and are included with their authors' permission; they are not under Legwork's licence. Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm. Details: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Legwork's copies are the versions it was tested with, and they update when a new Legwork carries newer ones. For an author's newest release, install that addon from CurseForge: from then on that copy is yours and Legwork leaves it alone.
 
@@ -477,11 +477,11 @@ OneForAll's guides are read from your own install in a locked-down Lua sandbox: 
 | `addon/Legwork` | The in-game addon (Lua): snapshot, plan state, the hand-off to Polestar (`Polestar.lua`), the Legwork window and settings, loot/recipe/boss recording, the quiet helpers (`Helpers.lua`), the overlap check (`Overlap.lua`), who does each job and the settings your AI asked for (`Setup.lua`), the calm screen (`Screen.lua`) |
 | `addon/Legwork_Inbox` | Where plans live. The extension creates it for you; it's here for reference |
 | `connector/` | The connector: a Node MCP server, packaged for Claude desktop as `legwork.mcpb` and runnable by any MCP app. Reads Questie's Forever database and your snapshot, writes plans. `src/harness.mjs` holds the research brief and the review of AI-written plans, `src/fit.mjs` the fit check every plan passes ([docs/HARNESS.md](HARNESS.md)) |
-| `harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
-| `scripts/build.mjs` | Builds `dist/` |
-| `installer/` | The double-click installers: `legwork.nsi` and `install.mjs` for Windows, `Install Legwork.command` for Mac. Both download the newest Legwork, so they are only built again when they change themselves |
+| `tools/harness/` | Lua 5.1 mock of the WoW API, and the addon's tests |
+| `tools/scripts/build.mjs` | Builds `dist/` |
+| `tools/installer/` | The double-click installers: `legwork.nsi` and `install.mjs` for Windows, `Install Legwork.command` for Mac. Both download the newest Legwork, so they are only built again when they change themselves |
 | `install.sh`, `install.ps1` | The one-line installers for Mac/Linux and Windows; they download `dist/legwork.mcpb` and run `start.mjs setup` (`connector/src/setup.mjs`) |
-| `connector/companions.json`, `dist/companions/` | The addons Legwork comes with, each its author's own release, unchanged (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip), and the list with their versions, licences and checksums. `scripts/refresh-companions.mjs` brings in new releases; `.github/workflows/addons.yml` runs it four times a day |
+| `connector/companions.json`, `dist/companions/` | The addons Legwork comes with, each its author's own release, unchanged (QuestieDB, OneForAll - Forever, Polestar, Dungeon Maps Navigation, LFG Forever, PathLab, TacoTip), and the list with their versions, licences and checksums. `tools/scripts/refresh-companions.mjs` brings in new releases; `.github/workflows/addons.yml` runs it four times a day |
 | `AGENTS.md` | Install and update steps for AI agents |
 
 ## Build and test
@@ -493,8 +493,8 @@ npm run test:lua              # the addon against a mocked game and a stand-in f
 LEGWORK_TEST_POLESTAR_SRC=".../AddOns/Polestar" npm run test:lua   # also check every guide with Polestar's own validator
 LEGWORK_TEST_WOW="/Applications/World of Warcraft" npm test   # also end-to-end on your real Questie data
 LEGWORK_TEST_POLESTAR=".../AddOns/Polestar_ItemDB" LEGWORK_TEST_WOW=... npm test   # and with Polestar item stats
-node ../scripts/build.mjs     # dist/Legwork-addon.zip and dist/legwork.mcpb
-node ../scripts/build-installer.mjs   # the double-click installers; only after a change in installer/ (needs makensis)
+node ../tools/scripts/build.mjs     # dist/Legwork-addon.zip and dist/legwork.mcpb
+node ../tools/scripts/build-installer.mjs   # the double-click installers; only after a change in tools/installer/ (needs makensis)
 ```
 
 The version lives in `connector/src/version.mjs`; the build refuses to run if `manifest.json`, `package.json` or `Legwork.toc` disagree.

@@ -1,2 +1,2 @@
 @AGENTS.md
-@CONTRIBUTING.md
+@docs/CONTRIBUTING.md

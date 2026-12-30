@@ -127,12 +127,12 @@ An addon can't go online or read files while you play. So, apart from [questions
 
 - [Guide with troubleshooting](docs/GUIDE.md)
 - [Every detail](docs/REFERENCE.md): settings, sets of addons, other AI apps, building it yourself
-- [Changelog](CHANGELOG.md)
+- [Changelog](docs/CHANGELOG.md)
 - [For AI agents](AGENTS.md)
-- [Working on Legwork](CONTRIBUTING.md): how to help build it
+- [Working on Legwork](docs/CONTRIBUTING.md): how to help build it
 
 ## Credits and licence
 
-Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm, and to lucasmenares, whose Forever AI Companion showed how a question can be answered inside the game.
+Legwork is GPL-3.0-only ([LICENSE](LICENSE)). The addons it brings belong to their authors and keep their own licences: see [THIRD_PARTY.md](docs/THIRD_PARTY.md). Thank you to the Questie team, Smoergi, the Polestar authors, Stiven_RS, Santiago Reyes (Atlas de Azeroth Forever), Artefius, JomDarbert, AcidBomb and kebabstorm, and to lucasmenares, whose Forever AI Companion showed how a question can be answered inside the game.
 
 Legwork is a fan project, not made or endorsed by Blizzard Entertainment or by the authors of the addons it works with. Its code is written with AI (Claude). The pictures on this page are illustrations: the orc and the landscapes are AI-made, the windows are drawn to match the real ones, and none of it is Blizzard's art.

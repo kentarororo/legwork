@@ -122,7 +122,7 @@ test('A release kept in parts is joined, checked as a whole and installed', asyn
   assert.deepEqual(loadManifest(dir), {});
 });
 
-// A small copy of the repository leaves dist/companions out (CONTRIBUTING.md). GitHub always has it.
+// A small copy of the repository leaves dist/companions out (docs/CONTRIBUTING.md). GitHub always has it.
 const NO_ZIPS = !process.env.CI && !fs.existsSync(path.join(here, '..', '..', 'dist', 'companions')) && 'dist/companions is not in this copy';
 test('Each release in dist matches the list, and is its author\'s own zip with its licence', { skip: NO_ZIPS }, () => {
   const m = loadManifest(path.join(here, '..'));
@@ -403,7 +403,7 @@ test('0.36.0: an author\'s new release arrives without a new Legwork', async () 
 });
 
 test('0.36.0: a new release is taken into the list only when it is that addon, whole and for WoW Forever', async () => {
-  const { take, look, SOURCES } = await import('../../scripts/refresh-companions.mjs');
+  const { take, look, SOURCES } = await import('../../tools/scripts/refresh-companions.mjs');
   const real = loadManifest(path.join(here, '..'));
   assert.deepEqual(Object.keys(SOURCES).sort(), Object.keys(real).sort(), 'every addon Legwork comes with has a place to look for new releases');
   const zip = (v, more = {}, face = '16001') => makeZip({ 'MapAddon/MapAddon.toc': `## Interface: ${face}\n## Version: ${v}\nCore.lua\n`, 'MapAddon/Core.lua': '--', ...more });

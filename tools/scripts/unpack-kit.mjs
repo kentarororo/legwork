@@ -1,10 +1,10 @@
 // Unpacks the addons Legwork comes with into <folder>/Interface/AddOns, for the tests that want a real game folder.
-//   node scripts/unpack-kit.mjs <folder>
+//   node tools/scripts/unpack-kit.mjs <folder>
 import fs from 'fs';
 import path from 'path';
-import { unzip } from '../connector/src/selfupdate.mjs';
+import { unzip } from '../../connector/src/selfupdate.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const out = process.argv[2];
 if (!out) { console.error('Which folder?'); process.exit(1); }
 const addons = path.join(out, 'Interface', 'AddOns');

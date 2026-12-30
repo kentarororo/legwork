@@ -1,4 +1,4 @@
-// One-step setup for every AI app. The installer (installer/, or the install line: install.sh / install.ps1
+// One-step setup for every AI app. The installer (tools/installer/, or the install line: install.sh / install.ps1
 // at the repo root) unpacks legwork.mcpb into Legwork's own folder and runs `node start.mjs setup`, which:
 //   1. puts the Legwork addon and the Legwork_Inbox folder into the game's AddOns folder;
 //   2. adds Legwork to every AI app it finds on this computer, or to the ones the player ticked (--apps):

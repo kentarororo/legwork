@@ -1,32 +1,32 @@
 #!/usr/bin/env node
 // Legwork play simulator: a pretend World of Warcraft Forever character that runs the REAL addon (through
-// sim/play.lua and the harness mocks) and the REAL connector, with quest data from a real Questie install.
+// tools/sim/play.lua and the harness mocks) and the REAL connector, with quest data from a real Questie install.
 // The world itself is simulated: you move, accept quests, make objective progress and hand in with
 // commands, and the sim checks you're standing in the right place.
 //
-//   node sim/lw.mjs new  <dir> <persona.json>       make a character (see sim/personas/)
-//   node sim/lw.mjs look <dir>                      where you are, your quest log, bags
-//   node sim/lw.mjs do   <dir> <action> [args]      act in the world (see ACTIONS below)
-//   node sim/lw.mjs game <dir> [what] [arg]         a loading screen of the real addon: login, snapshot,
+//   node tools/sim/lw.mjs new  <dir> <persona.json>       make a character (see tools/sim/personas/)
+//   node tools/sim/lw.mjs look <dir>                      where you are, your quest log, bags
+//   node tools/sim/lw.mjs do   <dir> <action> [args]      act in the world (see ACTIONS below)
+//   node tools/sim/lw.mjs game <dir> [what] [arg]         a loading screen of the real addon: login, snapshot,
 //                                                  then look | sync | ask "text" | button gear|gold|next|dungeon:<name>
 //                                                  | replan | skip [n] | tick [n] | follow <planId> | slash "<cmd>"
-//   node sim/lw.mjs ai   <dir> <tool> ['{json}'] [<tool> '{json}' ...]   call connector tools as the player's AI
+//   node tools/sim/lw.mjs ai   <dir> <tool> ['{json}'] [<tool> '{json}' ...]   call connector tools as the player's AI
 //                                                  would; "$draft" = the last draft_id (resolve_goal + save_plan in one call)
-//   node sim/lw.mjs ai   <dir> list                 the connector's tools
-//   node sim/lw.mjs app  <dir> [seconds]            keep the AI app open for a while (the connector answers
+//   node tools/sim/lw.mjs ai   <dir> list                 the connector's tools
+//   node tools/sim/lw.mjs app  <dir> [seconds]            keep the AI app open for a while (the connector answers
 //                                                  buttons by itself, as in 0.9.0), then close it
 // Needs LEGWORK_TEST_WOW (or /home/user/wow/raw) with Questie installed.
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { findGameDir, paths } from '../connector/src/character.mjs';
-import { QuestieDB } from '../connector/src/db.mjs';
-import { Zones } from '../connector/src/zones.mjs';
-import { Planner } from '../connector/src/planner.mjs';
+import { findGameDir, paths } from '../../connector/src/character.mjs';
+import { QuestieDB } from '../../connector/src/db.mjs';
+import { Zones } from '../../connector/src/zones.mjs';
+import { Planner } from '../../connector/src/planner.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.join(HERE, '..');
+const ROOT = path.join(HERE, '..', '..');
 // The MCP client comes from the connector's own install (npm install in connector/ first).
 const SDK = path.join(ROOT, 'connector', 'node_modules', '@modelcontextprotocol', 'sdk', 'dist', 'esm', 'client');
 const { Client } = await import(path.join(SDK, 'index.js'));
@@ -103,7 +103,7 @@ function cmdNew(dir, personaFile) {
   for (const id of pe.logComplete || []) { accept(dir, st, id, true); const o = st.objectives[id] || []; o.forEach(x => { x.finished = true; x.numFulfilled = x.numRequired; }); st.log.find(l => l.id === id).complete = true; }
   save(dir, st);
   note(dir, `new character: level ${st.level} ${st.raceFile} ${st.class} in ${zoneOf(st.map)}; ${completed.size} quests done`);
-  console.log(`Made ${st.name}, level ${st.level} ${st.raceFile} ${st.class}, ${st.faction}, in ${zoneOf(st.map)} (${(st.x * 100).toFixed(1)}, ${(st.y * 100).toFixed(1)}). ${completed.size} quests already done, ${st.log.length} in the log.\nNext: node sim/lw.mjs game ${dir}   (logs in and takes the first snapshot)`);
+  console.log(`Made ${st.name}, level ${st.level} ${st.raceFile} ${st.class}, ${st.faction}, in ${zoneOf(st.map)} (${(st.x * 100).toFixed(1)}, ${(st.y * 100).toFixed(1)}). ${completed.size} quests already done, ${st.log.length} in the log.\nNext: node tools/sim/lw.mjs game ${dir}   (logs in and takes the first snapshot)`);
 }
 
 // ---------- the world ----------

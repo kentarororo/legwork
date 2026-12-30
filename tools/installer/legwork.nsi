@@ -1,6 +1,6 @@
 ; Install-Legwork.exe: one page (which AI apps, which game folder), then everything by itself.
 ; It brings Node.js, so nothing has to be installed first, and downloads the newest Legwork, so this file rarely
-; changes. Built by scripts/build-installer.mjs. No administrator rights: all of it is the player's own.
+; changes. Built by tools/scripts/build-installer.mjs. No administrator rights: all of it is the player's own.
 Unicode true
 !include MUI2.nsh
 !include nsDialogs.nsh
@@ -303,8 +303,8 @@ Section
   SetOutPath "$PLUGINSDIR\setup"
   SetOverwrite on
   File "${SRC}/install.mjs"
-  File "${SRC}/../connector/src/selfupdate.mjs"
-  File "${SRC}/../connector/src/version.mjs"
+  File "${SRC}/../../connector/src/selfupdate.mjs"
+  File "${SRC}/../../connector/src/version.mjs"
   SetOutPath "$INSTDIR"
   SetDetailsPrint both
 

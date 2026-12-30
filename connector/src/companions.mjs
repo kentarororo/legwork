@@ -46,7 +46,7 @@ function checked(m) {
   } catch { return {}; }
 }
 
-// The same list as it is on GitHub now. A new release of an addon goes in there (scripts/refresh-companions.mjs)
+// The same list as it is on GitHub now. A new release of an addon goes in there (tools/scripts/refresh-companions.mjs)
 // without a new Legwork. Kept in Legwork's folder, so it is asked for every few hours and works offline.
 export const LIST_URL = `${REPO_RAW}/main/connector/companions.json`;
 const LIST_AGE = 3 * 3600e3;

@@ -110,7 +110,7 @@ So every plan that reaches the game goes through one door (`storePlan`), and tha
 
 - `connector/test/harness.test.mjs` runs the review on a made-up quest table: every rule, both ways.
 - `connector/test/live.test.mjs` runs the whole loop against real Questie data through a real MCP client: a lazy plan is refused, the fix is applied, the plan saves, and the play log shows both.
-- `connector/test/fit.test.mjs` runs the fit check for both tools, and section 42 of `harness/test.lua` checks the addon hands Polestar the same goals the fit check counted on.
+- `connector/test/fit.test.mjs` runs the fit check for both tools, and section 42 of `tools/harness/test.lua` checks the addon hands Polestar the same goals the fit check counted on.
 - The play log (`WTF/Legwork-log.jsonl`) records each `brief`, each `review` with its score and each `fit`. A feedback report (the Send feedback prompt, or "send feedback" in any AI app) lists them next to how each step played, so a guide that played badly can be matched to how it was made.
 
 Set `LEGWORK_NO_REVIEW=1` in the connector's environment to switch the review off.

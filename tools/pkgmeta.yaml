@@ -1,4 +1,4 @@
-# For the CurseForge packager (BigWigsMods/packager), used once Legwork is published there.
+# For the CurseForge packager (BigWigsMods/packager, with -m tools/pkgmeta.yaml), used once Legwork is published there.
 # Through CurseForge there is no connector to install the addons Legwork works with, so the CurseForge app
 # installs them as dependencies. (Legwork reads QuestieDB, which Questie brings.)
 package-as: Legwork
@@ -9,11 +9,9 @@ move-folders:
 ignore:
   - addon
   - connector
-  - harness
+  - tools
   - docs
   - dist
-  - scripts
-  - sim
 
 required-dependencies:
   - polestar

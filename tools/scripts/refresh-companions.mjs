@@ -1,8 +1,8 @@
 // Brings the addons Legwork comes with up to their authors' newest releases: puts each new zip, unchanged, in
 // dist/companions and its version, size and SHA-256 in connector/companions.json. Players get it from there within
 // hours, without a new Legwork (freshList in connector/src/companions.mjs).
-//   node scripts/refresh-companions.mjs --from <folder>   zips you downloaded from the authors' pages yourself
-//   node scripts/refresh-companions.mjs                   asks for them: CurseForge through its official API (needs
+//   node tools/scripts/refresh-companions.mjs --from <folder>   zips you downloaded from the authors' pages yourself
+//   node tools/scripts/refresh-companions.mjs                   asks for them: CurseForge through its official API (needs
 //                                                         CURSEFORGE_API_KEY), GitHub for authors who release there
 // .github/workflows/addons.yml runs the second one on a schedule, tests Legwork with what came in, and commits it.
 // CurseForge wants a key from programs that download (https://docs.curseforge.com): without one it is not asked,
@@ -11,11 +11,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { unzip } from '../connector/src/selfupdate.mjs';
-import { newer } from '../connector/src/version.mjs';
-import { broken } from '../connector/src/companions.mjs';
+import { unzip } from '../../connector/src/selfupdate.mjs';
+import { newer } from '../../connector/src/version.mjs';
+import { broken } from '../../connector/src/companions.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const FOREVER = 88568; // CurseForge's id for the game version "WoW Forever"
 export const SOURCES = {
   QuestieDB: { curse: 1696795, file: /-Forever\.zip$/ }, OneForAll: { curse: 1714201 },
@@ -99,7 +99,7 @@ async function newest(key) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const listAt = path.join(root, 'connector', 'companions.json');
-  const list = JSON.parse(fs.readFileSync(listAt, 'utf8')), opts = { dist: path.join(root, 'dist'), thirdParty: path.join(root, 'THIRD_PARTY.md') };
+  const list = JSON.parse(fs.readFileSync(listAt, 'utf8')), opts = { dist: path.join(root, 'dist'), thirdParty: path.join(root, 'docs', 'THIRD_PARTY.md') };
   const from = process.argv.includes('--from') ? process.argv[process.argv.indexOf('--from') + 1] : null;
   const zips = from ? fs.readdirSync(from).filter(f => f.endsWith('.zip')).map(f => fs.readFileSync(path.join(from, f))) : [];
   const done = []; let failed = 0;

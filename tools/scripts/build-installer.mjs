@@ -1,14 +1,14 @@
-// Builds dist/Install-Legwork.exe (Windows) and dist/Install-Legwork-Mac.zip from installer/. Needs makensis (apt install nsis, brew install makensis).
-// The .exe downloads the newest Legwork when it runs, so it is only built again when installer/ or Node.js changes:
+// Builds dist/Install-Legwork.exe (Windows) and dist/Install-Legwork-Mac.zip from tools/installer/. Needs makensis (apt install nsis, brew install makensis).
+// The .exe downloads the newest Legwork when it runs, so it is only built again when tools/installer/ or Node.js changes:
 // a file that stays the same is also one that Windows gets to know (SmartScreen counts per file).
-//   node scripts/build-installer.mjs
+//   node tools/scripts/build-installer.mjs
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const INSTALLER = '1.0';
 const NODE = '24.24.0', SHA = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'; // win-x64/node.exe in nodejs.org's SHASUMS256.txt
 

@@ -8,7 +8,7 @@ Small team, few rules. If something here gets in your way, change it.
 
 | | Files | What happens on `main` |
 |---|---|---|
-| **Normal work** | `addon/`, `connector/`, `harness/`, `docs/` and the rest | Nothing yet. Players get it with the next release. |
+| **Normal work** | `addon/`, `connector/`, `tools/`, `docs/` and the rest | Nothing yet. Players get it with the next release. |
 | **Goes live at once** | `dist/`, `connector/src/version.mjs`, `connector/companions.json`, `connector/logbook.json`, `install.sh`, `install.ps1` | Players get it within a day, some of it within hours. |
 
 Leave the second kind out of a normal change. If you do need one of them, say so in the pull request and wait for an OK from Ken (@kentarororo).
@@ -29,12 +29,12 @@ Don't bump the version, edit `CHANGELOG.md` or build `dist/` in a pull request. 
 - Anything goes: a bug, an idea, a question. No form needed.
 - **Taking one?** Assign yourself. That is the whole sign-up.
 - Write "Fixes #12" in the pull request and the issue closes by itself.
-- A report names one case; fix the kind of mistake (see [AGENTS.md](AGENTS.md#fixing-a-report)).
+- A report names one case; fix the kind of mistake (see [AGENTS.md](../AGENTS.md#fixing-a-report)).
 - This repository is public. Leave out character and realm names, and never attach a raw combat log: it holds other players' names.
 
 ## Releases
 
-Ken (with Claude) puts them out, often the same day. Want yours out now? Say so in the pull request. The steps, if you're curious: raise the version everywhere it stands, add the line to `CHANGELOG.md`, `node scripts/build.mjs`, all tests, push. `main` should always be fit to release.
+Ken (with Claude) puts them out, often the same day. Want yours out now? Say so in the pull request. The steps, if you're curious: raise the version everywhere it stands, add the line to `CHANGELOG.md`, `node tools/scripts/build.mjs`, all tests, push. `main` should always be fit to release.
 
 ## Get the code
 
@@ -69,6 +69,6 @@ To go back to the normal Legwork: delete the link, take your entry out of the se
 
 ## Where things are
 
-`addon/Legwork` is the addon (Lua), `connector/` the program the AI app talks to (Node.js), `harness/` the pretend game for the addon's tests. [docs/REFERENCE.md](docs/REFERENCE.md) describes the parts, and [docs/HARNESS.md](docs/HARNESS.md) explains how a guide is checked. If you work with an AI, it reads [AGENTS.md](AGENTS.md) and this page by itself.
+`addon/Legwork` is the addon (Lua), `connector/` the program the AI app talks to (Node.js), `tools/harness/` the pretend game for the addon's tests. [REFERENCE.md](REFERENCE.md) describes the parts, and [HARNESS.md](HARNESS.md) explains how a guide is checked. If you work with an AI, it reads [AGENTS.md](../AGENTS.md) and this page by itself.
 
 Legwork is GPL-3.0-only, and so is what you add. No code, data, art or guide text from the addons it works with goes into its own files, and no Blizzard art goes into the repository.

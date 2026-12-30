@@ -24,7 +24,7 @@ const MESSAGE = (over = {}) => Object.entries({ v: 1, id: `${NOW}-1`, c: 'Hunter
   z: 'Un\'Goro Crater|Marshal\'s Refuge', h: '18816|Perdition\'s Blade', w: 'Devilsaur|55|6498|elite', d: '4001,4002', g: '1:9002,16:18816', o: '786:0:5/8,1/1;4003:1:', b: '6948x1,9001x3', ...over })
   .map(([k, v]) => `${k}=${v}`).join('\n');
 
-// The cells as the addon itself makes them (harness/strip.lua runs addon/Legwork/Send.lua), or the same made here
+// The cells as the addon itself makes them (tools/harness/strip.lua runs addon/Legwork/Send.lua), or the same made here
 // on a computer without Lua. squeeze: compressed, the way the game's own C_EncodingUtil does it.
 function drawn(text, squeeze = false) {
   const body = squeeze ? zlib.deflateSync(Buffer.from(text)) : Buffer.from(text), h = Buffer.alloc(10);
@@ -39,7 +39,7 @@ function drawn(text, squeeze = false) {
 function cells(text) {
   if (!lua) return drawn(text);
   const f = path.join(tmp(), 'm.txt'); fs.writeFileSync(f, text);
-  return execFileSync(lua, [path.join(here, '..', '..', 'harness', 'strip.lua'), f], { encoding: 'utf8' }).trim().split('\n').map(r => [...r].map(Number));
+  return execFileSync(lua, [path.join(here, '..', '..', 'tools', 'harness', 'strip.lua'), f], { encoding: 'utf8' }).trim().split('\n').map(r => [...r].map(Number));
 }
 // A game picture with those cells in its top left corner. look(rgb) is what the screen does to a colour.
 function picture(rows, { width = 1920, height = 1080, cell = 4, lit = 90, notch = 0, look = c => c } = {}) {

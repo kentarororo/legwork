@@ -20,7 +20,7 @@ jobs:
         working-directory: connector
       - name: Ask for new releases
         id: refresh
-        run: node scripts/refresh-companions.mjs
+        run: node tools/scripts/refresh-companions.mjs
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -28,7 +28,7 @@ jobs:
         if: steps.refresh.outputs.updated
         run: |
           sudo apt-get install -y lua5.1
-          node scripts/unpack-kit.mjs "$RUNNER_TEMP/kit"
+          node tools/scripts/unpack-kit.mjs "$RUNNER_TEMP/kit"
           export LEGWORK_TEST_WOW="$RUNNER_TEMP/kit" LEGWORK_TEST_OFA="$RUNNER_TEMP/kit/Interface/AddOns/OneForAll"
           export LEGWORK_TEST_POLESTAR="$RUNNER_TEMP/kit/Interface/AddOns/Polestar_ItemDB"
           cd connector && npm test && npm run test:lua
@@ -38,7 +38,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A dist/companions connector/companions.json THIRD_PARTY.md
+          git add -A dist/companions connector/companions.json docs/THIRD_PARTY.md
           git commit -m "Newer addons: $UPDATED"
           git pull --rebase origin main
           git push origin HEAD:main

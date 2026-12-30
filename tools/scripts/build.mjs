@@ -1,14 +1,14 @@
 // Builds dist/: Legwork-addon.zip (the two addon folders, never a plans file) and legwork.mcpb
 // (the Claude desktop extension). Fails if the version numbers disagree.
-//   node scripts/build.mjs
+//   node tools/scripts/build.mjs
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
-import { VERSION } from '../connector/src/version.mjs';
-import { INSTRUCTIONS, RULES } from '../connector/src/instructions.mjs';
+import { VERSION } from '../../connector/src/version.mjs';
+import { INSTRUCTIONS, RULES } from '../../connector/src/instructions.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const dist = path.join(root, 'dist');
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
 
@@ -55,7 +55,7 @@ ${Object.entries(RULES).map(([k, v]) => `- **${k}**: ${v}`).join('\n')}
 // Addon zip: the Legwork folder only. The connector creates Legwork_Inbox (where your plans live)
 // itself, so replacing folders on an update can never wipe your plans.
 // GPL s.4: every copy carries the licence, so the addon folder gets LICENSE, AUTHORS and THIRD_PARTY.md.
-for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(root, 'addon', 'Legwork', f));
+for (const f of ['LICENSE', 'docs/AUTHORS', 'docs/THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(root, 'addon', 'Legwork', path.basename(f)));
 const addonZip = path.join(dist, 'Legwork-addon.zip');
 fs.rmSync(addonZip, { force: true });
 run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(root, 'addon'));
@@ -64,7 +64,7 @@ run('zip', ['-qr', '-X', addonZip, 'Legwork', '-x', '*.DS_Store'], path.join(roo
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-mcpb-'));
 for (const f of ['manifest.json', 'start.mjs', 'server.mjs', 'package.json', 'package-lock.json', 'companions.json', 'icon.png']) fs.copyFileSync(path.join(root, 'connector', f), path.join(stage, f));
 fs.cpSync(path.join(root, 'connector', 'src'), path.join(stage, 'src'), { recursive: true });
-for (const f of ['LICENSE', 'AUTHORS', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, f));
+for (const f of ['LICENSE', 'docs/AUTHORS', 'docs/THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(stage, path.basename(f)));
 // So do the small companion zips, as they are: those players get without any download.
 const RIDES = 9 * 1024 * 1024;
 fs.mkdirSync(path.join(stage, 'companions'));

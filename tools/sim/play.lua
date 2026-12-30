@@ -1,13 +1,13 @@
--- One "loading screen" of the real Legwork addon against a simulated character, for sim/lw.mjs.
--- usage: lua5.1 sim/play.lua <state.lua> <SavedVariables/Legwork.lua> <Inbox.lua or -> <action> [arg]
+-- One "loading screen" of the real Legwork addon against a simulated character, for tools/sim/lw.mjs.
+-- usage: lua5.1 tools/sim/play.lua <state.lua> <SavedVariables/Legwork.lua> <Inbox.lua or -> <action> [arg]
 -- Loads the addon files from addon/Legwork, the player's saved data and the connector's inbox, logs in,
 -- runs the timers (snapshot included), does the action, prints what the card and window show, and
 -- writes the saved data back the way the game does on reload.
 local here = (arg[0]:match("^(.*)[/\\]") or ".")
-local root = here .. "/.."
+local root = here .. "/../.."
 local stateFile, svFile, inboxFile, action, a1 = arg[1], arg[2], arg[3], arg[4] or "look", arg[5]
 dofile(stateFile) -- sets MOCK
-dofile(root .. "/harness/mock.lua"); dofile(root .. "/harness/frames.lua")
+dofile(root .. "/tools/harness/mock.lua"); dofile(root .. "/tools/harness/frames.lua")
 -- Reputation list from MOCK.reps = { [factionId] = value }, as the game's reputation panel gives it.
 local REPS = {}
 for id, v in pairs(MOCK.reps or {}) do REPS[#REPS + 1] = { id, v } end
