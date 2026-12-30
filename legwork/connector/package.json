@@ -1,0 +1,21 @@
+{
+  "name": "legwork-connector",
+  "version": "0.38.3",
+  "description": "Legwork connector: turns your AI into a smart assistant for WoW Forever, from your character and the game's own data",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:lua": "lua5.1 ../tools/harness/test.lua",
+    "build": "node ../tools/scripts/build.mjs"
+  },
+  "keywords": [],
+  "author": "Ken",
+  "license": "GPL-3.0-only",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "cbor-x": "^1.6.9",
+    "fengari": "^0.1.5",
+    "zod": "^4.6.7"
+  },
+  "type": "module"
+}
