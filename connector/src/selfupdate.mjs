@@ -29,9 +29,37 @@ const stateFile = home => path.join(home, 'connector', 'state.json');
 function readState(home) { try { return JSON.parse(fs.readFileSync(stateFile(home), 'utf8')); } catch { return {}; } }
 function writeState(home, s) { try { fs.mkdirSync(versionsDir(home), { recursive: true }); fs.writeFileSync(stateFile(home), JSON.stringify(s)); } catch {} }
 
+// A copy is only one when all of it is there. Every download brings the list of its own files (LIST); copies from
+// before 0.38.2 have none, so for those a few files from all over stand for the rest.
+const LIST = 'files.json', SOME = ['server.mjs', 'package.json', 'src/version.mjs', 'node_modules/@modelcontextprotocol/sdk/package.json'];
+const there = f => { try { return fs.existsSync(f); } catch { return false; } };
+export function whole(dir) {
+  if (!there(path.join(dir, 'server.mjs'))) return false;
+  let files = SOME;
+  try { const l = JSON.parse(fs.readFileSync(path.join(dir, LIST), 'utf8')); if (Array.isArray(l) && l.length) files = l; } catch {}
+  return files.every(f => there(path.join(dir, f)));
+}
+// Several AI apps and windows share these folders, so a copy goes in one move (a new name) and is deleted after that:
+// nobody ever sees half of one. When it is in use (Windows), it stays for another day. -> is it gone?
+function putAway(dir) {
+  if (!there(dir)) return true;
+  const to = `${dir}.old-${process.pid}-${Date.now()}`;
+  try { fs.renameSync(dir, to); } catch { return false; }
+  try { fs.rmSync(to, { recursive: true, force: true }); } catch {}
+  return true;
+}
+// What a stopped download or an unfinished delete left behind, an hour later.
+function sweep(home, now = Date.now()) {
+  let names = []; try { names = fs.readdirSync(versionsDir(home)); } catch {}
+  for (const n of names) {
+    const m = /^\d+\.\d+\.\d+\.(?:tmp|old)-/.test(n) && path.join(versionsDir(home), n);
+    try { if (m && now - fs.statSync(m).mtimeMs > 3600e3) fs.rmSync(m, { recursive: true, force: true }); } catch {}
+  }
+}
+
 export function installedVersions(home) {
   let names = []; try { names = fs.readdirSync(versionsDir(home)); } catch {}
-  return names.filter(n => VER.test(n) && fs.existsSync(path.join(versionsDir(home), n, 'server.mjs'))).sort((a, b) => (newer(a, b) ? -1 : 1));
+  return names.filter(n => VER.test(n) && whole(path.join(versionsDir(home), n))).sort((a, b) => (newer(a, b) ? -1 : 1));
 }
 
 // A newer copy that another window or AI app on this computer has downloaded already, or null.
@@ -77,10 +105,14 @@ export function markGood(version, env = process.env) {
   if (st.trying?.v === version || st.good !== version || bad.length !== (st.bad || []).length) writeState(home, { ...st, trying: st.trying?.v === version ? undefined : st.trying, good: version, bad: bad.length ? bad : undefined });
 }
 export function markBad(version, env = process.env) {
-  const home = homeDir(env);
+  const home = homeDir(env), dir = path.join(versionsDir(home), version);
+  // Files are missing: that says nothing about the version. It goes, and is downloaded again.
+  if (there(dir) && !whole(dir)) { putAway(dir); return; }
   const st = readState(home);
   writeState(home, { ...st, trying: undefined, bad: [...new Set([...(st.bad || []), version])] });
 }
+
+const filesIn = (dir, at = '') => fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(dir, `${at}${e.name}/`) : [`${at}${e.name}`]));
 
 // Unpacks a .zip (stored or deflated entries, as `zip` and the mcpb tool make them).
 export function unzip(buf, dest) {
@@ -141,8 +173,12 @@ export async function fetchUpdate({ running, env = process.env, fetchFn = global
     if (!VER.test(latest.version || '') || !/^[a-f0-9]{64}$/.test(latest.sha256 || '')) throw new Error('latest.json looks wrong');
     if (!newer(latest.version, running)) return { upToDate: running };
     const dir = path.join(versionsDir(home), latest.version);
-    if ((readState(home).bad || []).includes(latest.version)) return { skipped: `${latest.version} failed to start before` };
-    if (installedVersions(home).includes(latest.version)) return { ready: latest.version, already: true };
+    const st = readState(home), have = whole(dir);
+    if ((st.bad || []).includes(latest.version)) {
+      if (have) return { skipped: `${latest.version} failed to start before` };
+      writeState(home, { ...st, bad: st.bad.filter(v => v !== latest.version) }); // half a copy was tried: once more with a whole one
+    }
+    if (have) return { ready: latest.version, already: true };
     let buf = null;
     for (const ref of [`v${latest.version}`, 'main']) {
       try {
@@ -155,10 +191,22 @@ export async function fetchUpdate({ running, env = process.env, fetchFn = global
     fs.rmSync(tmp, { recursive: true, force: true });
     unzip(buf, tmp);
     if (!fs.existsSync(path.join(tmp, 'server.mjs'))) throw new Error('download has no server.mjs');
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.renameSync(tmp, dir);
-    // Keep the running copy, the new one and the one before it (another AI app may be running that); older go.
-    for (const [i, v] of installedVersions(home).entries()) if (i > 1 && v !== latest.version && v !== running) fs.rmSync(path.join(versionsDir(home), v), { recursive: true, force: true });
+    fs.writeFileSync(path.join(tmp, LIST), JSON.stringify(filesIn(tmp)));
+    // Another AI app may have put the same version in meanwhile, and may be running it: then that one stays.
+    for (let i = 0; !whole(dir); i++) {
+      try { putAway(dir); fs.renameSync(tmp, dir); } catch (e) {
+        if (whole(dir)) break;
+        if (i >= 20) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} throw e; }
+        await new Promise(r => setTimeout(r, 250)); // a virus scanner still looks at the new files
+      }
+    }
+    // Tidying up never spoils an update that is in. Kept: the running copy, the new one and the one before it
+    // (another AI app may be running that).
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      for (const [i, v] of installedVersions(home).entries()) if (i > 1 && v !== latest.version && v !== running) putAway(path.join(versionsDir(home), v));
+      sweep(home);
+    } catch {}
     return { ready: latest.version };
   } catch (e) {
     return { error: String(e.message || e).slice(0, 200) };

@@ -58,9 +58,10 @@ const TIMERS = new Set();
 function every(fn, ms) { const t = setInterval(() => { if (!quiet) fn(); }, ms); t.unref?.(); TIMERS.add(t); return t; }
 const openLine = async () => { line = new StdioServerTransport(); await server.connect(line); process.stdin.resume(); };
 let moving = null, took = false;
+const tried = new Set(); // what didn't load once can't be loaded again by this same program: the next start does it
 function moveTo(version) {
   const dir = copyDir(version);
-  if (process.env.LEGWORK_ANSWERING || !canTake(dir)) return null;
+  if (process.env.LEGWORK_ANSWERING || tried.has(version) || !canTake(dir)) return null;
   return (moving = moving || handOver({
     dir, server, transport: () => line, connect: openLine,
     busy: () => answering > 0 || kitBusy || !!upd.fetching || !!talk?.busy(),
@@ -68,7 +69,7 @@ function moveTo(version) {
   }).then(r => {
     if (r.ok) { for (const t of TIMERS) clearInterval(t); clearTimeout(kitRetry); Promise.resolve(localMcp).then(m => m?.close()).catch(() => {}); state = null; }
     else {
-      moving = null; if (r.error !== 'still busy') markBad(version);
+      moving = null; if (r.error !== 'still busy') { tried.add(version); markBad(version); }
       else { inboxMeta.ready = version; try { const { inbox } = readInbox(ctx().p); writeInbox(ctx().p, inbox); } catch {} }
     }
     try { if (state) appendLog(state.p, { e: 'takeover', to: version, ...r }); } catch {}

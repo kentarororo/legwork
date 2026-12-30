@@ -30,8 +30,8 @@ jobs:
       # Asking inside the game starts a program and writes into a running game's folder: try that on the real systems.
       - uses: actions/checkout@v4
         with: { path: src }
-      - name: Asking inside the game
-        run: npm ci && node --test test/talk.test.mjs
+      - name: Asking inside the game, and updating itself
+        run: npm ci && node --test test/talk.test.mjs test/selfupdate.test.mjs test/handover.test.mjs
         working-directory: src/connector
       - name: Make a stand-in game folder
         shell: bash
