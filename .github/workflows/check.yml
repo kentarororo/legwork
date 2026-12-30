@@ -18,11 +18,11 @@ jobs:
         with: { node-version: 22 }
       - run: sudo apt-get install -y lua5.1
       - run: npm ci
-        working-directory: connector
+        working-directory: legwork/connector
       - run: npm test
-        working-directory: connector
+        working-directory: legwork/connector
       - run: npm run test:lua
-        working-directory: connector
+        working-directory: legwork/connector
   install:
     needs: test
     strategy:
@@ -39,7 +39,7 @@ jobs:
         with: { path: src }
       - name: Asking inside the game, and updating itself
         run: npm ci && node --test test/talk.test.mjs test/selfupdate.test.mjs test/handover.test.mjs
-        working-directory: src/connector
+        working-directory: src/legwork/connector
       - name: Make a stand-in game folder
         shell: bash
         run: |
@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           $env:LEGWORK_WOW_PATH = "$env:RUNNER_TEMP\wow"
-          irm "$env:LEGWORK_RAW/install.ps1" | iex
+          irm "$env:LEGWORK_RAW/legwork/install.ps1" | iex
           if (-not (Test-Path "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns\Legwork\Legwork.toc")) { throw 'addon not installed' }
           if (-not (Test-Path "$env:APPDATA\Legwork\app\start.mjs")) { throw 'app not installed' }
           # One install: the addons Legwork works with land too, each its author's own release.
@@ -61,7 +61,7 @@ jobs:
           # Whatever goes missing or loses files is put back by the next run.
           $addons = "$env:RUNNER_TEMP\wow\_forever_\Interface\AddOns"
           Remove-Item -Recurse -Force "$addons\TacoTip"; Remove-Item "$addons\LFGForever\LFGForever.toc"
-          $env:LEGWORK_OWN_NODE = '1' # as on a computer without Node.js
+          $env:LEGWORK_OWN_NODE = '1' # as on a computer without Node.js; and by the old address, which goes once every player is past 0.38.2
           irm "$env:LEGWORK_RAW/install.ps1" | iex
           foreach ($f in 'TacoTip\TacoTip.toc','LFGForever\LFGForever.toc') { if (-not (Test-Path "$addons\$f")) { throw "$f not put back" } }
       # The double-click installer, on a computer where nothing is set up yet: its own Node.js, Claude and Codex ticked.
@@ -77,7 +77,7 @@ jobs:
           foreach ($x in 'legwork','notes') { New-Item -ItemType Directory -Force "$cl\Claude Extensions\local.dxt.ken.$x" | Out-Null; Set-Content "$cl\Claude Extensions\local.dxt.ken.$x\manifest.json" "{`"name`":`"$x`",`"version`":`"0.12.0`"}" }
           Set-Content "$cl\extensions-installations.json" '{"extensions":{"local.dxt.ken.legwork":{"version":"0.12.0"},"local.dxt.ken.notes":{"version":"0.12.0"}}}'
           function Run($exe, $list) { $p = Start-Process $exe -ArgumentList $list -PassThru; if (-not $p.WaitForExit(600000)) { throw "$exe didn't finish" }; $p.ExitCode }
-          $code = Run 'src\dist\Install-Legwork.exe' @('/S', "/WOW=$env:RUNNER_TEMP\wow2\_forever_", '/APPS=claude,chatgpt')
+          $code = Run 'src\legwork\dist\Install-Legwork.exe' @('/S', "/WOW=$env:RUNNER_TEMP\wow2\_forever_", '/APPS=claude,chatgpt')
           Get-Content "$lw\install.log"
           if ($code -ne 0) { throw "exit code $code" }
           foreach ($f in 'Legwork\Legwork.toc','QuestieDB\QuestieDB_Forever.toc','OneForAll\OneForAll.toc','Polestar\Polestar.toc','DungeonNav','LFGForever','Pathlab','TacoTip') { if (-not (Test-Path "$addons\$f")) { throw "$f not installed" } }
@@ -103,7 +103,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
+          curl -fsSL "$LEGWORK_RAW/legwork/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
           test -f "$RUNNER_TEMP/wow/_forever_/Interface/AddOns/Legwork/Legwork.toc"
           test -f "$HOME/Library/Application Support/Legwork/app/start.mjs"
           # One install: the addons Legwork works with land too, each its author's own release.
@@ -112,7 +112,7 @@ jobs:
           done
           grep -q 'mcp_servers.legwork' "$HOME/.codex/config.toml"
           addons="$RUNNER_TEMP/wow/_forever_/Interface/AddOns"
-          rm -r "$addons/TacoTip"; rm "$addons/LFGForever/LFGForever.toc"
+          rm -r "$addons/TacoTip"; rm "$addons/LFGForever/LFGForever.toc" # by the old address this time
           curl -fsSL "$LEGWORK_RAW/install.sh" | sh -s -- --wow "$RUNNER_TEMP/wow"
           test -f "$addons/TacoTip/TacoTip.toc" && test -f "$addons/LFGForever/LFGForever.toc"
       - name: Double-click installer on Mac
@@ -125,9 +125,9 @@ jobs:
           cl="$HOME/Library/Application Support/Claude"
           for x in legwork notes; do mkdir -p "$cl/Claude Extensions/local.dxt.ken.$x"; echo "{\"name\":\"$x\",\"version\":\"0.12.0\"}" > "$cl/Claude Extensions/local.dxt.ken.$x/manifest.json"; done
           echo '{"extensions":{"local.dxt.ken.legwork":{},"local.dxt.ken.notes":{}}}' > "$cl/extensions-installations.json"
-          unzip -q src/dist/Install-Legwork-Mac.zip -d "$RUNNER_TEMP/zip"
-          chmod +x src/tools/installer/test-dialogs.sh
-          LEGWORK_OWN_NODE=1 LEGWORK_OSASCRIPT="$PWD/src/tools/installer/test-dialogs.sh" LEGWORK_ASKED="$RUNNER_TEMP/asked" LEGWORK_TEST_GAME="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
+          unzip -q src/legwork/dist/Install-Legwork-Mac.zip -d "$RUNNER_TEMP/zip"
+          chmod +x src/legwork/tools/installer/test-dialogs.sh
+          LEGWORK_OWN_NODE=1 LEGWORK_OSASCRIPT="$PWD/src/legwork/tools/installer/test-dialogs.sh" LEGWORK_ASKED="$RUNNER_TEMP/asked" LEGWORK_TEST_GAME="$RUNNER_TEMP/wow2" "$RUNNER_TEMP/zip/Install Legwork.command"
           cat "$RUNNER_TEMP/asked"; ! grep -q 'BAD SCRIPT' "$RUNNER_TEMP/asked"; grep -q 'Legwork is installed' "$RUNNER_TEMP/asked"
           grep -q 'default_tools_approval_mode = "approve"' "$HOME/.codex/config.toml" # the player said yes to that
           test -f "$RUNNER_TEMP/wow2/_forever_/Interface/AddOns/Legwork/Legwork.toc"
