@@ -2,7 +2,7 @@
 
 **Legwork turns the AI app you already use into an assistant for World of Warcraft: Forever.** It knows your character, plans from the game's own data, and puts the plan on your screen as a guide that ticks itself. Works with Claude, ChatGPT, Codex, Gemini and any other app that runs MCP servers.
 
-<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork.exe">Download for Windows</a></b> &nbsp;·&nbsp; <b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork-Mac.zip">Download for Mac</a></b> &nbsp;·&nbsp; <a href="#install">How to install</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="docs/REFERENCE.md">Every detail</a></p>
+<p align="center"><b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork.exe">Download for Windows</a></b> &nbsp;·&nbsp; <b><a href="https://github.com/kentarororo/legwork/raw/main/legwork/dist/Install-Legwork-Mac.zip">Download for Mac</a></b> &nbsp;·&nbsp; <a href="#install">How to install</a> &nbsp;·&nbsp; <a href="legwork/docs/GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="legwork/docs/REFERENCE.md">Every detail</a></p>
 
 ## See it work
 
