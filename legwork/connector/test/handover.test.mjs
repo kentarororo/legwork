@@ -57,11 +57,12 @@ test('Another window has updated: this one follows by itself', { timeout: 60000 
 });
 
 test('An older Legwork that starts first, or writes later, does not take away what the newest one told the game', { timeout: 60000 }, async () => {
-  const r = await run(null, { LEGWORK_FOLLOW_MS: '300', LEGWORK_NO_UPDATE_CHECK: '', LEGWORK_NO_COMPANIONS: '1' });
+  // The logbook's address is there before anything starts: a copy that starts without it only asks again after 20 seconds.
+  const logbook = dir => fs.writeFileSync(path.join(dir, '..', '..', 'logbook.json'), JSON.stringify({ url: 'https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec', looked: Date.now() }));
+  const r = await run(logbook, { LEGWORK_FOLLOW_MS: '300', LEGWORK_NO_UPDATE_CHECK: '', LEGWORK_NO_COMPANIONS: '1' });
   const f = path.join(r.game, 'Interface', 'AddOns', 'Legwork_Inbox', 'Inbox.lua');
   const now = () => { try { return parseAssignments(fs.readFileSync(f, 'utf8')).Legwork_Inbox; } catch { return {}; } };
   try {
-    fs.writeFileSync(path.join(r.home, 'logbook.json'), JSON.stringify({ url: 'https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec', looked: Date.now() }));
     const right = () => { const l = now().legwork || {}; return l.connector === NEXT && l.logbook === true && !l.latest; };
     // What 0.33.1 leaves behind: its own number, an old "newest", no word about the logbook. The plans stay.
     const old = () => { fs.writeFileSync(f, `Legwork_Inbox = ${toLua({ version: 1, written: 1, plans: { 'Sim-Hunter-Realm': [{ id: 'p1', goal: 'Bow', steps: [] }] }, legwork: { connector: '0.33.1', latest: '0.35.0', app: 'Claude' } })}\n`); };
