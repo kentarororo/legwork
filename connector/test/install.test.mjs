@@ -173,3 +173,23 @@ test('a first install puts the addon in place before Questie is installed', () =
   // No Forever folder at all: nothing is made.
   assert.equal(findForeverDir(path.join(root, 'nothing'), { defaults: [] }), null);
 });
+
+test('A Legwork folder linked to a checkout of the code is never written into; any other link is updated', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'legwork-link-'));
+  const bundled = tmp(); fs.mkdirSync(path.join(bundled, 'Legwork')); fs.writeFileSync(path.join(bundled, 'Legwork', 'Legwork.toc'), '## Version: 9.9.9\n');
+  const mine = '## Version: 0.1.0\n# my own work\n';
+  const link = git => {
+    const repo = tmp(), addon = path.join(repo, 'addon', 'Legwork');
+    fs.mkdirSync(addon, { recursive: true }); fs.writeFileSync(path.join(addon, 'Legwork.toc'), mine);
+    if (git) fs.mkdirSync(path.join(repo, '.git'));
+    fs.rmSync(p.legwork, { recursive: true, force: true }); fs.symlinkSync(addon, p.legwork, 'junction');
+    return path.join(addon, 'Legwork.toc');
+  };
+  const work = link(true);
+  assert.match(installAddon(p, bundled).skipped, /own copy of the code/);
+  assert.equal(fs.readFileSync(work, 'utf8'), mine);
+  link(false);
+  assert.ok(installAddon(p, bundled).updated);
+});

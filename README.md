@@ -129,6 +129,7 @@ An addon can't go online or read files while you play. So, apart from [questions
 - [Every detail](docs/REFERENCE.md): settings, sets of addons, other AI apps, building it yourself
 - [Changelog](CHANGELOG.md)
 - [For AI agents](AGENTS.md)
+- [Working on Legwork](CONTRIBUTING.md): how to help build it
 
 ## Credits and licence
 

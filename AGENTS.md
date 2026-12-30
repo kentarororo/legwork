@@ -1,5 +1,7 @@
 # Legwork: notes for AI agents
 
+**Working on Legwork's code?** Read [CONTRIBUTING.md](CONTRIBUTING.md) for how changes get in, then "Fixing a report" and "Don't" below. Everything else here is for installing Legwork for a player.
+
 Legwork is a World of Warcraft: Forever addon plus a local MCP server (the "connector"). If a player asks you to install or update Legwork ("update Legwork from github.com/kentarororo/legwork" is what the game tells them to say), do this. You don't need the Legwork MCP tools: the install line below does both.
 
 ## What Legwork is for

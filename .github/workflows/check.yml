@@ -1,7 +1,14 @@
-# Runs on every push: the tests, then both one-line installers on real Mac and Windows machines,
+# Runs on every pull request and on everything that lands on main: the tests, then both one-line installers on real Mac and Windows machines,
 # so a quick push can't break the copies other players install or update to.
 name: check
-on: [push, pull_request]
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+# A newer push to the same pull request replaces the run that is still going. On main every one finishes.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -23,7 +30,7 @@ jobs:
       matrix: { os: [windows-latest, macos-latest] }
     runs-on: ${{ matrix.os }}
     env:
-      LEGWORK_RAW: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+      LEGWORK_RAW: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }

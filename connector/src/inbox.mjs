@@ -114,6 +114,11 @@ export function plansOf(inbox, key) {
   return Array.isArray(v) ? v : Object.values(v || {});
 }
 
+// The game's Legwork folder is addon/Legwork of a git checkout, through a link.
+function isCheckout(dir) {
+  try { return fs.lstatSync(dir).isSymbolicLink() && fs.existsSync(path.join(fs.realpathSync(dir), '..', '..', '.git')); } catch { return false; }
+}
+
 // Installs or updates the Legwork addon folder from the copy inside the extension, so the player never
 // has to replace folders by hand (or ends up with an old addon next to a new connector).
 // Only ever touches Interface/AddOns/Legwork; plans live in Legwork_Inbox and are never written here.
@@ -121,6 +126,8 @@ export function installAddon(p, bundledDir) {
   if (process.env.LEGWORK_NO_ADDON_INSTALL) return { skipped: 'LEGWORK_NO_ADDON_INSTALL is set' };
   const src = path.join(bundledDir, 'Legwork');
   let bundled; try { bundled = /^## Version:\s*(.+)$/m.exec(fs.readFileSync(path.join(src, 'Legwork.toc'), 'utf8'))[1].trim(); } catch { return { skipped: 'no addon in this build' }; }
+  // Someone working on Legwork links the folder to their own copy of the code: never write into that.
+  if (isCheckout(p.legwork)) return { skipped: "it is linked to somebody's own copy of the code" };
   let toc = ''; try { toc = fs.readFileSync(path.join(p.legwork, 'Legwork.toc'), 'utf8'); } catch {}
   // Installed by CurseForge, Wago or WoWInterface: their app keeps it up to date, so hands off.
   if (/^##\s*X-(Curse-Project-ID|Wago-ID|WoWI-ID):/mi.test(toc)) return { skipped: 'installed by an addon manager' };

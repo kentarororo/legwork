@@ -122,7 +122,9 @@ test('A release kept in parts is joined, checked as a whole and installed', asyn
   assert.deepEqual(loadManifest(dir), {});
 });
 
-test('Each release in dist matches the list, and is its author\'s own zip with its licence', () => {
+// A small copy of the repository leaves dist/companions out (CONTRIBUTING.md). GitHub always has it.
+const NO_ZIPS = !process.env.CI && !fs.existsSync(path.join(here, '..', '..', 'dist', 'companions')) && 'dist/companions is not in this copy';
+test('Each release in dist matches the list, and is its author\'s own zip with its licence', { skip: NO_ZIPS }, () => {
   const m = loadManifest(path.join(here, '..'));
   // The licence file each author ships, and a line from it.
   // PathLab's zip has no licence file: its page says All Rights Reserved, and the list says so.

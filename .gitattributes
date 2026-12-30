@@ -1,0 +1,7 @@
+# The same line endings on every computer, so a change made on Windows doesn't touch whole files.
+* text=auto eol=lf
+*.part* binary
+*.zip binary
+*.mcpb binary
+*.exe binary
+*.tga binary
