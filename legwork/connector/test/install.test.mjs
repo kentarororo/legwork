@@ -5,8 +5,8 @@ import os from 'os';
 import path from 'path';
 import { checkAccess } from '../src/access.mjs';
 import { findGameDir, findForeverDir, paths, cleanSetting, addonTocVersion } from '../src/character.mjs';
-import { readInbox, writeInbox, plansOf, ensureInboxAddon, installAddon } from '../src/inbox.mjs';
-import { parseAssignments } from '../src/lua.mjs';
+import { readInbox, readInboxFile, settler, writeInbox, plansOf, ensureInboxAddon, installAddon } from '../src/inbox.mjs';
+import { parseAssignments, toLua } from '../src/lua.mjs';
 import { VERSION } from '../src/version.mjs';
 
 // A fake install: <root>/World of Warcraft/_forever_/Interface/AddOns/QuestieDB/QuestieDB_Forever.toc
@@ -194,4 +194,17 @@ test('A Legwork folder linked to a checkout of the code is never written into; a
   }
   link(false);
   assert.ok(installAddon(p, bundled).updated);
+});
+
+test('An older Legwork that writes in the very moment this one puts the file right is still put right', () => {
+  const { game } = fakeInstall();
+  const p = paths(game);
+  const connector = () => readInboxFile(p).legwork.connector;
+  const old = () => fs.writeFileSync(p.inbox, `Legwork_Inbox = ${toLua({ version: 1, written: 1, plans: {}, legwork: { connector: '0.33.1' } })}\n`);
+  writeInbox(p, { plans: {} }); old();
+  let late = true;
+  const settle = settler(p, { write: (...a) => { writeInbox(...a); if (late) old(); late = false; } });
+  settle(); assert.equal(connector(), '0.33.1', 'the older one was quicker');
+  settle(); assert.equal(connector(), VERSION);
+  settle(); settle(); old(); settle(); assert.equal(connector(), VERSION, 'and any time later');
 });

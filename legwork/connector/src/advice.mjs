@@ -28,7 +28,7 @@ export function saveAdvice(key, book, env) {
   try {
     const f = adviceFile(env);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f + '.tmp', JSON.stringify(all), 'utf8'); fs.renameSync(f + '.tmp', f);
+    fs.writeFileSync(f + `.${process.pid}.tmp`, JSON.stringify(all), 'utf8'); fs.renameSync(f + `.${process.pid}.tmp`, f);
   } catch { /* a full disk must not stop an answer */ }
 }
 

@@ -35,8 +35,8 @@ function write(list, env) {
   const names = [EVERYONE, ...new Set(list.map(n => n.who).filter(w => w !== EVERYONE))];
   const body = names.map(w => [w, list.filter(n => n.who === w)]).filter(([, l]) => l.length)
     .map(([w, l]) => `\n## ${w}\n${l.map(n => `- (${n.kind}) ${n.text}${n.day ? ` [${n.day}]` : ''}`).join('\n')}\n`).join('');
-  fs.writeFileSync(f + '.tmp', TOP + body, 'utf8');
-  fs.renameSync(f + '.tmp', f);
+  fs.writeFileSync(f + `.${process.pid}.tmp`, TOP + body, 'utf8');
+  fs.renameSync(f + `.${process.pid}.tmp`, f);
 }
 
 export function remember({ text, kind = 'note', character, replaces }, env, now = Date.now()) {
@@ -87,7 +87,7 @@ export function noteSession(ch, env) {
   try {
     const f = sessionFile(env);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f + '.tmp', JSON.stringify(all), 'utf8'); fs.renameSync(f + '.tmp', f);
+    fs.writeFileSync(f + `.${process.pid}.tmp`, JSON.stringify(all), 'utf8'); fs.renameSync(f + `.${process.pid}.tmp`, f);
   } catch {}
 }
 export function lately(key, env, n = 5) {

@@ -17,7 +17,7 @@ import { Planner } from './src/planner.mjs';
 import { appendLog, readLog, buildReport, reportPath, ISSUE_URL } from './src/feedback.mjs';
 import { findGameDir, findForeverDir, paths, loadCharacter as readCharacter, readLegworkDB, addonTocVersion, cleanSetting, notUsed, askedBack, findSavedVariables } from './src/character.mjs';
 import { loadDropRates, loadFactionFixes, loadRxpFlightTimes } from './src/extras.mjs';
-import { readInbox, writeInbox, outdated, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
+import { readInbox, writeInbox, settler, plansOf, ensureInboxAddon, installAddon, meta as inboxMeta } from './src/inbox.mjs';
 import { fileURLToPath } from 'url';
 import { checkUpdate, DOWNLOAD_URL } from './src/update.mjs';
 import { fetchUpdate, homeDir, markBad, markGood, copyDir, newerHere, copies } from './src/selfupdate.mjs';
@@ -1003,7 +1003,7 @@ function setAside(key, plans, drop = []) {
   if (plans.length || out.length !== was.length) {
     all[key] = out;
     fs.mkdirSync(path.dirname(asideFile()), { recursive: true });
-    fs.writeFileSync(asideFile() + '.tmp', JSON.stringify(all), 'utf8'); fs.renameSync(asideFile() + '.tmp', asideFile());
+    fs.writeFileSync(asideFile() + `.${process.pid}.tmp`, JSON.stringify(all), 'utf8'); fs.renameSync(asideFile() + `.${process.pid}.tmp`, asideFile());
   }
   return out;
 }
@@ -2252,8 +2252,7 @@ function bringIn() {
         appendLog(p, { e: 'addon_installed', from: a.from, to: a.to });
       }
       // The newest Legwork that runs has the last word on what the game is told: looked at when the file changes.
-      let seen = null;
-      const settle = () => { try { const now = stampOf(p.inbox); if (now === seen) return; if (outdated(p)) writeInbox(p, readInbox(p).inbox); seen = stampOf(p.inbox); } catch {} };
+      const settle = settler(p);
       settle();
       every(settle, Number(process.env.LEGWORK_FOLLOW_MS) || 60000);
       startKit(game, p);

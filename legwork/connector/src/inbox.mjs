@@ -26,7 +26,7 @@ const CATALOG = '-- Written by the Legwork connector. Guides you can pick in gam
 function renameRetry(from, to) {
   for (let i = 0; ; i++) {
     try { fs.renameSync(from, to); return; } catch (e) {
-      if (i >= 3 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      if (i >= 3 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { try { fs.unlinkSync(from); } catch {} throw e; }
       const until = Date.now() + 100; while (Date.now() < until) { /* wait 100 ms */ }
     }
   }
@@ -62,7 +62,8 @@ export function ensureInboxAddon(p) {
 }
 
 function writeLua(p, inbox) {
-  const tmp = p.inbox + '.tmp';
+  // Its own name for each process: several AI apps can write in the same moment.
+  const tmp = p.inbox + `.${process.pid}.tmp`;
   const lua = toLua(inbox);
   fs.writeFileSync(tmp, '-- Written by the Legwork connector. Loaded by the game on /reload.\nLegwork_Inbox = ' + lua + '\n', 'utf8');
   renameRetry(tmp, p.inbox);
@@ -82,8 +83,8 @@ export function writeInbox(p, inbox) {
   writeLua(p, inbox);
   try {
     fs.mkdirSync(path.dirname(p.mirror), { recursive: true });
-    fs.writeFileSync(p.mirror + '.tmp', JSON.stringify(inbox), 'utf8');
-    renameRetry(p.mirror + '.tmp', p.mirror);
+    fs.writeFileSync(p.mirror + `.${process.pid}.tmp`, JSON.stringify(inbox), 'utf8');
+    renameRetry(p.mirror + `.${process.pid}.tmp`, p.mirror);
   } catch {}
   return { created };
 }
@@ -93,6 +94,21 @@ export function writeInbox(p, inbox) {
 export function outdated(p) {
   const l = readInboxFile(p)?.legwork;
   return !!l && (newer(VERSION, l.connector || '0') || (!!meta.logbook && !l.logbook && !newer(l.connector || '0', VERSION)));
+}
+
+// Call it every so often: puts the inbox right when it changed and is outdated. An older one can write at any moment, also
+// between the look and the note that it was looked at. So the note is of the file as it was before the look, and after
+// writing itself it looks once more.
+export function settler(p, { write = writeInbox } = {}) {
+  let seen = null;
+  const stamp = () => { try { const t = fs.statSync(p.inbox); return `${t.mtimeMs}:${t.size}`; } catch { return null; } };
+  return () => {
+    try {
+      const now = stamp();
+      if (now === seen) return;
+      if (outdated(p)) { write(p, readInbox(p).inbox); seen = null; } else seen = now;
+    } catch {}
+  };
 }
 
 // Reads the plans; if the inbox lost them (say, an addon reinstall) but the backup has them, puts them back.

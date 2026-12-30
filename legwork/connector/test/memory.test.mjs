@@ -79,7 +79,7 @@ test('five small addons carry the newest inbox, for a plan without a loading scr
     assert.match(toc, /^## LoadOnDemand: 1$/m); assert.match(toc, /^## Interface: 16001, 16002$/m); assert.match(toc, /^Live\.lua$/m);
     const box = parseAssignments(fs.readFileSync(path.join(addons, slotName(i), 'Live.lua'), 'utf8')).Legwork_Live;
     assert.deepEqual(box, readInbox(p).inbox, 'the same as what a loading screen would bring');
-    assert.ok(!fs.existsSync(path.join(addons, slotName(i), 'Live.lua.tmp')));
+    assert.ok(!fs.readdirSync(path.join(addons, slotName(i))).some(f => f.endsWith('.tmp')));
   }
   assert.match(liveSays({ live: { ok: 2, wait: 9 } }), /works: 2 plan loads.*9 seconds/);
   assert.match(liveSays({ live: { off: '0.29.0' } }), /switched itself off/); assert.match(liveSays({}), /not tried/);

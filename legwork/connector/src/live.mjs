@@ -43,9 +43,9 @@ export function writeSlots(addonsDir, lua, rename = fs.renameSync) {
     if (!fs.existsSync(dir)) continue;
     const f = path.join(dir, 'Live.lua');
     try {
-      fs.writeFileSync(f + '.tmp', `-- Written by the Legwork connector. Loaded by the game when you press Load my plan.\nLegwork_Live = ${lua}\n`, 'utf8');
-      rename(f + '.tmp', f); n++;
-    } catch { try { fs.unlinkSync(f + '.tmp'); } catch {} }
+      fs.writeFileSync(f + `.${process.pid}.tmp`, `-- Written by the Legwork connector. Loaded by the game when you press Load my plan.\nLegwork_Live = ${lua}\n`, 'utf8');
+      rename(f + `.${process.pid}.tmp`, f); n++;
+    } catch { try { fs.unlinkSync(f + `.${process.pid}.tmp`); } catch {} }
   }
   return n;
 }

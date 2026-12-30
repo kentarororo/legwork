@@ -67,9 +67,10 @@ test('An older Legwork that starts first, or writes later, does not take away wh
     const old = () => { fs.writeFileSync(f, `Legwork_Inbox = ${toLua({ version: 1, written: 1, plans: { 'Sim-Hunter-Realm': [{ id: 'p1', goal: 'Bow', steps: [] }] }, legwork: { connector: '0.33.1', latest: '0.35.0', app: 'Claude' } })}\n`); };
     old();
     assert.ok(await until(async () => (await r.version()) === NEXT), 'the newest one runs');
-    assert.ok(await until(right), 'put right after it took over');
+    const seen = () => JSON.stringify({ ...now().legwork, plans: Object.keys(now().plans || {}), log: (() => { try { return fs.readdirSync(path.join(r.game, 'Interface', 'AddOns', 'Legwork_Inbox')); } catch (e) { return e.message; } })() });
+    assert.ok(await until(right), `put right after it took over: ${seen()}`);
     old();
-    assert.ok(await until(right), 'and again when an older one writes later');
+    assert.ok(await until(right), `and again when an older one writes later: ${seen()}`);
     assert.equal(now().plans['Sim-Hunter-Realm'][0].goal, 'Bow'); assert.equal(now().legwork.app, 'Claude');
     assert.match(await r.text('doctor'), /this one took over after the start/);
   } finally { await r.client.close(); }

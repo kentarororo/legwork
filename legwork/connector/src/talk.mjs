@@ -25,7 +25,7 @@ const KEEP = 20, SHOW = 8, BEAT = 4000, LOOK = 500, OLD = 15 * 60;
 const num = v => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? n : null; };
 const now = () => Math.floor(Date.now() / 1000);
 const readJson = f => { try { const v = JSON.parse(fs.readFileSync(f, 'utf8')); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
-function writeJson(f, v) { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v), 'utf8'); fs.renameSync(f + '.tmp', f); } catch {} }
+function writeJson(f, v) { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + `.${process.pid}.tmp`, JSON.stringify(v), 'utf8'); fs.renameSync(f + `.${process.pid}.tmp`, f); } catch {} }
 
 // ---------- sound files ----------
 export function silence(ms = 300, rate = 22050) {
